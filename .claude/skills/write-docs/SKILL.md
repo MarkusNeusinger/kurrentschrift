@@ -253,15 +253,28 @@ contradicts a Verworfen entry, stop and surface it to the user.
 ```bash
 uv run python -m tools.docs_budget check     # the gate (CI job „Docs-Budget")
 uv run python -m tools.docs_budget report    # what each reading path costs today
+uv run python -m tools.docs_budget fresh     # Stand blocks due for a re-read — NOT part of the gate
 ```
 
 It is the mechanical half of everything above: the mandatory list and every
 reading path stay inside their budget (the list is read out of `CLAUDE.md`, so
 a new bullet raises the measured sum), a `lebend` doc over ~10 000 tokens
-carries a Stand block of 12 to 40 lines dated within 30 days, `docs/index.md`
-has exactly one row per file, and every relative link and `#anchor` resolves. A red budget is a
+carries a dated Stand block of 12 to 40 lines, `docs/index.md` has exactly one
+row per file, and every relative link and `#anchor` resolves. A red budget is a
 decision, not a nuisance: move the growth out of the read path, or raise the
 number in `tools/docs_budget` and say why in the PR.
+
+**How old a Stand block may be is no longer the gate's question** (owner
+decision, 2026-12-10). The limit is still 30 days, but a date crosses it
+because the calendar moved, not because a diff did — the incident that made
+the move is rule 5 of the `tools/docs_budget` docstring. `fresh` asks the
+question once a week instead, from `.github/workflows/docs-freshness.yml`,
+and that run keeps ONE issue — `Stand blocks are due for a re-read` — which
+lists the docs over the limit and closes when none is left. Working it off
+means re-reading each doc against the code, correcting what no longer holds,
+and only THEN dating its Stand block again. A date bumped without the
+re-read is the one thing that makes the check worthless.
+`fresh --as-of 2027-01-15` shows what falls due by a given day.
 
 ## Gotchas
 
