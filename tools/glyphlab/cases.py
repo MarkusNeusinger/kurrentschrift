@@ -178,12 +178,7 @@ async def live_case(source_id: str, glyph_key: str) -> GlyphCase:
     """
     _load_dotenv()
     from core.database.connection import close_db, get_db_context  # noqa: PLC0415 — import after dotenv
-    from core.database.repositories import (  # noqa: PLC0415
-        BboxRepository,
-        SourceRepository,
-        StyleRepository,
-        TemplateRepository,
-    )
+    from core.database.repositories import BboxRepository, SourceRepository, StyleRepository, TemplateRepository  # noqa: PLC0415
 
     try:
         async with get_db_context() as s:

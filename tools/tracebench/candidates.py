@@ -402,12 +402,7 @@ def chain_provider(
 
 
 def _tintenpfad_weights(stand: str, overrides: Sequence[str]) -> Any:
-    from tools.pairlab.tintenpfad import (  # noqa: PLC0415
-        LEGACY_P5,
-        LEGACY_P6,
-        TintenpfadWeights,
-        weights_from_overrides,
-    )
+    from tools.pairlab.tintenpfad import LEGACY_P5, LEGACY_P6, TintenpfadWeights, weights_from_overrides  # noqa: PLC0415
 
     bases = {"default": TintenpfadWeights(), "legacy-p6": LEGACY_P6, "legacy-p5": LEGACY_P5}
     if stand not in bases:
