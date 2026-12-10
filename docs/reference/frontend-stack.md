@@ -515,7 +515,7 @@ Umgebung nicht lesen kann; das Basis-Image bringt den Entrypoint
 gewöhnliche Cloud-Run-Env-Variable herein und beim Containerstart läuft nichts
 Neues.
 
-- **Aus, bis es jemand anschaltet.** Das Image setzt `ORIGIN_GATE=off`. In
+- **Im Image aus, in Produktion scharf.** Das Image setzt `ORIGIN_GATE=off`. In
   Produktion ist das Gate inzwischen scharf — gemessen am 2026-12-10:
   `/_health` meldet über den Edge `ok` und auf der rohen `run.app`-URL
   `missing`, `/` und `/tafel` antworten dort 403; seit wann, steht nicht im
