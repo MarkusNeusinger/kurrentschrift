@@ -1465,12 +1465,21 @@ Warnung versehen. Begriff und Hausregel:
   jeder in `CLAUDE.md` benannte Lesepfad bleiben unter ihrem Budget — die
   Liste wird **aus `CLAUDE.md` gelesen**, nicht dort abgeschrieben, also
   hebt ein neuer Listenpunkt die gemessene Summe; (2) ein `lebend`-Doc über
-  10 000 Token trägt einen Stand-Block von 12 bis 40 Zeilen, dessen Datum
-  höchstens 30 Tage alt ist — die Obergrenze zählt so viel wie die untere, ein
-  Block über 40 Zeilen ist eine zweite Kopie des Docs; (3) die Karte in
+  10 000 Token trägt einen datierten Stand-Block von 12 bis 40 Zeilen — die
+  Obergrenze zählt so viel wie die untere, ein Block über 40 Zeilen ist eine
+  zweite Kopie des Docs; (3) die Karte in
   [`../index.md`](../index.md) trägt genau eine Zeile je `.md`-Datei unter
   `docs/`; (4) jeder relative Markdown-Link und jeder `#`-Anker im Repo
-  löst auf. Zählt **ohne Tokenizer**: ein eigener, deterministischer Proxy
+  löst auf. **Nicht im Gate** steht seit dem Autor-Entscheid vom
+  2026-12-10 das Alter des Stand-Blocks (höchstens 30 Tage): ein Datum
+  reißt seine Grenze durch den Kalender, nicht durch einen Diff — nach der
+  Pause ab 2026-09-25 stand das Gate deshalb auf jeder PR rot (Hergang im
+  Modul-Docstring). Das Alter fragt
+  `… fresh [--as-of JJJJ-MM-TT] [--issue-body]` ab, wöchentlich aus
+  `.github/workflows/docs-freshness.yml`, mit **einem** Issue, das die
+  fälligen Docs nennt und sich schließt, sobald keines mehr fällig ist.
+  Fällig heißt: gegen den Code nachlesen, **dann** neu datieren. Zählt
+  **ohne Tokenizer**: ein eigener, deterministischer Proxy
   (Wortstücke, lange deutsche Komposita alle vier Zeichen geteilt, mal
   einem Kalibrierungsfaktor), damit der Job wie die anderen Doc-Gates in
   der Standardbibliothek läuft und nicht bei jedem Lauf die BPE-Tabelle von
