@@ -54,12 +54,11 @@ holding the glass. Documented in `docs/reference/frontend-stack.md`.
 
 from __future__ import annotations
 
-import secrets
-
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from api.http import NO_STORE
+from api.secret_compare import secret_matches
 from core.config import settings
 
 
@@ -106,14 +105,16 @@ def header_verdict(request: Request) -> str:
     (`infra/cloudflare/`).
 
     It reports the verdict, never the value, and tells a caller on `run.app`
-    only what it already knows about its own request.
+    only what it already knows about its own request. A header with a byte
+    above 0x7F is a `mismatch` like any other wrong value; a `str` compare
+    raised a 500 for it (api/secret_compare.py).
     """
     presented = request.headers.get(ORIGIN_SECRET_HEADER)
     if not gate_is_armed():
         return "off-seen" if presented else "off"
     if not presented:
         return "missing"
-    return "ok" if secrets.compare_digest(presented, settings.origin_secret or "") else "mismatch"
+    return "ok" if secret_matches(presented, settings.origin_secret) else "mismatch"
 
 
 class OriginSecretMiddleware:
@@ -133,9 +134,10 @@ class OriginSecretMiddleware:
             await self.app(scope, receive, send)
             return
         presented = Request(scope).headers.get(ORIGIN_SECRET_HEADER)
-        # compare_digest needs two str: an absent header is not a mismatch to
-        # measure, it is simply the wrong door.
-        if presented and secrets.compare_digest(presented, settings.origin_secret or ""):
+        # An absent header is not a mismatch to measure, it is simply the wrong
+        # door — and a present one is compared as bytes, so a non-ASCII byte is
+        # the same cheap 403 rather than a 500 (api/secret_compare.py).
+        if secret_matches(presented, settings.origin_secret):
             await self.app(scope, receive, send)
             return
         response = JSONResponse(
