@@ -2,9 +2,10 @@
 
 Mirrors `api/request_context.py` in the sister project anyplot. Two functions
 that answer OPPOSITE questions about the same request and must never be merged:
-`rate_limit_key` keys the `/write/word` bucket (`api/rate_limit.py`) and builds
-from the RIGHTMOST forwarded entry, `visitor_ip` keys analytics and takes the
-leftmost. Each docstring says why.
+`rate_limit_key` keys both token buckets (`api/rate_limit.py`) and builds from
+the RIGHTMOST forwarded entry, `visitor_ip` keys analytics and takes the
+leftmost. Each docstring says why. `network_of` is the unit the key counts a
+client in: an IPv4 address itself, an IPv6 address its /64.
 """
 
 import ipaddress
@@ -26,12 +27,18 @@ def rate_limit_key(request: Request) -> str:
        be the whole key. Non-addresses (`unknown`, empty entries from a
        malformed "1.2.3.4, ") are skipped, so nobody can force everyone into
        one shared bucket by sending garbage. `request.client.host` is the last
-       resort when there is no forwarded header at all.
-    2. **`cf-connecting-ip`** — on proxied traffic Cloudflare overwrites
-       whatever the client sent, so it is the real visitor and gives the key
-       its per-client resolution. On its own it is NOT safe: both Cloud Run
-       services stand with `ingress=all`, and a caller reaching the `run.app`
-       URL directly writes that header itself.
+       resort when there is no forwarded header at all; no proxy stands in
+       front then, so that peer is the client itself and is counted by its
+       network, like the second half.
+    2. **`cf-connecting-ip`, counted by its network** — on proxied traffic
+       Cloudflare overwrites whatever the client sent, so it is the real
+       visitor and gives the key its per-client resolution. Per CLIENT, not
+       per address: an IPv6 subscriber holds a whole /64 and can take a fresh
+       address for every request without forging anything, so a key on the
+       full address would bind nobody — every fresh address arrives with a
+       full burst of its own (`network_of`). On its own the header is NOT
+       safe: both Cloud Run services stand with `ingress=all`, and a caller
+       reaching the `run.app` URL directly writes it itself.
 
     Joined, each closes the other's hole. A caller on the `run.app` path who
     forges `cf-connecting-ip` to a victim's address still carries its OWN
@@ -41,6 +48,16 @@ def rate_limit_key(request: Request) -> str:
     scattering one's own requests across buckets, which is no better than
     rotating source IPs and is what the bucket table's eviction is sized for.
 
+    The forwarded half stays EXACT. Behind Cloudflare it is an edge address,
+    not a client; whether counting it by network would merge the buckets one
+    visitor holds across several IPv6 edge addresses of one /64 is unmeasured.
+    On the direct path it is the caller's own address, but that caller writes
+    the second half itself and can scatter its requests with it anyway — and
+    while the origin gate is armed (`api/origin_gate.py`) it is refused before
+    it ever reaches the limiter. Exact, the half also keeps the impersonation
+    guarantee above at its strictest: a forger would have to connect from the
+    edge's very address, not merely from its network.
+
     This is where the sister project's `client_ip` is deliberately NOT copied:
     anyplot returns `cf-connecting-ip` first and argues the forgery only
     scatters the caller's own requests. That holds only where the origin cannot
@@ -48,9 +65,9 @@ def rate_limit_key(request: Request) -> str:
     victim's bucket (Copilot review, PR #481). Transfer candidate back to
     anyplot if its origin is ever reachable directly.
     """
-    hop = _rightmost_valid_forwarded(request) or (request.client.host if request.client else "")
-    cf_ip = request.headers.get("cf-connecting-ip", "").strip()
-    return f"{hop}|{cf_ip}" if _is_ip(cf_ip) else hop
+    hop = _rightmost_valid_forwarded(request) or network_of(request.client.host if request.client else "")
+    client = network_of(request.headers.get("cf-connecting-ip", ""))
+    return f"{hop}|{client}" if client else hop
 
 
 def _rightmost_valid_forwarded(request: Request) -> str:
@@ -60,6 +77,33 @@ def _rightmost_valid_forwarded(request: Request) -> str:
         if _is_ip(candidate):
             return candidate
     return ""
+
+
+def network_of(ip: str) -> str:
+    """The network an address stands for, as a limit counts it: an IPv4
+    address itself, an IPv6 address its /64.
+
+    One IPv6 subscriber holds a whole /64 and can take a new address for every
+    request without forging anything (privacy extensions rotate them on their
+    own), so a limit keyed on the full address would bind nobody. A /64 shared
+    by several people — a household, some mobile carriers — then shares one
+    budget, which is the sharing an IPv4 NAT has always had. An IPv4 address
+    written as IPv6 (`::ffff:203.0.113.7`) is the IPv4 address, so the same
+    client cannot hold two budgets by spelling. A value that is no address is
+    the empty string, which the caller reads as "no address".
+
+    Ported from anyplot's `api/request_context.py`, which counts its search
+    limit in the same unit.
+    """
+    try:
+        address = ipaddress.ip_address(ip.strip())
+    except ValueError:
+        return ""
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.IPv6Network((address, 64), strict=False))
+    return str(address)
 
 
 def visitor_ip(request: Request) -> str:

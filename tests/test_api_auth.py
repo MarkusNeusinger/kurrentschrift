@@ -3,9 +3,11 @@ actually gates prod.
 
 `test_api_http.py` covers the X-Admin-Token fallback (401/503); this suite
 covers the JWT side by monkeypatching `_verify_cf_access_jwt` (HTTP level)
-and the JWKS/decode plumbing (unit level). DELETE /bboxes/{key} is the probe
-endpoint: past auth it returns 404 (no bbox is seeded), so status encodes
-only the gate — 401/403 = blocked, 404 = the handler ran.
+and the JWKS/decode plumbing (unit level), plus the one token case that is
+about the comparison rather than the gate's branches: a non-ASCII byte.
+DELETE /bboxes/{key} is the probe endpoint: past auth it returns 404 (no bbox
+is seeded), so status encodes only the gate — 401/403 = blocked, 404 = the
+handler ran.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from tests.api_harness import ADMIN_TOKEN, Harness
 ALLOWED = "admin@example.com"
 
 
-async def _probe(api: Harness, source_id: str, headers: dict[str, str]) -> tuple[int, dict]:
+async def _probe(api: Harness, source_id: str, headers: dict[str, str | bytes]) -> tuple[int, dict]:
     res = await api.client.request("DELETE", f"/sources/{source_id}/bboxes/a-medial", headers=headers)
     return res.status, (res.json() if res.body else {})
 
@@ -75,6 +77,19 @@ async def test_invalid_jwt_without_token_401(api: Harness, cf):
     cf(None)
     status, _ = await _probe(api, source_id, {"Cf-Access-Jwt-Assertion": "garbage"})
     assert status == 401
+
+
+async def test_a_non_ascii_admin_token_is_a_401_not_a_500(api: Harness):
+    """A header value reaches the app latin-1-decoded, and
+    `secrets.compare_digest` raises `TypeError` for a `str` with a character
+    above U+007F — so one byte >= 0x80 in `X-Admin-Token` turned this 401 into
+    an unhandled 500 with a traceback in the log. Sent as raw bytes, the way a
+    caller puts it on the wire; the compare runs on bytes now
+    (`api/secret_compare.py`)."""
+    _, source_id = await api.seed_style_and_source()
+    status, body = await _probe(api, source_id, {"X-Admin-Token": ADMIN_TOKEN[:-1].encode() + b"\xe9"})
+    assert status == 401
+    assert body["detail"] == "Invalid admin token"
 
 
 # ------------------------------------------------ _verify_cf_access_jwt unit

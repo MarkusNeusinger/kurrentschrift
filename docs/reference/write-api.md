@@ -127,6 +127,17 @@ eine fremde `cf-connecting-ip` fälscht, trägt seine EIGENE Adresse in der erst
 Hälfte des Schlüssels und landet nie im Bucket des Opfers. Der linkeste
 XFF-Eintrag wird nie benutzt — er ist client-gesteuert.
 
+**Ein Client ist ein Netz, keine Adresse** (seit 2026-12-10): Die zweite Hälfte
+zählt `cf-connecting-ip` nach Netz (`network_of`) — IPv4 als Adresse, IPv6 als
+/64, IPv4-gemappt (`::ffff:…`) als IPv4 —, denn ein IPv6-Anschluss kann für
+jede Anfrage eine frische Adresse seines /64 nehmen. Ein geteiltes /64 teilt
+sich ein Budget wie ein IPv4-NAT; wer ein größeres Präfix hält, bekommt eines je
+/64 — das ist Sache der Cloudflare-Regeln. Nach Netz zählt auch der Socket-Peer,
+auf den die erste Hälfte ohne `x-forwarded-for` zurückfällt. Der rechteste
+XFF-Eintrag bleibt exakt: Er ist die unfälschbare Hälfte, die einen Fälscher aus
+dem Bucket des Opfers hält, und hinter Cloudflare ohnehin eine Edge-Adresse,
+kein Client.
+
 Beide Buckets wirken **pro Prozess**: bei `--max-instances=3` liegt die
 effektive Decke bis zu dreimal so hoch. Sie messen nicht exakt, sondern
 begrenzen, was ein Aufrufer aus EINEM Container ziehen kann. Das ist Absicht —
