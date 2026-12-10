@@ -29,6 +29,14 @@
 // `opacity: 0` input over the drawn control, and that input IS the target. They
 // are measured like everything else and `elementFromPoint` decides.
 //
+// Every screen state then gets a second pass at the END of the page (see
+// END_SWEEP below): scrolled to the bottom, is any target on screen covered by
+// a floating layer? The first pass cannot see that by construction — it probes
+// in one synchronous sweep, and a layer that appears on scroll is still hidden
+// at that moment. That blindness was measured: on 2026-12-10 the back-to-top
+// button covered the footer's Impressum link on three routes at 390px, centre
+// included, while this script reported all 45 of their targets green.
+//
 //   node scripts/touch-targets.mjs                        # localhost:3000, 390px
 //   node scripts/touch-targets.mjs --base https://kurrentschrift.ink
 //   node scripts/touch-targets.mjs --admin                # the workbench routes
@@ -277,6 +285,104 @@ const SWEEP = (floor) => `(() => {
   return JSON.stringify(rows);
 })()`;
 
+// The end-of-page pass. SWEEP probes target after target in one synchronous run
+// (scrolling each small one into the middle of the screen first) — so a layer
+// that floats over the page (`position: fixed`, like the back-to-top button) and
+// only shows itself once the page has been scrolled is still hidden while it
+// runs: its scroll listener cannot fire before the run is over. At the END of a
+// page that layer is up, and whatever sits under it cannot be scrolled out from
+// beneath it any more. So this pass runs there, without scrolling anything, over
+// every target on screen, and asks whether a fixed layer answers where the
+// target should:
+//   · a 3×3 grid over each drawn box (corners and edge midpoints 2px inside),
+//     so a layer over the END of a wide link counts as well as one over its
+//     centre, and
+//   · for targets that owe the floor, the edges of the 44px square on the axes
+//     where they are drawn smaller — the probes SWEEP uses, now with the layer in
+//     place.
+// Links in running prose are included: §9.2 excuses their size, not their being
+// hidden. Only a FIXED layer counts as covering. A sticky header over a target
+// near the top is ordinary scrolling — scroll up and the target comes back —
+// and a neighbour winning a point is SWEEP's business, not this pass's.
+const END_SWEEP = (floor) => `(() => {
+  const SEL = 'a[href], button, [role=button], [role=tab], [role=switch], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+  const reach = ${floor} / 2 - 0.01;
+  const fixedLayer = (node) => {
+    for (let n = node; n; n = n.parentElement) if (getComputedStyle(n).position === 'fixed') return n;
+    return null;
+  };
+  const nameOf = (node) => (node.closest('[aria-label]')?.getAttribute('aria-label') || node.innerText || node.tagName).trim().slice(0, 30).replace(/\\s+/g, ' ');
+  const rows = [];
+  const seen = new Set();
+  for (const raw of document.querySelectorAll(SEL)) {
+    if (raw.disabled) continue;
+    const cs = getComputedStyle(raw);
+    if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+    const el = raw.closest('label') ?? raw.closest('.MuiInputBase-root') ?? raw;
+    if (seen.has(el)) continue;
+    seen.add(el);
+    // A floating layer's own controls are what it is made of, not what it covers.
+    if (fixedLayer(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+
+    const covered = new Set();
+    let by = '';
+    const probe = (where, x, y) => {
+      const at = document.elementFromPoint(x, y);
+      if (!at || at === el || el.contains(at) || !fixedLayer(at)) return;
+      covered.add(where);
+      by = by || nameOf(at);
+    };
+    // Per line box, not per bounding box: a link that wraps has a bounding box
+    // that takes in text that is not the link.
+    const boxes = [...el.getClientRects()].filter((q) => q.width && q.height);
+    for (const q of boxes.length ? boxes : [r]) {
+      const d = Math.min(2, q.width / 4, q.height / 4);
+      const xs = [[q.left + d, 'links'], [q.left + q.width / 2, ''], [q.right - d, 'rechts']];
+      const ys = [[q.top + d, 'oben'], [q.top + q.height / 2, ''], [q.bottom - d, 'unten']];
+      for (const [y, vy] of ys) for (const [x, vx] of xs) probe([vy, vx].filter(Boolean).join(' ') || 'Mitte', x, y);
+    }
+    const prose = raw.tagName.toLowerCase() === 'a' && cs.textDecorationLine.includes('underline') && !raw.closest('nav');
+    if (!prose) {
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      if (r.height < ${floor}) { probe('Fläche oben', cx, cy - reach); probe('Fläche unten', cx, cy + reach); }
+      if (r.width < ${floor}) { probe('Fläche links', cx - reach, cy); probe('Fläche rechts', cx + reach, cy); }
+    }
+    const label = (el.innerText || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 30).replace(/\\s+/g, ' ');
+    rows.push({ label, drawn: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10], covered: [...covered], by });
+  }
+  return JSON.stringify(rows);
+})()`;
+
+/**
+ * Scroll to the very end of the page and let it come to rest there. Content can
+ * mount on its way into view and grow the page (the Schriftkunde specimen strips
+ * do), so the scroll repeats until the height holds still; then whatever the
+ * scroll set in motion — a layer fading in, a lift following the footer — gets
+ * to finish, so the pass measures where it comes to rest.
+ */
+async function settleAtEnd(cdp) {
+  let height = -1;
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const now = await cdp.evaluate(
+      "(() => { window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }); return document.documentElement.scrollHeight; })()",
+    );
+    if (now === height) break;
+    height = now;
+    await sleep(600);
+  }
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const running = await cdp.evaluate(
+      "document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)).length",
+    );
+    if (!running) break;
+    await sleep(150);
+  }
+  await sleep(200);
+}
+
 function parseArgs(argv) {
   const opts = { base: 'http://localhost:3000', width: 390, height: 844, routes: DEFAULT_ROUTES };
   for (let i = 0; i < argv.length; i += 1) {
@@ -313,7 +419,9 @@ async function main() {
   const chrome = await launchChrome(port, { ...opts, label: 'touch-targets' });
   let checked = 0;
   let known = 0;
+  let checkedAtEnd = 0;
   const failures = [];
+  const covered = [];
   const unreachable = [];
 
   try {
@@ -370,13 +478,29 @@ async function main() {
         const where = phase.name ? `${route} · ${phase.name}` : route;
         const note = shortfall.length ? ` (+${shortfall.length} bekannt)` : '';
         if (bad.length === 0) {
-          console.log(`  ok    ${where.padEnd(30)} ${rows.length} Ziele${note}`);
+          console.log(`  ok    ${where.padEnd(34)} ${rows.length} Ziele${note}`);
+        } else {
+          console.log(`  FAIL  ${where.padEnd(34)} ${rows.length} Ziele${note}`);
+          for (const r of bad) {
+            failures.push({ route: where, ...r });
+            console.log(`          ${r.drawn[0]}×${r.drawn[1]} — „${r.label}" verfehlt: ${r.missed.join('/')}`);
+          }
+        }
+
+        // The same screen state once more, at the end of the page (END_SWEEP).
+        await settleAtEnd(cdp);
+        const atEnd = JSON.parse(await cdp.evaluate(END_SWEEP(TOUCH_TARGET)));
+        const hidden = atEnd.filter((r) => r.covered.length > 0);
+        checkedAtEnd += atEnd.length;
+        const end = `${where} · Seitenende`;
+        if (hidden.length === 0) {
+          console.log(`  ok    ${end.padEnd(34)} ${atEnd.length} Ziele frei`);
           continue;
         }
-        console.log(`  FAIL  ${where.padEnd(30)} ${rows.length} Ziele${note}`);
-        for (const r of bad) {
-          failures.push({ route: where, ...r });
-          console.log(`          ${r.drawn[0]}×${r.drawn[1]} — „${r.label}" verfehlt: ${r.missed.join('/')}`);
+        console.log(`  FAIL  ${end.padEnd(34)} ${atEnd.length} Ziele, ${hidden.length} verdeckt`);
+        for (const r of hidden) {
+          covered.push({ route: end, ...r });
+          console.log(`          ${r.drawn[0]}×${r.drawn[1]} — „${r.label}" verdeckt von „${r.by}": ${r.covered.join('/')}`);
         }
       }
     }
@@ -385,21 +509,31 @@ async function main() {
   }
 
   console.log(`\n${checked} interaktive Ziele geprüft (Fließtext-Links nach §9.2 ausgenommen).`);
+  console.log(`${checkedAtEnd} Ziele am Seitenende auf schwebende Verdeckung geprüft (Fließtext-Links eingeschlossen).`);
   if (known) console.log(`${known} benannte Ausnahme(n) darunter: ${KNOWN_SHORTFALL.why}`);
   if (unreachable.length) {
     console.log(`${unreachable.length} deklarierte(r) Zustand/Zustände nicht erreicht: ${unreachable.join(', ')}`);
   }
   // Never claim "all reach the floor" while a known shortfall was just counted —
   // the two lines together would contradict each other.
-  const allGood = failures.length === 0 && known === 0 && unreachable.length === 0;
+  const floorHeld = failures.length === 0 && unreachable.length === 0;
   console.log(
-    allGood
+    floorHeld && known === 0
       ? `Alle erreichen den ${TOUCH_TARGET}px-Boden.`
-      : failures.length === 0 && unreachable.length === 0
+      : floorHeld
         ? `Alle ÜBRIGEN erreichen den ${TOUCH_TARGET}px-Boden.`
         : `${failures.length} unter dem ${TOUCH_TARGET}px-Boden — design-system.md §9.3.`,
   );
-  process.exitCode = failures.length === 0 && unreachable.length === 0 ? 0 : 1;
+  // Same honesty for the end-of-page pass: a state that was never reached was
+  // never looked at, so the all-clear names its scope.
+  console.log(
+    covered.length > 0
+      ? `${covered.length} Ziel(e) am Seitenende von einem schwebenden Element verdeckt — design-system.md §9.3.`
+      : unreachable.length > 0
+        ? 'In den erreichten Zuständen verdeckt am Seitenende kein schwebendes Element ein Ziel.'
+        : 'Am Seitenende verdeckt kein schwebendes Element ein Ziel.',
+  );
+  process.exitCode = floorHeld && covered.length === 0 ? 0 : 1;
 }
 
 main().catch((error) => {

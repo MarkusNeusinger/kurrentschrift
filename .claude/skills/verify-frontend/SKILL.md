@@ -619,6 +619,19 @@ per route —, and the type-floor run over those eleven boot screens reported
 the seeded throwaway stack of §1b, and say in the PR body which stack the
 numbers come from.
 
+**Every screen state is swept twice — in place, and at the end of the
+page** (the `· Seitenende` rows). The in-place sweep is one synchronous
+run, so a layer that only appears on scroll (`position: fixed`) is still
+hidden while it measures: on 2026-12-10 it reported all 45 targets of
+`/schriftkunde`, `/lesen/vergleichen` and `/impressum` green while the
+back-to-top button covered the footer's Impressum link at 390 px. The
+second pass scrolls to the end, lets the scroll-triggered layers settle and
+fails every on-screen target where a fixed layer answers instead of the
+target, naming the layer. A change that adds or moves anything floating
+runs the sweep at all three viewports of §2 (`--width`/`--height`; the
+default is the phone): that collision was width-bound and reached
+~1304 px.
+
 **Two things the scripts cannot reach, and you do by hand:**
 
 - **The Eigenhand tiles.** A hand is a deliberate pick kept in

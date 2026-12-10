@@ -441,7 +441,7 @@ Scope-Leiste darunter — §7 `HeaderBar`.
 | `LayerDot` (Admin) | Legenden-Marke einer Ebene: **Farbe UND Strichart** der Linie, die sie beschriftet — der Schalter ist die Legende | `color`, `style` (ein ganzes `StrokeStyle` aus `layerDash`/`roleDash` — Muster UND Linienende); ein kurzer Strich, kein Punkt, damit „durchgezogen" ein sichtbarer Zustand ist (§2) |
 | `TerminalCommand` (Admin) | ein Shell-Befehl, der wirklich getippt oder genommen werden kann | `command`, `lead?`; `mono` + `variant="body2"` (§3, nie ein eigenes `fontSize`), `user-select: all`, Kopierknopf |
 | `Uebergabekarte` (Admin) | ein Medienbruch, gezeigt statt versteckt: die zustandsgetriebene Karte für einen Schritt, der am Rechner laufen muss | `karte` (Titel · Warum · Befehl · „Danach hier" · Reihenfolge); Fläche `paper.hi` + Haarlinie (§5), Befehlszeile über `TerminalCommand`, der Reihenfolge-Hinweis als Beschriftung und nie als Tooltip (§9.3). **Unsichtbar, wenn nichts fällig ist** — ohne fällige Karte entfällt der ganze Block samt Überschrift; zeigt nur, was der Server sieht. Abweichend vom Plan (§9.2) steht die Zwillings-Zeile `report --faellig` EINMAL am Fuß des Blocks statt auf jeder Karte: sie druckt die Liste des Servers, und eine im Browser gebaute Karte steht nicht in deren Ausgabe |
-| `BackToTop` | schwebende Rückkehr an den Seitenanfang, erscheint ab zwei Bildschirmen Scrollweg | nur auf den langen Inhaltsseiten (`/schriftkunde` ≈ 20 Handy-Bildschirme, `/impressum`, `/lesen/vergleichen`); 44 × 44, Papierfläche mit Haarlinie (§5), `prefers-reduced-motion` springt statt zu gleiten |
+| `BackToTop` | schwebende Rückkehr an den Seitenanfang, erscheint ab zwei Bildschirmen Scrollweg | nur auf den langen Inhaltsseiten (`/schriftkunde` ≈ 20 Handy-Bildschirme, `/impressum`, `/lesen/vergleichen`); 44 × 44, Papierfläche mit Haarlinie (§5), `prefers-reduced-motion` springt statt zu gleiten. Am Seitenende **steht er über dem Footer, nicht auf seiner Linkzeile** (Fußzeilen-Lift, `hooks/useFooterLift.ts`): er hebt sich um die Strecke, die der Footer ins Bild reicht, abzüglich des Safe-Area-Insets, das der Footer schon trägt, und hält so seine 16 px zur Haarlinie — ohne Breiten-Schwelle (die Linkzeile endet bei jeder Breite in seiner Ecke) und ohne Übergang (er folgt dem Footer wie ein `sticky`-Element) |
 
 ### 7.1 Federprobe — Postkarte und Schriftgrößen-Leiter
 
@@ -693,6 +693,18 @@ bleibt gleich und das Ziel schrumpft unbemerkt zurück. Achsen, auf denen die Bo
 schon ≥ 44 px ist, werden nicht geprüft — dort trägt die Hilfe nichts, und die
 Trefferfläche eines Nachbarn dürfte den Punkt zu Recht gewinnen.
 Kein Gate in der CI: das Skript braucht die laufende Seite samt erreichbarer API.
+
+**Am Seitenende ein zweiter Durchgang** (seit 2026-12-10). Der Sweep misst in
+einem synchronen Lauf, und eine schwebende Ebene (`position: fixed`), die erst
+beim Scrollen erscheint, ist dabei noch verborgen: Er meldete alle 45 Ziele von
+`/schriftkunde`, `/lesen/vergleichen` und `/impressum` grün, während `BackToTop`
+bei 390 px 40 der 73 px des Impressum-Links samt Mitte verdeckte. Darum fährt
+er jeden Bildschirmzustand zusätzlich ans Seitenende, wo sich nichts mehr unter
+der Ebene hervorscrollen lässt, und fragt jedes sichtbare Ziel per
+`elementFromPoint` ab — ein 3×3-Raster über die gezeichnete Fläche, dazu die
+Kanten des 44er-Quadrats, wo das Ziel den Boden schuldet. Antwortet dort eine
+fixierte Ebene, ist es verdeckt. Fließtext-Links zählen mit: §9.2 erlässt ihnen
+die Größe, nicht das Verdecktwerden.
 
 **Die Zeilenteilung zählt mit.** Wo umbrechende Elemente eine unsichtbare
 Trefferfläche tragen, muss der ZEILENABSTAND sie fassen, sonst greift die untere
