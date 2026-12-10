@@ -16,9 +16,22 @@ updates:
     commit-message:
       prefix: "deps(python):"
     groups:
+      # ruff gets a PR of its own. The linter is a gate as well as a
+      # dependency (CI's two Ruff steps and both pre-commit hooks run the
+      # version uv.lock pins), and a release can change its verdict on an
+      # unchanged tree: 0.17 stopped counting a trailing `# noqa` when it
+      # measures an import, so four imports had to change in the same commit
+      # as the bump. Inside python-minor that one linter held fourteen
+      # unrelated updates red (#687). A dependency joins the first group that
+      # matches, and python-minor also excludes ruff.
+      ruff:
+        patterns:
+          - "ruff"
       python-minor:
         patterns:
           - "*"
+        exclude-patterns:
+          - "ruff"
         update-types:
           - "minor"
           - "patch"

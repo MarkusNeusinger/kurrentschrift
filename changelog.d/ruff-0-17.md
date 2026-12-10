@@ -12,3 +12,8 @@
   reports, and `uv.lock` changes in the ruff entry only. That disagreement
   held Dependabot's python-minor PR #687 red at „Ruff lint", fourteen other
   updates with it.
+- **Ruff arrives in a Dependabot PR of its own.** `.github/dependabot.yml`
+  gives `ruff` its own group ahead of `python-minor`, which now also excludes
+  it. The linter is a gate as well as a dependency: a release can change its
+  verdict on an unchanged tree, and the code edit that answers it now travels
+  with that one bump instead of holding a dozen unrelated ones red.
