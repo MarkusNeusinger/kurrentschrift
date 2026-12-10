@@ -166,6 +166,27 @@ async def test_write_word_answers_429_with_retry_after(api: Harness, monkeypatch
     ).status == 200
 
 
+async def test_a_cross_origin_page_can_read_the_wait_a_429_asks_for(api: Harness, monkeypatch):
+    """`Retry-After` is not a CORS-safelisted response header, and the public
+    pages read the `api.` host cross-origin: unless the API exposes it, the
+    SPA's client (`app/src/lib/api/client.ts`) sees the 429 but not the wait —
+    and the Federprobe, which composes a wrapped text line by line, can only
+    guess how long a refused line has to wait."""
+    _freeze(monkeypatch, (write_limiter, 0.5))  # never holds a whole token
+    site = "https://kurrentschrift.ink"
+
+    res = await api.client.request(
+        "GET", "/sources/suetterlin-1922/write/word", params={"text": FULL_LEN_TEXT}, headers={"Origin": site}
+    )
+    assert res.status == 429
+    assert res.headers["retry-after"] == "1"
+    assert res.headers["access-control-allow-origin"] == site
+    exposed = {name.strip().lower() for name in res.headers["access-control-expose-headers"].split(",")}
+    assert "retry-after" in exposed
+    # …beside the Bahn editor's concurrency token, which has to stay readable too.
+    assert "etag" in exposed
+
+
 async def test_glyph_reads_are_exempt_from_the_word_limit(api: Harness, monkeypatch):
     """The inventory-bounded reads must keep answering while the compose path
     is throttled — the Tafel and the quiz ride on `/write/glyphs`."""
