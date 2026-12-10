@@ -80,7 +80,7 @@ def require_admin(
     expected = settings.admin_token
     if not expected:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Admin auth not configured")
-    # Compared as bytes: a `str` compare raised on one non-ASCII header byte
-    # and turned this 401 into a logged 500 (api/secret_compare.py).
+    # Byte-wise (api/secret_compare.py): on two `str`, one non-ASCII header
+    # byte would make `compare_digest` raise and turn this 401 into a 500.
     if not secret_matches(x_admin_token, expected):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin token")

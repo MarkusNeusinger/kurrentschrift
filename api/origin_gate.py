@@ -106,8 +106,8 @@ def header_verdict(request: Request) -> str:
 
     It reports the verdict, never the value, and tells a caller on `run.app`
     only what it already knows about its own request. A header with a byte
-    above 0x7F is a `mismatch` like any other wrong value; a `str` compare
-    raised a 500 for it (api/secret_compare.py).
+    above 0x7F is a `mismatch` like any other wrong value: the compare is
+    byte-wise (api/secret_compare.py), where one on two `str` would raise.
     """
     presented = request.headers.get(ORIGIN_SECRET_HEADER)
     if not gate_is_armed():

@@ -23,7 +23,7 @@ from tests.api_harness import ADMIN_TOKEN, Harness
 ALLOWED = "admin@example.com"
 
 
-async def _probe(api: Harness, source_id: str, headers: dict[str, str]) -> tuple[int, dict]:
+async def _probe(api: Harness, source_id: str, headers: dict[str, str | bytes]) -> tuple[int, dict]:
     res = await api.client.request("DELETE", f"/sources/{source_id}/bboxes/a-medial", headers=headers)
     return res.status, (res.json() if res.body else {})
 
