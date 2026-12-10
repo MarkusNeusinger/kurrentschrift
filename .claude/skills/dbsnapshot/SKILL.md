@@ -86,7 +86,10 @@ that led you here.
 - **The archive lives outside the working tree**, so a worktree-isolated
   agent may not be able to reach it at all. Then the honest outcome is to
   report that the snapshot must be taken from the main checkout, not to
-  proceed without one.
+  proceed without one. The tool also reads only its OWN checkout's `.env`
+  (`tests/test_dotenv_path.py`): a worktree without one has neither
+  `ADMIN_TOKEN` nor `KURRENTSCHRIFT_ARCHIVE` unless both are exported —
+  the same answer, take it from the main checkout.
 - **Do not "clean up" the archive.** Old snapshots are the point: the
   failure this guards against is discovered late, so the value of a snapshot
   grows with its age.

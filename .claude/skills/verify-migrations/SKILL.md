@@ -13,18 +13,20 @@ is caught before the push.
 
 ## 0 · The `.env` trap (read first)
 
-`alembic/env.py` calls `load_dotenv()`. Any alembic command run WITHOUT
-`DATABASE_URL` exported silently falls back to whatever `.env` holds — and
-in this repo's local-dev setup that is the SHARED Cloud SQL DB (there is no
-separate local DB; `/verify-api` §1). Exported env vars win over `.env`, but
-they do not survive between Bash invocations, so every check below runs with
-the throwaway URL exported **in the same Bash call**. A destructive
-migration against the shared DB once took prod down; this section is why the
-skill exists.
+`alembic/env.py` loads the `.env` of its own checkout root. Any alembic
+command run WITHOUT `DATABASE_URL` exported silently falls back to whatever
+that file holds — and in the main checkout's local-dev setup that is the
+SHARED Cloud SQL DB (there is no separate local DB; `/verify-api` §1).
+Exported env vars win over `.env`, but they do not survive between Bash
+invocations, so every check below runs with the throwaway URL exported **in
+the same Bash call**. A destructive migration against the shared DB once
+took prod down; this section is why the skill exists.
 
-Note that `load_dotenv()` walks UP the directory tree, so a nested git
-worktree with no `.env` of its own still finds the main checkout's. „No
-`.env` here" is not safety; the export is.
+A git worktree without its own `.env` has no database: the file is never
+looked for above the checkout root (`tests/test_dotenv_path.py`), so alembic
+there stops on the placeholder URL in `alembic.ini` instead of reaching the
+main checkout's. That is a floor, not the guard — the main checkout always
+has the shared `.env`; the export is what makes every check below safe.
 
 The same exported-URL discipline now also serves the API and the SPA
 (`/verify-frontend` §1b, for admin WRITE flows in the browser) — so the
