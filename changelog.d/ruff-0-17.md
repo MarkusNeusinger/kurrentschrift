@@ -24,4 +24,4 @@
   (ruff + pytest)" the format check and pytest now run whenever the
   dependencies installed, whatever `ruff check` found, and any red step still
   fails the job. Before, a lint failure skipped the suite, so the fourteen
-  other updates in #687 reached no test at all.
+  other updates in #687 never reached a test in CI.

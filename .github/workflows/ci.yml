@@ -65,7 +65,7 @@ jobs:
       # before them found, and any red step still fails the job. Chained by
       # the implicit success(), a lint failure skipped the suite, so the
       # fourteen other updates in the group PR that brought ruff 0.17 (#687)
-      # were never tested.
+      # were never tested in CI.
       - name: Ruff lint
         run: uv run ruff check --output-format=github .
 
