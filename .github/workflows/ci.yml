@@ -269,12 +269,12 @@ jobs:
     # block of 12 to 40 lines, the map in docs/index.md has exactly one row per
     # file, and every relative link and `#anchor` in the repo resolves.
     #
-    # What it does NOT check, since 2026-12-10, is how OLD that Stand block is.
-    # A date crosses its 30-day limit because the calendar moved, not because a
-    # diff did: after the repository had rested from 2026-09-25, this job and the
-    # pytest run of the same check were red on every pull request from
-    # 2026-10-05 on, for docs none of them touched. The age is asked once a week
-    # instead, by .github/workflows/docs-freshness.yml, which keeps an issue.
+    # What it does NOT check, since 2026-12-10, is how OLD that Stand block is:
+    # a date crosses its 30-day limit because the calendar moved, not because a
+    # diff did, so a gate on it goes red for every pull request at once. The age
+    # is asked once a week by .github/workflows/docs-freshness.yml, which keeps
+    # an issue; the incident behind the move is rule 5 of tools/docs_budget's
+    # docstring.
     #
     # Standard library only (it ships its own token proxy rather than pulling
     # tiktoken, which would download its BPE table on every run), so nothing is

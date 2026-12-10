@@ -10,9 +10,10 @@ appear or by a second one beside the first.
 
 So the two shell scripts inside the workflow are run here. They are cut out of
 the YAML as text — crudely, the way `tests/test_app_origin_gate.py` cuts nginx
-blocks, because no YAML parser is among the test dependencies — and handed to
-`bash -e`, which is what the runner does with a `run:` step. Two commands are
-replaced by stand-ins on the PATH:
+blocks, because no YAML parser is declared among the test dependencies (one
+that arrives transitively is not one to build on) — and handed to `bash -e`,
+which is what the runner does with a `run:` step. Two commands are replaced by
+stand-ins on the PATH:
 
 - `gh` records its arguments and answers `issue list` by running the caller's
   own `--jq` filter, through the real `jq`, over a canned list of issues. The

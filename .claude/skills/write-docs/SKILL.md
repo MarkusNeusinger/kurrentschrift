@@ -266,9 +266,8 @@ number in `tools/docs_budget` and say why in the PR.
 
 **How old a Stand block may be is no longer the gate's question** (owner
 decision, 2026-12-10). The limit is still 30 days, but a date crosses it
-because the calendar moved, not because a diff did: after the repository had
-rested from 2026-09-25, the gate was red on every PR from 2026-10-05 on,
-Dependabot's included, over docs none of them had touched. `fresh` asks the
+because the calendar moved, not because a diff did — the incident that made
+the move is rule 5 of the `tools/docs_budget` docstring. `fresh` asks the
 question once a week instead, from `.github/workflows/docs-freshness.yml`,
 and that run keeps ONE issue — `Stand blocks are due for a re-read` — which
 lists the docs over the limit and closes when none is left. Working it off
