@@ -16,9 +16,18 @@ updates:
     commit-message:
       prefix: "deps(python):"
     groups:
+      # ruff gets a PR of its own: the linter is also a gate, and a release can
+      # change its verdict on an unchanged tree (0.17 did, and held fourteen
+      # unrelated updates red in #687). A dependency joins the first group that
+      # matches, and python-minor also excludes ruff.
+      ruff:
+        patterns:
+          - "ruff"
       python-minor:
         patterns:
           - "*"
+        exclude-patterns:
+          - "ruff"
         update-types:
           - "minor"
           - "patch"

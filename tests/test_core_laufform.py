@@ -162,13 +162,7 @@ def test_output_is_rounded_like_every_derivation_output():
 
 from types import SimpleNamespace  # noqa: E402 — the row-gate block reads better as one unit
 
-from core.laufform import (  # noqa: E402
-    LAUFFORM_SPIKE_RATIO_MAX,
-    anchor_spike_ratio,
-    naturalness_gap,
-    row_naturalness,
-    spike_gate,
-)
+from core.laufform import LAUFFORM_SPIKE_RATIO_MAX, anchor_spike_ratio, naturalness_gap, row_naturalness, spike_gate  # noqa: E402
 
 
 def test_spike_ratio_is_one_for_even_steps_and_the_jump_over_the_median_otherwise():
