@@ -3,8 +3,9 @@
 > **Status (2026-12-10): lebend.** Die Kurzfassung von
 > [`glossar.md`](glossar.md) für den Einstieg in eine Sitzung: **122
 > Einträge**, gedacht als je ein bis zwei Sätze, jeder mit dem Sprung in
-> seinen Themenblock des vollen Glossars. Seit dem letzten Commit vom
-> 2026-09-25 hat sich im Repo nur eine Abhängigkeit bewegt (#666).
+> seinen Themenblock des vollen Glossars. Zwischen dem letzten Commit vom
+> 2026-09-25 und dem Nachlesen am 2026-12-10 haben sich im Repo nur zwei
+> Abhängigkeiten bewegt (#666, #667).
 > **Was gilt:** Nachzieh-Anlass ist der Begriff selbst — er wandert
 > hierher, sobald er die Zwei-von-drei-Schwelle unten erreicht und in
 > keine der drei Ausschluss-Klassen fällt, und wieder heraus, sobald er
@@ -12,8 +13,8 @@
 > Agenten-Datei bringt, nimmt ihn im selben Zug mit auf.
 > **Was offen ist:** Die Zählung aus Schritt 1 stammt aus EINEM Lauf über
 > die damals letzten 40 gemergten PRs (nach beiden Schritten 77 Einträge)
-> und wird nicht laufend wiederholt. Das Fenster reicht inzwischen von
-> #622 bis #666, und eine Stichprobe vom 2026-12-10 findet die Auswahl in
+> und wird nicht laufend wiederholt. Am 2026-12-10 reichten die letzten 40
+> von #623 bis #667, und eine Stichprobe darüber findet die Auswahl in
 > beiden Richtungen verschoben: Mindestens neun Einträge der Mess-Kampagne
 > kommen nur noch im Code vor (t-Brücke, Tinten-Klammer,
 > Unstetigkeits-Preis, Saat-Form · Saat-Rampe, Zwei-Züge-Modell,
@@ -29,10 +30,8 @@
 > ein Begriff unter die Schwelle fällt.
 > **Wo das Detail steht:** Nachschlage-Instanz bleibt
 > [`glossar.md`](glossar.md) samt alphabetischem Schnellindex; hier steht
-> nichts, was dort nicht ausführlicher stünde — bis auf
-> „Tintentreue-Kalibrierung": die führt das volle Glossar nur im
-> Schnellindex, ihr Detail steht in `menschliche-bewertung.md` §8b. Wie die
-> Auswahl entstand, sagen die beiden Schritte unter dieser Zeile.
+> **nichts**, was dort nicht ausführlicher stünde. Wie die Auswahl
+> entstand, sagen die beiden Schritte unter dieser Zeile.
 
 **Warum es diese Datei gibt.** `glossar.md` trägt über 300 Einträge und
 kostete am 2026-09-04 rund 56 000 Token — mehr als die Hälfte der

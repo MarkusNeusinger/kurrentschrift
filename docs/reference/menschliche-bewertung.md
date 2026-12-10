@@ -29,11 +29,11 @@
 > (J6) hat die **Sichtbarkeitsschwelle** beziffert, die erste BAHN-Runde 9 (K-E,
 > `sep09`) sie relativiert (beides §8a). Seit #649 keine Änderung, keine Runde.
 >
-> **Was offen ist.** Gebaut, aber nie geurteilt: der AUSSCHNITT (nur Runde 11,
-> K-G) und der Streifen-Modus, dessen Runde aussteht — sie braucht 30 unter
-> Format 2 gemessene Kästen, `SCHWELLEN_JE_HAND` ist leer; ob eine gezeichnete
-> Bahn hineingehört, ist Frage 34 in `admin-redesign.md` §15.7. Was ein blinder
-> Durchgang grundsätzlich nicht entscheidet, steht in [§9](#9-bekannte-grenzen);
+> **Was offen ist.** Gebaut, aber nie geurteilt: der AUSSCHNITT (nur in Runde 11,
+> K-G, die ungeurteilt blieb) und der Streifen-Modus, dessen Runde aussteht — sie
+> braucht 30 unter Format 2 gemessene Kästen, `SCHWELLEN_JE_HAND` ist leer; ob eine
+> gezeichnete Bahn hineingehört, ist Frage 34 in `admin-redesign.md` §15.7. Was ein
+> blinder Durchgang grundsätzlich nicht entscheidet, steht in [§9](#9-bekannte-grenzen);
 > eine Runde, deren Aufbau vom Beschriebenen abweicht, gehört vorher hierhin.
 >
 > **Nachzieh-Anlass.** Jede Änderung am Instrument (Kategorien in `page.py`

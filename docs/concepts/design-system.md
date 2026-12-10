@@ -3,14 +3,16 @@
 > **Status (2026-12-10): lebend.** Beschreibt den Ist-Zustand des Frontends und
 > ist am 2026-12-10 ganz gegen den Code geprüft (Tokens samt Rollen, 19-px-Leiter
 > samt Gewichten, Breiten 760/1152/1280, Flächen, Kopfleisten, Routenliste,
-> Inventar): seit dem 2026-09-25 hat sich unter `app/` nichts bewegt; berichtigt
+> Inventar): seit dem 2026-09-25 hat sich unter `app/src/` nichts bewegt; berichtigt
 > sind ältere Stellen in §2–§7; die Browser-Messwerte (§7.1, §9.3) sind nicht neu
 > gemessen. Ergänzt am 2026-09-04 (Tintenboden §9, Federprobe §7.1), 2026-09-19
 > (Ebenen- und Rollen-Token §2, Nicht-Hover §9.4, Tastatur §9.5) und 2026-09-24
 > (Abzugs-Token §2).
 > **Offen:** zwei Autorentscheide in §9.4 (Rasterpunkt, 9,6-px-Zähler), der
 > `grid`-Umbau der Arbeitslisten (§9.5), zwei Nachzüge in §2; die Rollen-Token
-> (§2) liest noch kein Verbraucher.
+> (§2) liest noch kein Verbraucher; der Nenner der Quiz-Trefferquote steht noch
+> in `sepiaFaint` (§2). `style-guide.md` §8 und `.design-sync/conventions.md`
+> sind nicht nachgezogen — die Drei-Dokumente-Zusage unten gilt derzeit nicht.
 > **Mitziehen bei jeder Änderung an `app/src/styles/paper.ts`, `theme/typography.ts`,
 > `components/PageContainer|Prose|PageHeader|HeaderBar|PublicHeader|PublicFooter`,
 > an der Werkbank-Kopfleiste (`sections/admin/shell/AdminHeader`) oder

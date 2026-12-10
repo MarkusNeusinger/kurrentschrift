@@ -5148,16 +5148,25 @@ proposals/admin-redesign.md §6.3
 **Tintentreue-Kalibrierung** *(der Streifen-Modus)* — die EINE blinde Runde
 je Hand, die die geborgten, „vorläufig“ etikettierten Schwellen der →
 Tintentreue durch an dieser Hand gemessene ersetzt (Q10 b): 30 Wortkästen,
-je genau EINE Stufe (folgt · folgt teils · folgt nicht) plus Merkmale, die
-die Stufe nicht löschen, sondern den Sensor benennen, der sie hätte sehen
-müssen; gezogen nach der vorläufigen Stufe geschichtet, ausgewertet in
-vorregistrierter Reihenfolge. Die Seite trägt reservierte Pixel und bleibt
-lokal; die gemessenen Schwellen schreibt ein eigener, datierter Commit des
-Autors, nie das Werkzeug. Gebaut ist das Instrument (#649); die Runde ist
-ein Autorenschritt und noch nicht gelaufen (`SCHWELLEN_JE_HAND` leer).
+je genau EINE Stufe (folgt · folgt teils · folgt nicht) plus beliebig viele
+Merkmale, die die Stufe nicht löschen, sondern den Sensor benennen, der sie
+hätte sehen müssen. Die Abbildung ist nicht interpretativ: die Stufe, die
+der Mensch setzt, IST die, gegen die die Ampel gehalten wird. Gezogen wird
+nach der vorläufigen Stufe geschichtet — die Prävalenz der Runde sagt also
+nichts über die Hand —, ausgewertet in vorregistrierter Reihenfolge, und
+geschnitten nach einer Regel ohne freien Parameter: die grüne Grenze eines
+Sensors ist das 90-%-Quantil seiner Lesungen über die als „folgt“
+beurteilten Kästen, die gelbe dasselbe über „folgt“ und „folgt teils“ (bei
+AIoU, wo größer besser ist, von unten; der Absetzer folgt einer eigenen
+Ganzzahl-Regel), gerundet auf zwei Stellen in die strengere Richtung, weil
+ein falsches Grün die einzige Fehlersorte ist, die Arbeit am falschen Ort
+erzeugt. Die Seite trägt reservierte Pixel und bleibt lokal; die gemessenen
+Schwellen schreibt ein eigener, datierter Commit des Autors, nie das
+Werkzeug. Gebaut ist das Instrument (#649); die Runde ist ein
+Autorenschritt und noch nicht gelaufen (`SCHWELLEN_JE_HAND` leer).
 *Technisch:* `tools/eigenhand/tintentreue_calibration.py` (`build` ·
-`analyse`, liest nur über die Admin-API), Kategorien
-`tools/humanbench/page.py::STRIP_CATEGORIES`.
+`analyse`, liest nur über die Admin-API; Schnitt `GREEN_QUANTILE`, Rundung
+`ROUND_DIGITS`), Kategorien `tools/humanbench/page.py::STRIP_CATEGORIES`.
 → menschliche-bewertung.md §8b; messjournal.md §14
 „Tintentreue-Kalibrierung `sep20`“
 

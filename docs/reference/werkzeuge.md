@@ -28,7 +28,7 @@
 > eines Laufs weder Lineal noch Fixture-Wurzel.
 >
 > **Was offen ist.** Für Labs und Ernte gibt es keinen `/verify-*`-Loop,
-> die Prüfung ist der Bench-Lauf und das Auge; als Skill laufen nur
+> die Prüfung ist der Bench-Lauf und das Auge; als eigener Skill laufen
 > `/verify-trace`, `/optimize-glyphs`, `/dbsnapshot` und `/release`. Die
 > Methode und die Zahlen eines Laufs stehen in
 > [`qualitaetsmetrik.md`](qualitaetsmetrik.md) (Regeln) und

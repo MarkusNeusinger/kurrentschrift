@@ -16,9 +16,13 @@
   run (`sep24b`, the Tintentreue calibration); the qualitaetsmetrik block named
   the `sep10` fixture roots where `sep12` rebuilt them; the Wellen-Basis and the
   Schlange sit in the repo since `sep13` instead of waiting unmerged; and the
-  glossary's Schnellindex got the entries it owed (Tintentreue-Kalibrierung,
-  Wächter-Ausgang) and stopped calling built routes planned. Body
-  passages that had become false were corrected where they would mislead;
-  larger drift (the component map of `frontend-stack.md` §7, the
-  three-documents promise of `design-system.md`) is named in the blocks and
-  left for its own change.
+  glossary got the Tintentreue-Kalibrierung entry its index already promised
+  and the Wächter-Ausgang index item it owed, and stopped calling built routes
+  planned. Body passages that had become false were corrected where they would
+  mislead, and the map in `docs/index.md` quotes the current counts again (122
+  Kurzglossar entries, 138 journal sections, seven glossary blocks). Larger
+  drift is named in the blocks and left for its own change: the component map
+  of `frontend-stack.md` §7; `style-guide.md` §8 and
+  `.design-sync/conventions.md`, which no longer match `design-system.md`, so
+  its three-documents promise does not hold today; and the quiz hit-rate
+  denominator, still set in `paper.sepiaFaint`, which is too light for text.

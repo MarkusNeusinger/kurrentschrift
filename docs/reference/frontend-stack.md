@@ -30,7 +30,7 @@
 > **Beschreibungsstände.** Am 2026-12-10 gegen Code und Prod gelesen, samt
 > den Detailregeln aus `CLAUDE.md` (Vier-Flächen-Übersicht, Registrierungs-Regel,
 > Kostenbudget, Cloud-Session-Betrieb); §4 und der Rest von §7 nur auf Pfade.
-> Seit dem 2026-09-25 hat sich am beschriebenen Code nichts bewegt.
+> Bis dahin hatte sich seit dem 2026-09-25 am beschriebenen Code nichts bewegt.
 >
 > **Nachzieh-Anlass.** Jede Änderung an `app/package.json`,
 > `app/src/routes/paths.ts`, den Cloudbuild-/nginx-Dateien samt Gate-Vorlage,
