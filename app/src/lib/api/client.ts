@@ -48,9 +48,9 @@ export async function asJson<T>(res: Response): Promise<T> {
 // rides out the cold start instead.
 //
 // A 429 says the same thing — "not now", not "no". The API's rate limiter
-// (api/rate_limit.py) sends it with an honest `Retry-After`, and a refused
-// request spends no token, so asking again after the wait costs the server
-// nothing. Failing on it hurt most where reads run in parallel: the Federprobe
+// (api/rate_limit.py) sends it with an honest `Retry-After`, and the bucket
+// that refuses a request charges it nothing, so asking again after the wait is
+// cheap. Failing on it hurt most where reads run in parallel: the Federprobe
 // composes a wrapped text line by line under one Promise.all (WrittenWord), so
 // ONE refused line used to fail the whole text.
 //
@@ -96,10 +96,10 @@ export interface RetryOptions {
   timeoutMs?: number;
 }
 
-// The longest single wait between two attempts, whatever asked for it: the
-// backoff's own ceiling, and the cap on a server-sent `Retry-After`, which
-// would otherwise hold the page for as long as anything in front of the API
-// cared to ask.
+// The ceiling of a wait before its jitter: the backoff's own, and the cap on a
+// server-sent `Retry-After`, which would otherwise hold the page for as long as
+// anything in front of the API cared to ask. The jitter goes on top (9.6 s at
+// most) — capped after it, every long wait would end in the same instant again.
 const MAX_WAIT_MS = 8000;
 
 // Up to this fraction is added on top of every wait, so calls that failed

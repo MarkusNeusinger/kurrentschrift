@@ -252,8 +252,9 @@ app.add_middleware(
     # missing the day the workbench is served from anywhere else, which would
     # look like „saving is broken" and nowhere like a CORS setting.
     # `Retry-After` for the PUBLIC pages, which do read cross-origin (the `api.`
-    # host): the SPA's client waits as long as a 429 asks (api/rate_limit.py)
-    # instead of failing the page, and without this it saw the 429 but not the wait.
+    # host): the SPA's client waits at least as long as a 429 asks
+    # (api/rate_limit.py) instead of failing the page, and without this it saw
+    # the 429 but not the wait.
     expose_headers=["ETag", "Retry-After"],
 )
 

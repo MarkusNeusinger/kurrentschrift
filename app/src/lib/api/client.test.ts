@@ -185,7 +185,8 @@ describe('apiFetch retry policy', () => {
 
   it('caps a Retry-After that asks for too long', async () => {
     // An hour from anything in front of the API must not hold the page for an
-    // hour: no single wait is longer than the backoff's own ceiling of 8 s.
+    // hour: the wait stops at the backoff's own ceiling of 8 s (the jitter on
+    // top is pinned to nothing here).
     pinRandom(0);
     fetchMock.mockResolvedValueOnce(answer(429, { 'Retry-After': '3600' })).mockResolvedValueOnce(answer(200));
 
@@ -243,6 +244,20 @@ describe('apiFetch retry policy', () => {
       [1, 1_100],
       [2, 3_300],
     ]);
+  });
+
+  it('jitters a capped wait too, so the longest waits do not line up again', async () => {
+    // The cap applies BEFORE the jitter: capped after it, every long wait
+    // would be exactly 8 s and the calls would collide at the ceiling.
+    pinRandom(0.5);
+    const onRetry = vi.fn();
+    fetchMock.mockResolvedValueOnce(answer(429, { 'Retry-After': '3600' })).mockResolvedValueOnce(answer(200));
+
+    const pending = apiFetch('/api/styles', {}, { retries: 1, onRetry });
+    await vi.advanceTimersByTimeAsync(8_800);
+
+    await expect(pending).resolves.toMatchObject({ status: 200 });
+    expect(onRetry.mock.calls).toEqual([[1, 8_800]]);
   });
 
   it('hands back the last 429 once the retries are spent', async () => {
