@@ -1,27 +1,42 @@
 # Kurzglossar — die Begriffe, die im Code stehen
 
-> **Status (2026-09-24): lebend.** Die Kurzfassung von
-> [`glossar.md`](glossar.md) für den Einstieg in eine Sitzung: **123
-> Einträge**, je ein bis zwei Sätze, jeder mit dem Sprung in seinen
-> Themenblock des vollen Glossars.
+> **Status (2026-12-10): lebend.** Die Kurzfassung von
+> [`glossar.md`](glossar.md) für den Einstieg in eine Sitzung: **122
+> Einträge**, gedacht als je ein bis zwei Sätze, jeder mit dem Sprung in
+> seinen Themenblock des vollen Glossars. Seit dem letzten Commit vom
+> 2026-09-25 hat sich im Repo nur eine Abhängigkeit bewegt (#666).
 > **Was gilt:** Nachzieh-Anlass ist der Begriff selbst — er wandert
 > hierher, sobald er die Zwei-von-drei-Schwelle unten erreicht und in
 > keine der drei Ausschluss-Klassen fällt, und wieder heraus, sobald er
 > unter die Schwelle fällt; eine PR, die einen Begriff in Code oder
 > Agenten-Datei bringt, nimmt ihn im selben Zug mit auf.
 > **Was offen ist:** Die Zählung aus Schritt 1 stammt aus EINEM Lauf über
-> die damals letzten 40 gemergten PRs und wird nicht laufend wiederholt —
-> der Bestand wächst seither je PR, die Liste ist also aktuell, ihre
-> Rangfolge nicht. Seit dem Eintrag „Arbeitsliste" liegt die Datei über
-> 10 000 Token, ab denen sie diesen Block schuldet — der nächste Zuwachs
-> lebt davon, dass auch wieder ein Begriff unter die Schwelle fällt.
+> die damals letzten 40 gemergten PRs (nach beiden Schritten 77 Einträge)
+> und wird nicht laufend wiederholt. Das Fenster reicht inzwischen von
+> #622 bis #666, und eine Stichprobe vom 2026-12-10 findet die Auswahl in
+> beiden Richtungen verschoben: Mindestens neun Einträge der Mess-Kampagne
+> kommen nur noch im Code vor (t-Brücke, Tinten-Klammer,
+> Unstetigkeits-Preis, Saat-Form · Saat-Rampe, Zwei-Züge-Modell,
+> Binnenflächen-Bedingung, Saat-Korrespondenz, Kringel-Landmarke,
+> Schleifenbereich · Schleifen-Registrierung), und über der Schwelle
+> fehlen mindestens „Fehlerschicht" (`apiErrorText`) und „Fassung".
+> Gestrichen oder aufgenommen wurde dabei nichts — offen ist ein neuer
+> Lauf beider Schritte. Über 10 000 Token, ab denen die Datei diesen Block
+> schuldet, liegt sie seit 2026-09-19: am Vortag waren es 97 Einträge und
+> rund 9 500 Token, heute sind es 122 und rund 14 000 — kein Eintrag ging,
+> und die 25 neuen sind im Median doppelt so lang wie die älteren (164
+> gegen 82 Token). Der nächste Zuwachs lebt weiter davon, dass auch wieder
+> ein Begriff unter die Schwelle fällt.
 > **Wo das Detail steht:** Nachschlage-Instanz bleibt
 > [`glossar.md`](glossar.md) samt alphabetischem Schnellindex; hier steht
-> **nichts**, was dort nicht ausführlicher stünde. Wie die Auswahl
-> entstand, sagen die beiden Schritte unter dieser Zeile.
+> nichts, was dort nicht ausführlicher stünde — bis auf
+> „Tintentreue-Kalibrierung": die führt das volle Glossar nur im
+> Schnellindex, ihr Detail steht in `menschliche-bewertung.md` §8b. Wie die
+> Auswahl entstand, sagen die beiden Schritte unter dieser Zeile.
 
 **Warum es diese Datei gibt.** `glossar.md` trägt über 300 Einträge und
-kostet rund 56 000 Token — mehr als die Hälfte der Pflichtlektüre. Wer
+kostete am 2026-09-04 rund 56 000 Token — mehr als die Hälfte der
+damaligen Pflichtlektüre; heute sind es gut 100 000. Wer
 eine Sitzung beginnt, braucht aber nicht das Vokabular des ganzen
 Projekts, sondern die Wörter, die ihm in der nächsten halben Stunde
 begegnen: in einem Modulkommentar, in einer Auftragszeile, in einer
@@ -471,9 +486,11 @@ nach `temp/`, `--extra viz`). Keins schreibt je in die DB.
 → [§4](glossar.md#4-metriken-und-benchmarks) · werkzeuge.md
 
 **Duell-Namen** — die lesbaren Verfahrensnamen der Tracing-Routen:
-**Kette** (Kettenfit mit Struktur-Wächter, seit v5 der Default) ·
-**Lotse** · **InkSight** · **Nullprobe** (die prior-freie Kontrolle,
-technisch Route G). → [§4](glossar.md#4-metriken-und-benchmarks)
+**Tintenpfad** (die Strang-Dekodierung, seit A45 der Standard-Folger) ·
+**Kette** (Kettenfit mit Struktur-Wächter, seit v5 der Default von
+`pairlab.follow`) · **Lotse** · **InkSight** · **Nullprobe** (die
+prior-freie Kontrolle, technisch Route G).
+→ [§4](glossar.md#4-metriken-und-benchmarks)
 
 **Verfahrensseite** — die Registerseite einer Duell-Route
 (`verfahren-kette.md` …): Steckbrief plus Versions-/Arm-Ledger mit Verdikt
@@ -487,8 +504,9 @@ sechsteiliger Fehler-Taxonomie und vorregistriertem Auswerteplan.
 → [§4](glossar.md#4-metriken-und-benchmarks) · menschliche-bewertung.md
 
 **Messjournal** — die Datei [`messjournal.md`](messjournal.md), seit
-2026-09-04 die Heimat von §14: 131 datierte Abschnitte (`sep13`), je einer
-pro Mess-Runde. Einstieg ist das **Register** im Kopf, nicht die Datei.
+2026-09-04 die Heimat von §14: 138 datierte Abschnitte (Stand 2026-12-10),
+je einer pro Mess-Runde. Einstieg ist das **Register** im Kopf, nicht die
+Datei.
 → [§5](glossar.md#5-werkbank-und-prozess)
 
 ---

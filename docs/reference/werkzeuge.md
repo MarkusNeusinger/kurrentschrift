@@ -1,29 +1,26 @@
 # Werkzeuge — die Dev-Tools unter `tools/`
 
-> **Status (2026-09-05): lebend.** Der Index über die Dev-Tools unter
+> **Status (2026-12-10): lebend.** Der Index über die Dev-Tools unter
 > `tools/` — was es gibt, wie man es aufruft, und welche Invariante daran
 > hängt. **Nicht** der Ablauf einer Mess-Runde: der steht in
 > `/verify-trace` und nur dort.
 >
-> **Was gilt.** Drei Gattungen, streng getrennt. **Labs** zeigen
+> **Was gilt.** **Labs** zeigen
 > (matplotlib-PNGs nach `temp/`, immer `uv run --extra viz`):
 > [Inspektions-Labs](#die-drei-inspektions-labs-sehen-nicht-nur-messen).
 > **Benches** messen gegen eingefrorene Referenzen:
 > [Benches und Generator](#benches-und-generator-verweise) — glyphbench
 > (Buchstabe) · wordbench (komponiertes Wort/Paar) · tracebench
-> (Wortbahn). **Schreibende** gibt es genau drei:
-> die [Ernte-Werkzeuge](#die-zwei-ernte-werkzeuge-vorlage--db-über-die-admin-api)
-> (über die Admin-API), das
-> [Lesart-Wörterbuch](#das-lesart-wörterbuch-toolslesarten) und die
+> (Wortbahn). In die DB **schreiben** über die Admin-API genau vier:
+> die [Ernte-Werkzeuge](#die-zwei-ernte-werkzeuge-vorlage--db-über-die-admin-api),
+> das [Lesart-Wörterbuch](#das-lesart-wörterbuch-toolslesarten), die
 > Eigenhand ([Erfassung](#die-eigenhand-erfassung-toolseigenhand) ·
-> [Bahnen](#die-eigenhand-bahnen-toolseigenhand)); Labs und Benches
-> schreiben **nie** in die DB, `--live` liest nur.
-> Der [Archiv-Schnappschuss](#der-archiv-schnappschuss-toolsdbsnapshot)
-> ist create-only, der
-> [Changelog-Schnitt](#der-changelog-schnitt-toolschangelog), die
-> [Teilen-Karte](#die-teilen-karte-toolsogcard) und die
-> [Seiten-Icons](#die-seiten-icons-toolsfavicon) fassen nur den Arbeitsbaum
-> an.
+> [Bahnen](#die-eigenhand-bahnen-toolseigenhand)) und
+> `wordbench.shift_registrations`; Labs und Benches **nie**, `--live` liest
+> nur. Der [Archiv-Schnappschuss](#der-archiv-schnappschuss-toolsdbsnapshot)
+> ist create-only, der [Changelog-Schnitt](#der-changelog-schnitt-toolschangelog),
+> die [Teilen-Karte](#die-teilen-karte-toolsogcard) und die
+> [Seiten-Icons](#die-seiten-icons-toolsfavicon) fassen nur den Arbeitsbaum an.
 >
 > **Zwei Invarianten, die nicht verhandelbar sind.** `core/`, `api/` und
 > `alembic/` importieren **nie** `tools` (das API-Image liefert es nicht
@@ -31,9 +28,9 @@
 > eines Laufs weder Lineal noch Fixture-Wurzel.
 >
 > **Was offen ist.** Für Labs und Ernte gibt es keinen `/verify-*`-Loop,
-> die Prüfung ist der Bench-Lauf und das Auge; einen Skill hat nur die
-> Tintenfolger-Runde (`/verify-trace`). Die Methode und die Zahlen eines
-> Laufs stehen nicht hier, sondern in
+> die Prüfung ist der Bench-Lauf und das Auge; als Skill laufen nur
+> `/verify-trace`, `/optimize-glyphs`, `/dbsnapshot` und `/release`. Die
+> Methode und die Zahlen eines Laufs stehen in
 > [`qualitaetsmetrik.md`](qualitaetsmetrik.md) (Regeln) und
 > [`messjournal.md`](messjournal.md) (Läufe).
 >
@@ -43,17 +40,21 @@
 
 Einstiegspunkt für die Entwickler-Werkzeuge, die bislang nur in den
 Agenten-Guides (`CLAUDE.md`, `.github/copilot-instructions.md`)
-dokumentiert waren. Die meisten Tools haben eine eigene README im jeweiligen
-`tools/<name>/`-Verzeichnis mit allen Optionen; hier steht das Wesentliche.
+dokumentiert waren. Die Labs, die Benches, `inksight` und `routeg` haben eine
+eigene README im jeweiligen `tools/<name>/`-Verzeichnis, alle Optionen stehen
+im jeweiligen `--help`; hier steht das Wesentliche.
 
 Alle Labs rendern matplotlib-PNGs nach `temp/` (git-ignoriert; Pfad wird
 ausgegeben). matplotlib ist das dev-only `viz`-Extra — Aufruf immer mit
 `uv run --extra viz`. `--live` liest die Datenbank **nur lesend** (braucht
 `DATABASE_URL`, `.env` wird automatisch geladen); Labs, Benches und
-Generator schreiben nie in die DB. Einzige schreibende Gattung sind die
-beiden **Ernte-Werkzeuge** weiter unten — und auch die schreiben nicht
-selbst, sondern über die admin-gegateten Endpunkte, damit deren Validierung
-greift.
+Generator schreiben nie in die DB. In die DB schreiben nur die beiden
+**Ernte-Werkzeuge**, das **Lesart-Wörterbuch**, die **Eigenhand**
+(Erfassung und Bahnen) und `wordbench.shift_registrations` weiter unten —
+und auch die schreiben nicht selbst, sondern über die admin-gegateten
+Endpunkte, damit deren Validierung greift; direkt in eine Datenbank
+schreibt allein `dbsnapshot.restore`, und das in ein ausdrücklich
+genanntes Ziel.
 
 Aus diesem Rahmen fallen zwei Familien: der **Urteils-Durchgang** (kein
 `viz`-Extra, weil seine Ausgabe eine HTML-Seite statt eines
@@ -61,9 +62,9 @@ matplotlib-PNGs ist; kein `--live` — was er überhaupt liest, liest er über
 die deployte Lese-API; geschrieben wird nichts) und die
 **Eigenhand-Erfassung** weiter unten (kein `viz`-Extra — PDF und
 HTML-Seite entstehen dependency-frei, Bildarbeit läuft über
-Pillow/scikit-image aus den Runtime-Deps; keine DB in beiden Richtungen —
-geschrieben werden ausschließlich lokale Dateien unter dem gitignorten
-`data/samples/own-hand/`).
+Pillow/scikit-image aus den Runtime-Deps; kein direkter DB-Zugriff —
+lokal entstehen Dateien unter dem gitignorten `data/samples/own-hand/`,
+in die geteilte DB und zurück geht es nur über die Admin-API).
 
 ## Die drei Inspektions-Labs (sehen, nicht nur messen)
 
@@ -1478,5 +1479,5 @@ Warnung versehen. Begriff und Hausregel:
   vergleicht das Gate Gleiches mit Gleichem; der Abgleich gegen `tiktoken`
   `o200k_base` vom 2026-09-04 steht im Modul-Docstring. Ein Budget wird
   bewusst gehoben, mit Begründung im PR — nie stillschweigend.
-- **`tools/quizgen`** — generiert die Lese-Quiz-Wortbank (~500 Wörter);
+- **`tools/quizgen`** — generiert die Lese-Quiz-Wortbank (641 Wörter);
   Quellen + Distraktor-Modell in [`quiz-wortbank.md`](quiz-wortbank.md).
