@@ -1,18 +1,19 @@
 # Design-System — kurrentschrift.ink
 
-> **Status (2026-09-24): lebend.** Beschreibt den Ist-Zustand des
-> Frontends und ist am 2026-08-03 gegen den Code geprüft
-> (Tokens, 19-px-Leiter samt Gewichten, Breiten 760/1152/1280, Kopfleiste,
-> Routenliste); am 2026-09-04 um den Tintenboden geschriebener Zeilen
-> ergänzt (§9, §7 `WrittenWord`) und um die Postkarten-Federprobe samt
-> Schriftgrößen-Leiter (§7.1); am 2026-09-19 um die Ebenen- und Rollen-Token
-> samt Strichart-Regel und das `mono`-Token (§2, §7, §10) sowie um die
-> Tastatur-Regeln (§9.5 — Roving-Liste, Subjekt-Stepper, Kurztasten-Schalter,
-> `toolbar`-Rolle), den zweiten Kanal des Rasterpunkts (§9.4), zwei
-> Inventarzeilen (§7) und den `--admin`-Lauf der Messgitter (§10); am
-> 2026-09-24 um die Abzugs-Token (§2).
-> **Mitziehen bei jeder Änderung an `app/src/styles/paper.ts`,
-> `theme/typography.ts`,
+> **Status (2026-12-10): lebend.** Beschreibt den Ist-Zustand des Frontends und
+> ist am 2026-12-10 ganz gegen den Code geprüft (Tokens samt Rollen, 19-px-Leiter
+> samt Gewichten, Breiten 760/1152/1280, Flächen, Kopfleisten, Routenliste,
+> Inventar): seit dem 2026-09-25 hat sich unter `app/src/` nichts bewegt; berichtigt
+> sind ältere Stellen in §2–§7; die Browser-Messwerte (§7.1, §9.3) sind nicht neu
+> gemessen. Ergänzt am 2026-09-04 (Tintenboden §9, Federprobe §7.1), 2026-09-19
+> (Ebenen- und Rollen-Token §2, Nicht-Hover §9.4, Tastatur §9.5) und 2026-09-24
+> (Abzugs-Token §2).
+> **Offen:** zwei Autorentscheide in §9.4 (Rasterpunkt, 9,6-px-Zähler), der
+> `grid`-Umbau der Arbeitslisten (§9.5), zwei Nachzüge in §2; die Rollen-Token
+> (§2) liest noch kein Verbraucher; der Nenner der Quiz-Trefferquote steht noch
+> in `sepiaFaint` (§2). `style-guide.md` §8 und `.design-sync/conventions.md`
+> sind nicht nachgezogen — die Drei-Dokumente-Zusage unten gilt derzeit nicht.
+> **Mitziehen bei jeder Änderung an `app/src/styles/paper.ts`, `theme/typography.ts`,
 > `components/PageContainer|Prose|PageHeader|HeaderBar|PublicHeader|PublicFooter`,
 > an der Werkbank-Kopfleiste (`sections/admin/shell/AdminHeader`) oder
 > an der öffentlichen Routen-/Bereichsstruktur** — sonst driftet die
@@ -25,10 +26,11 @@
 >
 > **Geltungsbereich Admin:** Die **Typo-Skala (§3, samt Überschriften-Regel) und
 > die Kopfleiste (§7 `HeaderBar`)** gelten auch für die Werkbank unter
-> `/admin/*`; ebenso der Caption-Boden von 14 px (§9). Die Werkbank trägt
-> dieselbe Marke und darf beim Betreten nicht wie eine zweite Anwendung wirken.
-> Ihr **Arbeits-Layout** bleibt eigen: die drei Ansichten laufen vollbreit
-> (§4, „Werkbank — vollbreit").
+> `/admin/*`; ebenso der Caption-Boden von 14 px und die Bedienbarkeits-Regeln
+> (§9); die Ebenen-, Rollen- und Abzugs-Token (§2) gehören ihr allein. Die
+> Werkbank trägt dieselbe Marke und darf beim Betreten nicht wie eine zweite
+> Anwendung wirken. Ihr **Arbeits-Layout** bleibt eigen: die drei Ansichten und
+> die Eigenhand-Seite laufen vollbreit (§4, „Werkbank — vollbreit").
 >
 > **Begründung & Historie** (warum Viridian, R1–R9, Pigment-Recherche) stehen im
 > [Style-Guide](style-guide.md). **Claude-Design-Spiegelung** (die gesyncten
@@ -62,8 +64,8 @@ im Code immer über das Token (`paper.viridian`, nie `'#40826d'`).
 | `paper.lo` | `#d8c7a3` | abgedunkeltes Papier — Vertiefungen, Trennzonen |
 | `paper.ink` | `#241a10` | Tinte — Überschriften, starker Text |
 | `paper.inkSoft` | `#473420` | weiche Tinte — Fließtext |
-| `paper.sepia` | `#5e4726` | Sepia — sekundärer Text, In-Prosa-Links (Ruhezustand) |
-| `paper.sepiaFaint` | `#9a8259` | blasses Sepia — Captions, Metazeilen |
+| `paper.sepia` | `#5e4726` | Sepia — sekundärer Text: Eyebrows, Captions, Metazeilen, Fußzeilen-Links |
+| `paper.sepiaFaint` | `#9a8259` | blasses Sepia — nur Lineatur und Hilfslinien; für Text zu hell (2.66:1) |
 | `paper.viridian` | `#40826d` | **der einzige Akzent** — CTAs, Hover, Initialen, aktive Zustände |
 | `paper.viridianText` | `#2e6152` | Viridian in Textgröße — für Kontrast abgeleitet (5.15:1 auf dem Papiergrund, WCAG AA), kein Periodenton; Karten-CTAs, Links, Quiz-Score/-Verdikt |
 | `paper.line` | `#b6a079` | Haarlinie — Rahmen, Trenner, Tabellen-Borders |
@@ -141,7 +143,7 @@ auf `paper.hi`, über der Nicht-Text-Schwelle, unter den 4,5 : 1 für Fließtext
 Eine farbige Beschriftung bräuchte erst ein abgeleitetes `roleText`, wie
 `paper.viridianText` neben Viridian.
 
-Der **Absetzer** (`absetzer`, Violett `#8a5cd0`, gepunktet) ist KEINE Ebene,
+Der **Absetzer** (`liftConnector`, Violett `#8a5cd0`, gepunktet) ist KEINE Ebene,
 sondern die zweite Marke der Pfad-Ebene: halbe Strichbreite, unter den Zügen,
 er verbindet Zugende und nächsten Ansatz. Darum gilt für ihn die Paar-Regel
 nicht, wohl aber die Grund-Regel — und eine dritte: seine Farbe darf **keine
@@ -271,8 +273,8 @@ ihren Titel in **Playfair** (`fontFamily: display`, `fontWeight: 600`), Größe 
 `variant="h1"` — über den gemeinsamen **`PageHeader`** (§7). **Ein** Titel-Schnitt für
 alle; der frühere Tool-vs-Inhalt-Split (Tool-Seiten kursives Garamond) ist aufgehoben.
 Darüber sitzt ein einheitliches **Bereichs-Eyebrow** (Overline auf 42-px-Haarlinie,
-Garamond-versal-sepia, z. B. `LESEN` / `SCHREIBEN` / `SCHRIFTKUNDE`); die Bereichs-Hubs
-lassen es weg (Titel = Bereich). Darunter optional ein Intro im Lesemaß (`Prose`). So
+Garamond-versal-sepia, z. B. `LESEN` / `SCHREIBEN` / `SCHRIFTKUNDE`); auch die Bereichs-Hubs
+tragen es (ihr Titel trägt den Suchbegriff). Darunter optional ein Intro im Lesemaß (`Prose`). So
 sind Schrift, Eyebrow-Stil und linke Kante auf allen Seiten gleich — eine Stellschraube
 (`PageHeader`) statt pro-Seite-Köpfe.
 
@@ -345,7 +347,7 @@ verwendet (das wrappt nur laufende Absätze) — die kleinen Blöcke würden vol
 verloren wirken, im Maß bleiben sie als Dokument zusammen.
 
 **Werkbank — vollbreit (Ausnahme).** Die drei Ansichten unter `/admin/*`
-(Buchstaben · Übergänge · Wörter) benutzen **kein** `PageContainer`: sie laufen
+(Buchstaben · Übergänge · Wörter) und die Eigenhand-Seite benutzen **kein** `PageContainer`: sie laufen
 **vollbreit** und tragen ihr eigenes Innenmaß (`p:{xs:2,md:3}`); die Kopfleiste
 setzt dazu `maxWidth='none'` (§7 `AdminHeader`). Grund: Chart-Ausschnitte,
 Buchstabenraster und Paar-Matrizen sind Arbeitsflächen, die die Breite **brauchen** —
@@ -366,8 +368,9 @@ Erweitert [Style-Guide §8](style-guide.md) zur harten Regel:
   (`rgba(255,255,255,0.18/0.45)`) sind verboten — sie wirken als „ausgewaschenes Creme".
   Eine Karte ist `paper.hi` + `1px solid paper.line`.
 - **Arbeitsfläche = neutral.** Flächen, die einen **Chart-Ausschnitt, einen Scan,
-  ein Glyphen-Crop oder ein A4-Blatt** rahmen, sind **weiß `#fff`** (Quiz-`QuestionVisual`,
-  Tafel-Chart & Written-Glyph-Karten, Übungsblatt-A4). Der Admin-Canvas/Chart bleibt
+  ein Glyphen-Crop oder ein A4-Blatt** rahmen, sind **weiß `#fff`** (Tafel-Chart &
+  Written-Glyph-Karten, Übungsblatt-A4); die Quiz-Karte (`QuestionVisual`) liegt
+  auf dem warmen `cardSurface` `#f6f0e3`. Der Admin-Canvas/Chart bleibt
   **dunkel `#111`**.
 - **Ausnahme Blend-Specimen:** Ein Scan, der per `mixBlendMode:'multiply'` seinen
   weißen Grund auf das Papier fallen lässt (Offenbacher-Specimen), wird **nicht**
@@ -388,7 +391,7 @@ Schriftkunde   ·   Lesen   ·   Schreiben
 ```
 
 **Lesen** und **Schreiben** sind kleine **Hub-Übersichtsseiten** (kein Dropdown,
-`sections/hub/HubView`), die je zwei Werkzeuge als Karten bündeln. Das löst die alte
+`sections/hub/HubView`), die ihre Werkzeuge als Karten bündeln. Das löst die alte
 Unklarheit „gehört die Tafel zu Lesen oder Schreiben?".
 
 | Pfad | Seite | Bereich |
@@ -426,21 +429,21 @@ Scope-Leiste darunter — §7 `HeaderBar`.
 | `PageContainer` | eine Inhaltsspalte, 3 Breiten | `width='narrow'\|'text'\|'wide'\|number`, `component`, `sx` |
 | `Prose` | Lesemaß ~66 Zeichen | `align='left'\|'center'`, `measure='47rem'` |
 | `PageHeader` | einheitlicher **Seitenkopf**: Bereichs-Eyebrow + Playfair-Titel + Intro | `eyebrow?`, `title`, `children` (Intro im `Prose`-Maß); jede öffentliche Seite außer Landing-Hero |
-| `CategoryHeading` | **Abschnitts**titel mit Viridian-Kurrent-Initiale auf Haarlinie | innerhalb einer Seite (`/schriftkunde`, `/impressum`, `/tafel`, `/landing`) |
+| `CategoryHeading` | **Abschnitts**titel mit Viridian-Kurrent-Initiale auf Haarlinie | innerhalb einer Seite (`/`, `/schriftkunde`, `/tafel`, `/lesen/vergleichen`, `/impressum`) |
 | `InfoHint` | grünes Kurrent-„(i)" + Popover („Mehr dazu") | app-weit, Detail eine Geste entfernt; in der Werkbank das Gegenstück zum Hover (§9.4) — **höchstens einer je Zeile und Gegenstand**, `label` benennt ihn („Score und Abzüge erklären") |
 | `ScoreHelp` (Admin) | die EINE Erklärung einer bewerteten Zeile: Score, „kein Score", „Fit ⌀", Abzugsrichtung, die sechs Kategorien | `quality/scoreParts.tsx`, ohne Props; am Kopf von `ScoreBreakdown` und am Anfang von `ScoreBreakdownInline` — ersetzt bis zu neun Hover je Zeile (§9.4) |
 | `useRovingList` (Hook) | macht eine Liste zu EINEM Tab-Stopp (§9.5) | `hooks/useRovingList.ts`, `orientation: 'vertical' \| 'horizontal'` (horizontal verlangt ein `label` — die Fläche wird `role="toolbar"`); markiert werden nur Behälter und Zeile (`rowProps(key)`), die Bedienelemente findet der Hook — `ROVING_SKIP` nimmt einen Zeilenkörper aus |
 | `SubjectStepper` (Admin) | ‹ Gegenstand › im Detailkopf, plus Alt+Umschalt+←/→ (§9.5) | `shell/SubjectStepper.tsx`: `prev`/`next`/`onStep`/`between`; die Reihenfolge kommt aus `shell/subjectNav.ts`, ihr Name als `note` des `ViewHeader` |
 | `PaperCardLink` | DIE Papier-Karte, die ein Link ist: Hover/Fokus heben sie an, Rand wird viridian | `to`, `sx`; Geschwister-Export `PaperCardCta` (Haarlinie wischt bei Karten-Hover/-Fokus ein) — genutzt von Landing, Hubs, `/schriftkunde` |
-| `HubView` | Hub-Layout (Titel + Lead + Karten-Grid) | `title`, `lead`, `cards[{title,body,cta,to}]` |
+| `HubView` | Hub-Layout (Titel + Lead + Karten-Grid) | `eyebrow`, `title`, `lead`, `about`, `cards[{title,body,cta,to}]` |
 | `HeroWritten` | einspaltiger Landing-Hero: Markenwort wird von der Engine geschrieben | Engine-first (`WrittenWord`, seit 2026-08-27); die Engine bekommt beliebig lange (Geduld-Zeile nach ~3 s, Autor-Entscheid 2026-08-27) — GLKurrent-Wort (Specimen) mit Wisch + Federspitze nur bei echtem Scheitern (Fetch-Fehler, fehlende Glyphen), Caption wechselt mit dem Modus |
 | `WrittenGlyph` | ein Glyph „wie geschrieben" (Ductus-Playback) | weiße Arbeitsfläche; `showReplay=false` für kleine Specimens mit eigener Replay-Geste |
 | `SpecimenStrip` | Buchstaben „wie geschrieben" als **markiertes Specimen** (§9): eigene Haarlinien-Fläche in `paper.hi`, Antiqua-Beschriftung darunter, Klick schreibt neu | `specimens[{key,label}]`, `payloads` (EIN Batch je Seite über `useSpecimenPayloads`), `height`; montiert erst in Sichtweite, zieht sich zurück, wenn nichts schreibbar ist — Schriftkunde-Besonderheiten, Lesart-Verwechsler |
 | `WrittenWord` | ganzes Wort/Zeile aus Per-Glyph-Diagnostik + Übergängen | Engine-Pfad; Font-Specimen ist Fallback. Größe und Zeilenzahl kommen aus der **gemessenen** Rahmenbreite, nie aus der Aufrufer-Konstante `maxWidth` (die bleibt Obergrenze): Unterschreitet der Text den **Tintenboden von 14 px x-Höhe** (§9, `lib/lineWrap.ts`), bricht er an Wortgrenzen um — **jede Zeile eine eigene Komposition und ein eigener durchgehender Federzug**, alle Zeilen in einer x-Höhe und links bündig (Autor-Entscheid 2026-09-04; verworfen: Maßstab-Boden mit Scrollfläche, viewportgekoppelte Zeichengrenze). Ein einzelnes zu breites Wort wird nicht getrennt und bleibt unter dem Boden. Seit 2026-09-04 bricht der Text auch an **getippten** Umbrüchen (`planParagraphs`), und die Federprobe gibt über `targetXHeightPx` eine gewünschte x-Höhe vor (§7.1) |
-| `BootStatus` | Vollseiten-Boot-/Cold-Start-Zustand | Quiz, Admin |
+| `BootStatus` | Vollseiten-Boot-/Cold-Start-Zustand | Quiz, Tafel, Admin |
 | `LayerDot` (Admin) | Legenden-Marke einer Ebene: **Farbe UND Strichart** der Linie, die sie beschriftet — der Schalter ist die Legende | `color`, `style` (ein ganzes `StrokeStyle` aus `layerDash`/`roleDash` — Muster UND Linienende); ein kurzer Strich, kein Punkt, damit „durchgezogen" ein sichtbarer Zustand ist (§2) |
 | `TerminalCommand` (Admin) | ein Shell-Befehl, der wirklich getippt oder genommen werden kann | `command`, `lead?`; `mono` + `variant="body2"` (§3, nie ein eigenes `fontSize`), `user-select: all`, Kopierknopf |
-| `Uebergabekarte` (Admin) | ein Medienbruch, gezeigt statt versteckt: die zustandsgetriebene Karte für einen Schritt, der am Rechner laufen muss | `karte` (Titel · Warum · Befehl · „Danach hier" · Reihenfolge); Fläche `paper.hi` + Haarlinie (§5), Befehlszeile über `TerminalCommand`, der Reihenfolge-Hinweis als Beschriftung und nie als Tooltip (§9.3). **Unsichtbar, wenn nichts fällig ist** — ohne fällige Karte entfällt der ganze Block samt Überschrift; zeigt nur, was der Server sieht. Abweichend vom Plan (§9.2) steht die Zwillings-Zeile `report --faellig` EINMAL am Fuß des Blocks statt auf jeder Karte: sie druckt die Liste des Servers, und eine im Browser gebaute Karte steht nicht in deren Ausgabe |
+| `Uebergabekarte` (Admin) | ein Medienbruch, gezeigt statt versteckt: die zustandsgetriebene Karte für einen Schritt, der am Rechner laufen muss | `karte` (Titel · Warum · Befehl · „Danach hier" · Reihenfolge); Fläche `paper.hi` + Haarlinie (§5), Befehlszeile über `TerminalCommand`, der Reihenfolge-Hinweis als Beschriftung und nie als Tooltip (§9.4). **Unsichtbar, wenn nichts fällig ist** — ohne fällige Karte entfällt der ganze Block samt Überschrift; zeigt nur, was der Server sieht. Abweichend vom Plan (§9.2) steht die Zwillings-Zeile `report --faellig` EINMAL am Fuß des Blocks statt auf jeder Karte: sie druckt die Liste des Servers, und eine im Browser gebaute Karte steht nicht in deren Ausgabe |
 | `BackToTop` | schwebende Rückkehr an den Seitenanfang, erscheint ab zwei Bildschirmen Scrollweg | nur auf den langen Inhaltsseiten (`/schriftkunde` ≈ 20 Handy-Bildschirme, `/impressum`, `/lesen/vergleichen`); 44 × 44, Papierfläche mit Haarlinie (§5), `prefers-reduced-motion` springt statt zu gleiten |
 
 ### 7.1 Federprobe — Postkarte und Schriftgrößen-Leiter

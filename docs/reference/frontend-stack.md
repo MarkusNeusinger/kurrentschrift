@@ -1,43 +1,44 @@
 # Frontend-Stack
 
-> **Status (2026-09-04): lebend.** Ist-Stand von Stack, Routen, i18n-Soll,
+> **Status (2026-12-10): lebend.** Ist-Stand von Stack, Routen, i18n-Soll,
 > Deploy, Admin-Gate und Crawler-Prerender.
 >
 > **Was gilt.** React 19 + Vite + MUI + React Router, EINE SPA für
 > Endnutzer und Admin ([§1](#1-stack)). Öffentlich sind drei Bereiche
-> plus Landing, der Admin ist die Werkbank in drei Ansichten
-> ([§2](#2-routenstruktur) — die Routenkarte ist `app/src/routes/paths.ts`,
-> nicht diese Liste). Das Admin-Gate ist Cloudflare Access in Prod und
-> `ADMIN_TOKEN`/`X-Admin-Token` lokal; davor liegt seit 2026-09-02 das
-> **Origin-Geheimnis**, das der Apex-Worker selbst stempelt, weil ein
-> Worker-Subrequest die Transform-Rules der eigenen Zone umgeht
-> ([§5](#5-auth-für-admin-routen), `infra/cloudflare/`). Gebaut und
-> deployt wird auf Cloud Run: **Min-Instanzen API 1 · App 0**, Max je 3 —
-> die eine warme API-Instanz seit 2026-08-30, weil ein Kaltstart gemessen
-> 9,4 s p50 kostet, und `max=3`, damit ein Deploy die warme Instanz nicht
-> ersetzen muss ([§6](#6-build--deploy)). Crawler bekommen vorgerenderte Seiten über den
-> `$is_bot`-Pfad der nginx-Config. Was bewusst NICHT gemacht wird, steht
-> in [§8](#8-was-wir-nicht-machen).
+> plus Landing; der Admin ist die Werkbank in drei Ansichten, daneben
+> `/admin/eigenhand` für die Hand ([§2](#2-routenstruktur) — die Routenkarte
+> ist `app/src/routes/paths.ts`, nicht diese Liste). Das Admin-Gate ist
+> Cloudflare Access in Prod und `ADMIN_TOKEN`/`X-Admin-Token` lokal; davor
+> liegt das **Origin-Geheimnis** — an der API scharf seit 2026-09-03, auf dem
+> Admin-Weg vom Apex-Worker selbst gestempelt; am nginx der Website aus
+> ausgeliefert, in Prod aber scharf (gemessen 2026-12-10;
+> [§5](#5-auth-für-admin-routen), `infra/cloudflare/`). Gebaut und deployt
+> wird auf Cloud Run: **Min-Instanzen API 1 · App 0, Max je 1** — die warme
+> API-Instanz seit 2026-08-30, weil ein Kaltstart gemessen 9,4 s p50 kostet;
+> `max=1` an der API seit 2026-09-11, weil jedes Hochskalieren ein solcher
+> Kaltstart war ([§6](#6-build--deploy); dort auch die scharfe CSP). Crawler
+> bekommen vorgerenderte Seiten über den `$is_bot`-Pfad der nginx-Config.
+> Was bewusst NICHT gemacht wird, steht in [§8](#8-was-wir-nicht-machen).
 >
-> **Was offen ist.** i18n ist als **Soll** beschrieben
-> ([§3](#3-i18n)) — die Website ist v1 deutsch, Englisch folgt; die
-> Komponenten-Map ([§7](#7-komponenten-map)) ist eine Beschreibung des
-> Codes und veraltet zuerst, wenn eine Komponente umzieht.
+> **Was offen ist.** Als **Soll** beschrieben, nicht gebaut: i18n
+> ([§3](#3-i18n) — die Website ist v1 deutsch, Englisch folgt), in §4
+> `react-helmet-async` (gebaut: `usePageMeta` und Prerender), in §5 die
+> „Frontend-Seite". Die Komponenten-Map ([§7](#7-komponenten-map)) veraltet
+> zuerst: ihr fehlen u. a. die Tastatur-Bausteine, `PathOverlay`,
+> Nachfahr-Liste und Streifen-Editor.
 >
-> **Beschreibungsstände.** Die Detailregeln aus `CLAUDE.md`
-> (Vier-Gesichter-Übersicht, Registrierungs-Regel, Kostenbudget,
-> Cloud-Session-Betrieb) tragen den Stand **2026-08-16**; die Admin-Routen
-> wurden am 2026-08-03 gegen den Code geprüft (PR #263), §5 am 2026-09-02
-> beim Rollout korrigiert.
+> **Beschreibungsstände.** Am 2026-12-10 gegen Code und Prod gelesen, samt
+> den Detailregeln aus `CLAUDE.md` (Vier-Flächen-Übersicht, Registrierungs-Regel,
+> Kostenbudget, Cloud-Session-Betrieb); §4 und der Rest von §7 nur auf Pfade.
+> Bis dahin hatte sich seit dem 2026-09-25 am beschriebenen Code nichts bewegt.
 >
 > **Nachzieh-Anlass.** Jede Änderung an `app/package.json`,
-> `app/src/routes/paths.ts`, den Cloudbuild-/nginx-Dateien,
+> `app/src/routes/paths.ts`, den Cloudbuild-/nginx-Dateien samt Gate-Vorlage,
 > `app/security-headers.conf`, `api/security_headers.py`,
 > `api/routers/csp.py`, `api/auth.py`, `api/origin_gate.py`,
-> `infra/cloudflare/` oder `app/src/lib/seo/prerender.ts`. Für die
-> öffentliche Gestaltung ist
-> [`design-system.md`](../concepts/design-system.md) die bindende
-> Vorschrift, nicht diese Datei.
+> `infra/cloudflare/` oder `app/src/lib/seo/prerender.ts`. Für die öffentliche
+> Gestaltung ist [`design-system.md`](../concepts/design-system.md) die
+> bindende Vorschrift, nicht diese Datei.
 
 Technische Spezifikation des Endnutzer-Frontends aus Vision §1 (Einstieg),
 §2 (Lineatur-Konfigurator), §3 (Animation), §4 (Lesen üben), §5 (Lese-Hilfe
@@ -59,7 +60,7 @@ gemeinsam für Endnutzer und Admin, mit Auth-Gate für sensible Routen.
 | **Vite** (mit `@vitejs/plugin-react-swc`) | 8.x | Build-Tool, schneller HMR. |
 | **MUI** + **Emotion** | 9.x | Komponenten-Bibliothek. |
 | **React Router** | 7.x | Client-Side-Routing. |
-| **`react-helmet-async`** | geplant (P1) | SEO-Meta-Tags pro Route (Title, Description, Open Graph). Noch nicht installiert. |
+| **`react-helmet-async`** | nicht installiert | War für die SEO-Meta-Tags pro Route geplant (P1). Gebaut ist stattdessen der abhängigkeitsfreie Hook `hooks/usePageMeta.ts` (Title, Description, Canonical, Open Graph/Twitter; Texte in `locales/de/seo.ts`). |
 | **`react-i18next`** | geplant (P1) | Internationalisierung DE/EN. Noch nicht installiert (siehe i18n unten). |
 | **TypeScript** | 6.x | Typsicherheit. |
 | **`vite-plugin-compression2`** | geplant (P1) | Gzip + Brotli-Pre-Compression. Noch nicht installiert. |
@@ -139,7 +140,7 @@ Post-MVP-Phasen (architektur.md §10):
 | `/admin/buchstaben[?g=<key>][&ansicht=liste\|galerie&filter=&sort=&seite=]` | **Buchstaben.** Ohne `g` die Alphabet-Übersicht (ehemals `/admin/vergleich`-Tab) als **Arbeitsliste**: je Buchstabe EINE Zeile — Glyph, Schlüssel, Score-Chip, Abzüge, die Chips gesperrt · Laufform · Vorkommen · Korb und **kein Bild**; sie klappt an Ort und Stelle die VIER Flächen auf (Original (Chart-Crop) · Tafel-Form (Variante 0) · Laufform (Variante 100) · „Median & Vorkommen", die H1-Aggregat-Skizze), `ansicht=galerie` bringt die Kartenwand zurück (Vorgabe V14). Der Listenzustand (`ansicht` · `filter` · `sort` · `seite`) steht in der URL, nie im `localStorage`; Werte, Rückfall-Regel und Module im Glossar unter „Arbeitsliste" und in §7. Mit `g` der einzelne Buchstabe mit allen Werkzeugen: Tafel-Ausschnitt + Einrichtungs-Wizard + Diagnose + aufklappbarem Chart-Editor (ehemals `/admin/chart`), Tafel-Form neben Laufform, zuschaltbar Landmarken- und Abzugs-Linse ([Werkbank §8/§9](../proposals/optimierungs-werkbank.md)), die Vorkommen aus den Wörtern, die H1-Statistik samt Frische-Chip und Differenz-Skizze, die Absprünge zu Übergängen/Wörtern — und am Fuß, bewusst abgesetzt, der **Laufform-Übernahme-Block** mit Bestätigungsdialog (`sections/admin/letters/`, Issue #270) | existiert |
 | `/admin/uebergaenge[?l=<key>][&r=<key>][&ansicht=liste\|galerie&filter=&sort=]` | **Übergänge.** Ohne Paar die Matrix aller Zweierkombinationen EINES Buchstabens (ehemals `/admin/paare`) als **Arbeitsliste**: je Zelle die Kombination und ihre Zähler in Worten — Vorkommen, Übersteuerung, Korb-Aufträge — und **kein Bild**; `ansicht=galerie` komponiert sie zusätzlich (V14). Chips mit Zählern, UND-verknüpft; kein `seite`, weil der Anker bereits blättert. `l=` allein ist kein Paar, sondern dieser Anker — auch zurück aus einem Übergang. Daneben das Freitextfeld für JEDE Kombination. Mit Paar die komponierte Verbindung, die H2-Statistik „gemessen vs. komponiert", die dissezierten Vorkommen und — als letztes Mittel — der Paar-Editor (`sections/admin/joins/`, `sections/admin/pairs/`) | existiert |
 | `/admin/woerter[?w=<text>&s=<specimen>][&ansicht=liste\|galerie&filter=&sort=&status=&reiter=woerter\|andere\|nachgefahren&seite=]` | **Wörter.** Ohne `w` die Wortproben der Vorlage als **Arbeitsliste** (ehemals `/admin/vergleich`-Tabs Wörter/Andere Hand): je Wortprobe EINE Zeile — Wort, Bahnen, Nachfahr-Status, „Andere Hand" bei den Abb.-22-Proben, Korb-Aufträge, der Loss sobald berechnet — und **kein Bild**; sie klappt an Ort und Stelle die zwei Flächen auf (Original · Wie geschrieben), `ansicht=galerie` bringt die Kartenwand zurück (V14). Sechs Achsen (Entscheid Q5 a), Werte im Glossar; `filter` trägt hier den FREITEXT „Proben filtern". „Scores berechnen & sortieren" bewertet weiter den GANZEN Reiter und schreibt seine Rangfolge als `sort=schlechteste`, solange ein berechneter Loss sie trägt. Das Feld „Wort oder Satz" ist keine Achse: es schreibt ein Subjekt (`w=`). Mit `w` ein beliebiger Text: wie die Engine ihn schreibt, woraus er besteht (Buchstaben + Übergänge als Absprünge) und — wo eine Platte ihn enthält — die nachgefahrene Bahn mit Vorkommens-Overlay, Score und Wort-Editor (ehemals `/admin/belege` + `/admin/werkbank`-Rückgrat; `sections/admin/words/`) | existiert |
-| `/admin/eigenhand[?reiter=bestand\|streifen\|statistik\|drucken][&item=&wort=]` | **Eigenhand.** Die einzige Admin-Ansicht, die zu einer HAND gehört statt zu einer Vorlage. Seit dem `?reiter=`-Split (Plan V2) EINE Route mit vier Unteransichten; ohne `reiter` — und bei jedem unbekannten Wert — landet man auf `bestand`. `reiter` heißt „welcher Reiter dieser Seite"; `ansicht` gehört der Liste/Galerie-Umschaltung der Übersichten (V14, Entscheid Q1 c) und wird hier nie als Unteransicht gelesen. **bestand**: Hand-Auswahl, stehendes Setup der Hand (Feder · Tinte · Papier · Gerät), die Zähler (Streifen belegt/unterwegs/geplant, Fassungen, Bögen), die Warteschlange, welche Zeichen und Übergänge belegt sind — gemessen an dem, was der Streifenplan hergibt, Groß-/Kleinbuchstaben, Ligaturen, Ziffern und Sonderzeichen getrennt — und die Quoten. **streifen**: die GESCHRIEBENEN Streifen, jede gespeicherte Fassung auf Klick, samt Ausschnitt je Wort — admin-gesichert, `private, no-store`, nie im Repository; der Filter steht in `item` (`a`, `a@medial`, `a>b`) und `wort` und wird deshalb von einer Zeichen-Zelle der Bestand-Ansicht als LINK gesetzt, nicht mehr durch einen Sprung innerhalb der Seite. **statistik**: was die Tinte sagt — heute die Feder-Halbbreite der Hand (`nib_median`/`nib_readings` aus demselben Bestand-Abruf, serverseitig `core.eigenhand.befund.hand_nib` über die angenommenen, gemessenen Fassungen der Kartei; eine fehlende Messung bleibt „nicht gemessen" und wird nie Null), daneben beschriftete Leerflächen für Tintentreue-Verteilung, Belegverlauf und Ausschnitt-Stapel. **drucken**: der Bogendruck (Stapel erzeugen, PDF öffnen). Der Bestand wird EINMAL für alle vier gelesen, die zuletzt gedruckten Bogen-Ids liegen in der Schale. Die HAND dagegen liegt im äußeren `AdminProvider` (`shell/handScope.ts`): ein Arbeitsbereich wie die Vorlage, in der Scope-Leiste auf jeder Admin-Seite, einen Vorlagen-Wechsel überdauernd und immer vom Stil der Vorlage (→ Hand-Stil-Kopplung, V19, je Stil gemerkt). Die Auswahl hier bietet darum nur die Hände dieses Stils und bleibt die eine Stelle, an der GEWÄHLT wird. Die Scans bleiben lokal; hochgeladen wird hier nichts (`sections/admin/eigenhand/`, [`../proposals/eigenhand-erfassung.md`](../proposals/eigenhand-erfassung.md) §7.1–§7.2) | existiert |
+| `/admin/eigenhand[?reiter=bestand\|streifen\|statistik\|drucken][&item=&wort=][&ansicht=liste\|galerie&filter=&status=&seite=]` | **Eigenhand.** Die einzige Admin-Ansicht, die zu einer HAND gehört statt zu einer Vorlage. Seit dem `?reiter=`-Split (Plan V2) EINE Route mit vier Unteransichten; ohne `reiter` — und bei jedem unbekannten Wert — landet man auf `bestand`. `reiter` heißt „welcher Reiter dieser Seite"; `ansicht` gehört der Liste/Galerie-Umschaltung der Übersichten (V14, Entscheid Q1 c) und wird hier nie als Unteransicht gelesen. **bestand**: Hand-Auswahl, stehendes Setup der Hand (Feder · Tinte · Papier · Gerät), die Zähler (Streifen belegt/unterwegs/geplant, Fassungen, Bögen), die Warteschlange, welche Zeichen und Übergänge belegt sind — gemessen an dem, was der Streifenplan hergibt, Groß-/Kleinbuchstaben, Ligaturen, Ziffern und Sonderzeichen getrennt — und die Quoten. **streifen**: seit 2026-09-20 zuerst die **Nachfahr-Liste** (eine Zeile je Wortkasten, von dort der Streifen-Editor; Glossar), mit `ansicht=galerie` die GESCHRIEBENEN Streifen, jede gespeicherte Fassung auf Klick, samt Ausschnitt je Wort — admin-gesichert, `private, no-store`, nie im Repository; der Filter steht in `item` (`a`, `a@medial`, `a>b`) und `wort` und wird deshalb von einer Zeichen-Zelle der Bestand-Ansicht als LINK gesetzt (samt `ansicht=galerie`), nicht mehr durch einen Sprung innerhalb der Seite. **statistik**: was die Tinte sagt — heute die Feder-Halbbreite der Hand (`nib_median`/`nib_readings` aus demselben Bestand-Abruf, serverseitig `core.eigenhand.befund.hand_nib` über die angenommenen, gemessenen Fassungen der Kartei; eine fehlende Messung bleibt „nicht gemessen" und wird nie Null), daneben beschriftete Leerflächen für Tintentreue-Verteilung, Belegverlauf und Ausschnitt-Stapel. **drucken**: der Bogendruck (Stapel erzeugen, PDF öffnen). Der Bestand wird EINMAL für alle vier gelesen, die zuletzt gedruckten Bogen-Ids liegen in der Schale. Die HAND dagegen liegt im äußeren `AdminProvider` (`shell/handScope.ts`): ein Arbeitsbereich wie die Vorlage, in der Scope-Leiste auf jeder Admin-Seite, einen Vorlagen-Wechsel überdauernd und immer vom Stil der Vorlage (→ Hand-Stil-Kopplung, V19, je Stil gemerkt). Die Auswahl hier bietet darum nur die Hände dieses Stils und bleibt die eine Stelle, an der GEWÄHLT wird. Die Scans bleiben lokal; hochgeladen wird hier nichts (`sections/admin/eigenhand/`, [`../proposals/eigenhand-erfassung.md`](../proposals/eigenhand-erfassung.md) §7.1–§7.2) | existiert |
 | `/admin/sources` | Source-Verwaltung | post-MVP |
 | `/admin/jobs` | HTR-Job-Monitor (Quote-Übersicht) | post-MVP |
 
@@ -178,9 +179,9 @@ Werkbank vollzogen. Jede Ansicht folgt demselben Muster **Übersicht ⇄
 Detail**; das Subjekt steht in der Query (`sections/admin/shell/focus.ts`),
 damit jeder Quer-Absprung ein normaler Link ist, der Zurück-Knopf die
 Inspektionsgeschichte läuft und ein Reload dort landet, wo gearbeitet
-wurde. Header (drei Bereiche + Vorlage + Auftragskorb) und die geteilte
-Datenschicht (`shell/WorkbenchData.tsx`) liegen ÜBER dem Outlet, also
-kostet der Weg Buchstabe → Übergang → Wort keinen neuen Ladevorgang.
+wurde. Header (vier Bereiche + Auftragskorb) samt Scope-Leiste und die
+geteilte Datenschicht (`shell/WorkbenchData.tsx`) liegen ÜBER dem Outlet,
+also kostet der Weg Buchstabe → Übergang → Wort keinen neuen Ladevorgang.
 Die alten Pfade (`/admin/chart` · `/vergleich` · `/paare` · `/belege` ·
 `/werkbank` · `/edit/:glyphKey`) bleiben als Redirects bestehen, damit
 Lesezeichen und Notizen weiter tragen; `/edit/:glyphKey` nimmt dabei seinen
@@ -237,7 +238,10 @@ i18n
 
 ### react-helmet-async pro Route
 
-Jede Page-Komponente setzt eigene Meta-Tags:
+**Soll, so nicht gebaut** (gelesen 2026-12-10): `react-helmet-async` ist nicht
+installiert — die Meta-Tags je Route setzt der abhängigkeitsfreie Hook
+`hooks/usePageMeta.ts` (§1), Crawler bekommen den Prerender (§6). Geplant war,
+dass jede Page-Komponente eigene Meta-Tags setzt:
 
 ```tsx
 <Helmet>
@@ -315,7 +319,8 @@ indexiert. Regel seitdem (`app/src/locales/de/seo.ts`, gepinnt von
   `sections/admin/shell/adminTitle.ts`, Muster **`<Subjekt> · Werkbank`**:
   „Buchstabe n · Werkbank", „Übergang e → n · Werkbank", „Wort lesen ·
   Werkbank"; Übersichten tragen ihren Bereichsnamen („Buchstaben ·
-  Werkbank", „Eigenhand · Werkbank"), der Vorlagen-Einstieg `/admin` bloß
+  Werkbank"), die Eigenhand dazu ihre Unteransicht („Eigenhand · Bestand ·
+  Werkbank"), der Vorlagen-Einstieg `/admin` bloß
   „Werkbank". Das Subjekt ist dasselbe, das die H1 der Ansicht nennt — die
   Funktion liest es mit denselben Lesern aus der URL wie `focus.ts`.
   Bewusst NICHT `usePageMeta`: der Hook schreibt zusätzlich Canonical,
@@ -482,8 +487,9 @@ gegen die Länge desselben Werts in `$(…)` — die Kommando-Substitution
 schluckt den Umbruch, ein naiver Fingerprint-Vergleich meldet also
 fälschlich „identisch", während Prod weiter 401 sagt. Neue Versionen
 darum immer mit `printf '%s'` anlegen; `core/config.py` strippt seit
-PR #262 zusätzlich alle vier Secret-gestützten Settings und mappt
-Whitespace-only auf `None`, damit das Gate weiter fail-closed bleibt.
+PR #262 zusätzlich alle Secret-gestützten Settings (mit `origin_secret`
+inzwischen fünf) und mappt Whitespace-only auf `None`, damit das Gate
+weiter fail-closed bleibt.
 Cloud Run löst `latest` beim **Instanz-Start** auf — eine neue
 Secret-Version wirkt also erst mit dem nächsten Kaltstart oder Deploy,
 und häufiges Polling hält die Instanz warm und verhindert genau das.
@@ -509,8 +515,12 @@ Umgebung nicht lesen kann; das Basis-Image bringt den Entrypoint
 gewöhnliche Cloud-Run-Env-Variable herein und beim Containerstart läuft nichts
 Neues.
 
-- **Aus, bis es jemand anschaltet.** Das Image setzt `ORIGIN_GATE=off`, der
-  Dienst deklariert bis heute gar keine Env-Variablen. `ORIGIN_GATE=on` mit
+- **Im Image aus, in Produktion scharf.** Das Image setzt `ORIGIN_GATE=off`. In
+  Produktion ist das Gate inzwischen scharf — gemessen am 2026-12-10:
+  `/_health` meldet über den Edge `ok` und auf der rohen `run.app`-URL
+  `missing`, `/` und `/tafel` antworten dort 403; seit wann, steht nicht im
+  Repository (der Bot-Wächter meldet `ok` schon im ältesten erhaltenen Log,
+  dem Lauf vom 2026-09-12). `ORIGIN_GATE=on` mit
   leerem `ORIGIN_SECRET` schlägt **geschlossen** fehl — die Map-Schlüssel sind
   getaggt, ein vergessenes Geheimnis öffnet also nicht das ganze Internet.
 - **`/_health` meldet das Urteil** im Header `X-Origin-Gate`, für den Request,
@@ -571,6 +581,11 @@ Funktionsweise identisch.
 
 ### Frontend-Seite
 
+**Soll, nicht gebaut** (gelesen 2026-12-10): In Prod fängt Cloudflare Access
+`/admin` schon am Edge ab; auf 401/403 zeigt die Werkbank nur den Satz „Kein
+Admin-Zugang — Anmeldung bzw. Token prüfen."
+(`sections/admin/shell/apiErrorText.ts`). Geplant war:
+
 - Admin-Routen sind im Router-Tree als geschützt markiert.
 - Auf 401/403 zeigt die App eine „Sign-in"-Seite mit Redirect zum
   Auth-Provider.
@@ -614,10 +629,18 @@ Funktionsweise identisch.
   dahinter: eine Mindestinstanz mit 1 vCPU kostet rund 8,50 €/Monat, weil
   Leerlauf-CPU zu ~10 % des Aktivsatzes abgerechnet wird, Leerlauf-Speicher
   aber zum vollen Satz.
-- **Max instances:** API **3**, App 3. Nicht wegen Durchsatz — in 30 Tagen
-  liefen ganze 3 Anfragen auf HTTP 429 —, sondern weil `min=1` zusammen mit
-  `max=1` ein Deployment zwingt, die einzige Instanz zu **ersetzen**, statt die
-  neue daneben warmlaufen zu lassen. Daher kamen die ~73 Deploy-Kaltstarts.
+- **Max instances:** API **1** (seit 2026-09-11, vorher 3), App 1 —
+  Owner-Entscheid „eine Instanz je Dienst", dazu Concurrency 30 (API) · 80
+  (App), weil diese Plätze bei `max=1` die ganze Kapazität sind. Am Durchsatz
+  hängt die Zahl nicht — in 30 Tagen liefen ganze 3 Anfragen auf HTTP 429 —,
+  sondern an den Kaltstarts, die `min=1` übrig gelassen hatte: Alle 14
+  Scale-out-Starts der zehn Tage bis 2026-09-10 waren Bursts der eigenen
+  Admin-Seite, die auf eine NEUE Instanz warteten. Die frühere Begründung für
+  `max=3` (`min=1` mit `max=1` zwinge ein Deployment, die einzige Instanz zu
+  **ersetzen**; „daher die ~73 Deploy-Kaltstarts") ist überholt:
+  `--max-instances` gilt je REVISION, der Kandidat wärmt im Smoke seine eigene
+  Instanz, bevor der Verkehr umzieht. Kämen je 429er, wäre `max=2` der
+  nächste Schritt (Herleitung: Kommentar in `api/cloudbuild.yaml`).
 - **Memory:** API **512 Mi** (gemessen 15 % Mittel / 25 % p99 von 1 GiB, also
   ~254 MiB Spitze — 512 Mi lässt doppelte Luft über p99; bei einer Dauerinstanz
   ist die Speicherstufe reine Standmiete), App 512 Mi. Sollte WeasyPrint oder
@@ -1169,7 +1192,9 @@ Wire-Typen handsynchron zu `api/schemas.py`) · `domain/glyphs.ts`
   (ResizeObserver) und nicht das Fenster — die Fensterbreite kennt die
   Ränder des Dialogs nicht und ließ das Modal bei 390 px quer scrollen.
 - `sections/admin/shell/` — die Werkbank-Hülle, die alle drei Ansichten
-  teilen: `AdminHeader` (drei Bereiche + Vorlagen-Chip + Korb-Badge),
+  teilen: `AdminHeader` (vier Bereiche — die drei Ansichten und Eigenhand —
+  und der Korb-Einstieg; Vorlage, Hand und die offene Korb-Zahl stehen
+  darunter in der `ScopeBar`),
   `StartView` (`/admin`, die Vorlagen-Auswahl), `LetterPicker`
   (Buchstaben-Grid aus `domain/glyphs.ts` — als Popover statt als
   Dauer-Sidebar), `WorkbenchData` (die EINE geteilte Datenschicht:
@@ -1227,14 +1252,14 @@ Wire-Typen handsynchron zu `api/schemas.py`) · `domain/glyphs.ts`
   Rot-Silhouetten-Überlagerung zusammen. Jede Kachel zeigt ihre
   Kennzahlen — Vorkommenszahl, mittleres Fit-Residuum über die
   gespeicherten Vorkommen, den gespeicherten Bildraum-Score und dessen
-  Abzüge je Kategorie — plus einen Sortier-Umschalter (Alphabet ·
-  Schlechteste zuerst), der das Raster zur Arbeitsliste macht und jede
-  Kachel in ihren Buchstaben öffnet. **Das Kostenbudget dieser Übersicht
-  ist eine stehende Auflage, kein Zufall:** die Render-Payloads für das
-  GANZE Alphabet kommen aus ZWEI Batch-Requests (Variante 0 und Variante
-  100 über `/write/glyphs`), die Statistik aus der geteilten
-  Werkbank-Datenschicht (gar kein Request), die Scores aus dem EINEN
-  admin-gesicherten Batch-Read der Qualität — und das teure
+  Abzüge je Kategorie — und öffnet ihren Buchstaben; sortiert wird über
+  die URL-Achse `sort` (Alphabet · Schlechteste zuerst). **Das Kostenbudget
+  dieser Übersicht ist eine stehende Auflage, kein Zufall:** die
+  Render-Payloads der GANZEN angezeigten Seite (seit dem Pager vom
+  2026-09-19; davor des ganzen Alphabets) kommen aus ZWEI Batch-Requests
+  (Variante 0 und Variante 100 über `/write/glyphs`), die Statistik aus
+  der geteilten Werkbank-Datenschicht (gar kein Request), die Scores aus
+  dem EINEN admin-gesicherten Batch-Read der Qualität — und das teure
   `/diagnostic` je Glyph, das das Raster früher einmal pro Karte feuerte,
   wird NUR noch für den Überlagerungs-Modus geholt, der seine
   Umriss-Geometrie braucht. Im Detail Tafel-Ausschnitt, Tafel-Form
