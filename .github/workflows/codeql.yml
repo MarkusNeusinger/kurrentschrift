@@ -1,0 +1,103 @@
+name: CodeQL
+
+# Code scanning with CodeQL, the way the sibling repository anyplot runs it
+# (its .github/workflows/codeql.yml, introduced in anyplot#11200). Three
+# languages, each analysed straight from source: `python` (core/, api/,
+# alembic/, tools/, tests/ and the few scripts elsewhere, data/ included),
+# `javascript-typescript` (the SPA and its build scripts under app/, the
+# Cloudflare Worker under infra/) and `actions` (these workflow files, where an
+# untrusted event field expanded into a `run:` script becomes a script
+# injection).
+#
+# An advanced setup — this file — rather than the default setup a switch in
+# the repository settings would give: a workflow is reviewed in a PR, pinned
+# like every other action here and kept in step with the sibling's. The two
+# cannot run side by side: GitHub rejects the results of an advanced setup
+# while the default setup is on, so the default setup stays off (Settings →
+# Code security → Code scanning).
+#
+# Nothing is excluded. anyplot keeps plots/** out of the triggers and the
+# analysis because its plot pipeline opens PRs that touch nothing outside
+# plots/ — some ten thousand generated files, close to five thousand of them
+# plot scripts that run only inside a sandbox — and the full scan each of
+# those PRs set off queued ahead of the pipeline's own jobs without ever
+# finding anything actionable. Nothing here is generated or vendored on that
+# scale. The one generated set, app/prerender/*.html, holds the pages the API
+# serves to crawlers, so an alert there would be about bytes the site really
+# serves (and fixed in app/src/lib/seo/prerender.ts); data/ holds three short
+# hand-written scripts, two of which download files over HTTPS. Without a
+# path filter the three checks also report on every PR, so making them
+# required can never leave a docs-only PR waiting for a check that never
+# starts. (By its own defaults the JavaScript extractor leaves out
+# .design-sync/ and .claude/ — the design-sync previews with their font shim,
+# and one probe script: tooling rather than the product.)
+#
+# Conventions as in ci.yml: every `uses:` is pinned to a commit SHA with the
+# version as a comment (Dependabot's `github-actions` group bumps them), and
+# the job carries a `timeout-minutes` instead of GitHub's default of 360.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly, like GitHub's default setup and anyplot's workflow. :47 keeps
+    # off the top of the hour, where GitHub's scheduler is overloaded and
+    # delays runs, and clear of anyplot's own Monday scan at 04:23: both
+    # repositories draw on one account's limit of concurrent jobs.
+    - cron: "47 5 * * 1"
+  # By hand, as every other workflow here allows: a full scan of main without
+  # waiting for the next push or Monday, e.g. right after the default setup
+  # has been switched off.
+  workflow_dispatch:
+
+# Cancel superseded runs on the same ref, as ci.yml does.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Nothing at the workflow level: the job below asks for exactly the rights it
+# uses, so a job added here later starts without the right to upload results.
+permissions: {}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    # Measured on the sibling, whose Python is two and a half times and whose
+    # TypeScript about 1.7 times this repository's in lines (plots/ left
+    # out): 79–224 s per job over three runs on 2026-12-08. Twenty minutes
+    # leaves room for a cold download of the CodeQL bundle and for growth.
+    timeout-minutes: 20
+    permissions:
+      # The upload of the results to code scanning, the one write.
+      security-events: write
+      # The checkout.
+      contents: read
+      # The CodeQL action reads its own workflow run to name the analysis.
+      # GitHub's template needs this in private repositories only; it stays,
+      # as in anyplot, so the job does not depend on the repository staying
+      # public.
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # `javascript-typescript` covers both languages. None of the three
+        # needs a build: with `build-mode: none` the extractors read the
+        # checked-out files, and nothing is built or installed.
+        language: [actions, javascript-typescript, python]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          category: "/language:${{ matrix.language }}"

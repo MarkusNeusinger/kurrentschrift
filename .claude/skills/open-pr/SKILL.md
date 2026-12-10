@@ -178,11 +178,13 @@ scratch input to one command, not a record; the record is the commit.
 Repeat this loop until **both** hold: all checks pass *and* there are
 zero unresolved review threads.
 
-**a. Wait for the pipeline** (three jobs: `Backend (ruff + pytest)`,
-`Migrations (alembic upgrade head)` — the upgrade + `alembic check` +
-downgrade-roundtrip sequence against a throwaway Postgres; run
-`/verify-migrations` locally BEFORE pushing any alembic diff — and
-`Frontend (build)`):
+**a. Wait for the pipeline** (the jobs of `ci.yml`, among them
+`Backend (ruff + pytest)`, `Migrations (alembic upgrade head)` — the
+upgrade + `alembic check` + downgrade-roundtrip sequence against a
+throwaway Postgres; run `/verify-migrations` locally BEFORE pushing any
+alembic diff — and `Frontend (build)`; beside them the three
+`Analyze (<language>)` jobs of `codeql.yml` and the `CodeQL` check in
+which code scanning reports what they found):
 
 - **Local:** `gh pr checks <num> --watch`.
 - **Cloud:** `mcp__github__subscribe_pr_activity` for the PR and end
@@ -192,6 +194,30 @@ downgrade-roundtrip sequence against a throwaway Postgres; run
   `mcp__github__get_job_logs` (with `failed_only`).
 
 If a check fails: read the run log, fix, push — the loop restarts.
+
+A red `CodeQL` check is a finding, not a broken job: the PR adds a
+code-scanning alert, and the check's annotations name the rule, the file
+and the line.
+
+- **Local:**
+  ```bash
+  gh api repos/MarkusNeusinger/kurrentschrift/commits/<head-sha>/check-runs \
+    --jq '.check_runs[] | select(.name == "CodeQL") | .id'
+  gh api repos/MarkusNeusinger/kurrentschrift/check-runs/<id>/annotations \
+    --jq '.[] | "\(.path):\(.start_line) \(.title): \(.message)"'
+  ```
+- **Cloud:** no tool in the mapping above reads check-run annotations.
+  Ask `ToolSearch` for `select:mcp__github__list_code_scanning_alerts`
+  (the GitHub MCP server's code-security tool) and call it with
+  `ref: refs/pull/<num>/merge`. If the session has no such tool, or the
+  call is refused, say in the PR that the `CodeQL` check is red and its
+  alerts could not be read here — the owner sees them as annotations on
+  the PR's „Files changed" tab.
+
+Fix it in the PR like a review finding. A false positive is said so in
+the PR body, and dismissing the alert is the owner's call in the
+Security tab — never silence the rule or exclude the path to turn the
+check green.
 
 **b. Wait for the Copilot review.** It arrives asynchronously a few
 minutes after the PR is OPENED — not after each push; see „One review per
