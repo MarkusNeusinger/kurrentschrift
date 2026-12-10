@@ -1,7 +1,7 @@
 """Centralised configuration via pydantic-settings.
 
-Loaded once at process start from `.env` + environment variables. Import the
-singleton: `from core.config import settings`.
+Loaded once at process start from the checkout's `.env` + environment
+variables. Import the singleton: `from core.config import settings`.
 """
 
 from pathlib import Path
@@ -25,7 +25,14 @@ _CORS_DEVELOPMENT_REGEX = (
 class Settings(BaseSettings):
     """Application settings."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore")
+    # The checkout root's .env, the same file every load_dotenv() call names
+    # (api/main.py, alembic/env.py, the tools): a cwd-relative ".env" made the
+    # file depend on where the process happened to start. A missing file is
+    # skipped, so Cloud Run and CI, which set their variables directly, are
+    # unaffected; the process environment still ranks above the file.
+    model_config = SettingsConfigDict(
+        env_file=REPO_ROOT / ".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore"
+    )
 
     # ------------------------------------------------------------------ Database
     database_url: str | None = None

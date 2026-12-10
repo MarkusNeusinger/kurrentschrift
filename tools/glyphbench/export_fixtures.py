@@ -294,7 +294,10 @@ def main() -> None:
     parser.add_argument("--no-dedupe", action="store_true", help="keep identical positional fan-out copies")
     args = parser.parse_args()
 
-    load_dotenv()  # before any core.database import — env is read at import time
+    # Before any core.database import — env is read at import time. This
+    # checkout's .env only: a bare load_dotenv() walks up past a git worktree
+    # into the main checkout's.
+    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
     asyncio.run(export(args.source, args.out, args.include_unlocked, not args.no_dedupe))
 
 

@@ -32,9 +32,16 @@ admin read (``ADMIN_TOKEN``) and the destination (``KURRENTSCHRIFT_ARCHIVE``)
 are recorded there, and a backup that only runs when the environment was
 sourced by hand is a backup that gets skipped. ``load_dotenv`` leaves an
 already-set variable alone.
+
+Only this checkout's ``.env`` is read. A bare ``load_dotenv()`` walks up the
+directory tree, so a git worktree without a ``.env`` of its own would take the
+main checkout's production token without asking; from such a worktree the
+snapshot now needs explicit exports, or the main checkout.
 """
+
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")

@@ -1,12 +1,19 @@
 """FastAPI entry point — lifespan-managed DB + router registration.
 
-Load `.env` FIRST so all subsequent imports see DATABASE_URL etc.
+Load the checkout's `.env` FIRST so all subsequent imports see DATABASE_URL etc.
 """
 
-from dotenv import load_dotenv  # noqa: I001
+from pathlib import Path
+
+from dotenv import load_dotenv
 
 
-load_dotenv()
+# This checkout's .env only, named explicitly: a bare load_dotenv() walks up
+# from this file, so in a git worktree without a .env of its own it reached the
+# main checkout's — and that DATABASE_URL is the shared production database.
+# An exported variable still wins (override=False), which the throwaway stack
+# of /verify-frontend §1b relies on.
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 import logging  # noqa: E402
 from contextlib import asynccontextmanager  # noqa: E402
