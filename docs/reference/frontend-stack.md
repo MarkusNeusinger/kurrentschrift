@@ -663,14 +663,18 @@ ist in diesem Pfad aufgegangen.
 
 - **Erkennung** in `app/nginx.conf`: die `map $http_user_agent $is_bot`
   ist WORTGLEICH mit `~/projects/anyplot/app/nginx.conf` (Suchmaschinen,
-  KI-Crawler, nutzergesteuerte Fetcher, Social-/Messenger-Vorschauen);
+  KI-Crawler, nutzergesteuerte Fetcher, Social-/Messenger-Vorschauen,
+  seit 2026-12-10 auch die Crawler der SEO-Werkzeuge; ein Eintrag nennt
+  den Vorschau-Fetcher einer App, nie die App — crawler-richtlinie.md §3);
   eine Änderung wird in beiden Dateien im selben Zug gemacht. Ein
   gemappter UA landet über `error_page 418 = @seo_proxy` beim API-Host
   (`https://api.kurrentschrift.ink/seo-proxy$request_uri`, TLS-Prüftiefe
-  4 — anyplots Vier-Wochen-502 wiederholt sich hier nicht), Menschen
-  bekommen `index.html`. `robots.txt`, `llms.txt`, `sitemap.xml` und
-  alle statischen Dateien (`og.png`, Favicon …) werden auch für Bots
-  DIREKT bedient (`location =` bzw. die Regex-Location auf
+  4 — anyplots Vier-Wochen-502 wiederholt sich hier nicht; seit
+  2026-12-10 gibt der Sprung nach 3 s Verbindungsaufbau und 10 s
+  Wartezeit mit 504 auf statt erst nach den 60 s, die nginx sonst
+  wartet), Menschen bekommen `index.html`. `robots.txt`, `llms.txt`,
+  `sitemap.xml` und alle statischen Dateien (`og.png`, Favicon …) werden
+  auch für Bots DIREKT bedient (`location =` bzw. die Regex-Location auf
   Dateiendungen) — sonst ginge das `og:image` einer Link-Vorschau an den
   Proxy. Trailing Slashes werden relativ auf die kanonische Form
   umgeleitet (`absolute_redirect off`).

@@ -1145,7 +1145,9 @@ Server-Block **und** in jedem `location` mit eigenem `add_header` per
 bekommen je öffentliche Route eine zur Build-Zeit aus dem Locale-Katalog
 gerenderte HTML-Seite statt der leeren SPA-Hülle; Menschen bekommen
 unter derselben URL die App. Erkannt am User-Agent (`$is_bot`-Map in
-`app/nginx.conf`, wortgleich mit anyplot), bedient vom API-Host
+`app/nginx.conf`, wortgleich mit anyplot; ein Eintrag nennt den
+Vorschau-Fetcher einer App, nie die App, denn deren In-App-Browser trägt
+den App-Namen auch und gehört einem Menschen), bedient vom API-Host
 (`/seo-proxy/{route}` liest `app/prerender/*.html`). Jede Seite trägt
 Head (Canonical, OG, JSON-LD), den Text in DOM-Reihenfolge, die
 Site-Nav, Stand (Sitemap-`lastmod`) und den Rechtehinweis in-band; erste
@@ -1154,7 +1156,8 @@ Zeile ist der Marker `<!-- kurrentschrift.ink prerender -->`. Löste am
 2026-08-27, eine Seite) ab. *Technisch:* `app/src/lib/seo/prerender.ts`
 (Renderer) + `app/scripts/build-prerender.mjs` (prebuild) +
 `api/routers/seo.py`; Wächter `prerender.test.ts`,
-`tests/test_api_seo_proxy.py` und täglich
+`tests/test_api_seo_proxy.py`, `tests/test_app_crawler_path.py` (die Map
+gegen In-App-Browser und Vorschau-Fetcher) und täglich
 `.github/workflows/bot-serving-check.yml`. → frontend-stack.md §6,
 crawler-richtlinie.md §3
 
@@ -1180,7 +1183,8 @@ sonst aufblähen würde (anyplots Befund: ~40 % zu viel). Ein Event
 API-Middleware, mit den Eigenschaften `assistant` (Anbieter: claude,
 chatgpt, gemini, google …), `kind` (**warum** abgerufen wurde —
 `user_directed` = ein Mensch hat seinen Assistenten gebeten, die Seite
-zu öffnen, also ein Leser; `index`, `search`, `training`, `inspection` =
+zu öffnen, also ein Leser; `index`, `search`, `training`, `inspection`
+und seit 2026-12-10 `seo` (die Crawler der SEO-Werkzeuge) =
 Maschinen bauen einen Korpus), `path` und `status` (der Abruf wird
 aufgezeichnet, nicht der erfolgreiche Lesevorgang — eine 404 ist ein
 Signal, kein Seitenaufruf). Dazu seit 2026-08-28 das Event
