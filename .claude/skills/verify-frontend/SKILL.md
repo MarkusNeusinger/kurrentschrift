@@ -73,7 +73,10 @@ migrate.** Read-only flows run against the deployed schema; a flow that
 needs the new schema runs on the throwaway stack (§1b), and the shared
 database gets DDL only from the `kurrentschrift-migrate` job. Without
 `DATABASE_URL` every endpoint except `/health` and `/` returns 503 —
-the expected state in a git worktree without its own `.env` (§1b).
+the expected state in a git worktree without its own `.env` (§1b). A
+read flow then runs from the main checkout, on the throwaway stack or
+after a deliberate `export DATABASE_URL=…` — or the PR body says it did
+not run.
 
 Admin preflight — **mandatory whenever the flow under test writes**
 (saves, traces, wizard finish). Without both tokens every save fails
@@ -105,15 +108,12 @@ write flow is driven against a **throwaway Postgres**, and the PR body
 says which stack the flow ran on. Read-only frontend work keeps using
 §1 as before.
 
-**A worktree without its own `.env` has no database.** Every reader
-of the file — `api/main.py`, `alembic/env.py`, the `tools/` readers
-and `core/config.py`'s `env_file` — names the `.env` in its own
-checkout root and never walks up the tree (`tests/test_dotenv_path.py`),
-so a fresh worktree no longer inherits the main checkout's shared-DB
-credentials. The write flow still runs on an EXPORTED throwaway
-`DATABASE_URL`, because the main checkout HAS the shared `.env` and an
-export is what wins over it: `load_dotenv()` keeps `override=False` and
-pydantic-settings ranks the process environment above the file.
+**A worktree without its own `.env` has no database:** every reader
+names its own checkout's `.env` and none walks up the tree
+(`tests/test_dotenv_path.py`). The write flow still runs on an
+EXPORTED throwaway `DATABASE_URL`, because the main checkout HAS the
+shared `.env` and only an export wins over it (`override=False`;
+pydantic-settings ranks the environment above the file).
 
 ### The exports — all four in the SAME bash call
 
@@ -301,11 +301,14 @@ forget which database the next command means.
 
 ### The `/dbsnapshot` trap
 
-`tools/dbsnapshot` reads its checkout's `.env`, and that never
-overrides an export. A snapshot taken **inside**
-the throwaway shell therefore snapshots the THROWAWAY: an almost-empty
-archive that looks like safety. A prod snapshot is taken in a shell
-WITHOUT these exports, and its row counts are checked before filing.
+`tools/dbsnapshot/fetch.py` reads over the API — `--api`, default
+`$API_BASE_URL`, else production — with the `ADMIN_TOKEN` of the
+environment, and its checkout's `.env` never overrides an export. A
+snapshot taken **inside** the throwaway shell therefore sends the
+made-up token: production answers 401, and pointed at the local API it
+snapshots the THROWAWAY — an almost-empty archive that looks like
+safety. A prod snapshot is taken in a shell WITHOUT these exports, and
+its row counts are checked before filing.
 Conversely `tools/dbsnapshot/restore.py:171-173` refuses a target equal
 to `DATABASE_URL`, so a restore drill into the throwaway needs a second
 database name.

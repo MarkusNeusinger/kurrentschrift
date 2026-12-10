@@ -9,10 +9,10 @@ from dotenv import load_dotenv
 
 
 # This checkout's .env only, named explicitly: a bare load_dotenv() walks up
-# from this file, so in a git worktree without a .env of its own it reached the
-# main checkout's — and that DATABASE_URL is the shared production database.
-# An exported variable still wins (override=False), which the throwaway stack
-# of /verify-frontend §1b relies on.
+# from this file, so a git worktree without a .env of its own would load the
+# main checkout's — whose DATABASE_URL is the shared production database. An
+# exported variable wins (override=False); the throwaway stack of
+# /verify-frontend §1b relies on that.
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 import logging  # noqa: E402

@@ -26,10 +26,10 @@ class Settings(BaseSettings):
     """Application settings."""
 
     # The checkout root's .env, the same file every load_dotenv() call names
-    # (api/main.py, alembic/env.py, the tools): a cwd-relative ".env" made the
-    # file depend on where the process happened to start. A missing file is
+    # (api/main.py, alembic/env.py, the tools): a cwd-relative ".env" would make
+    # the file depend on where the process happened to start. A missing file is
     # skipped, so Cloud Run and CI, which set their variables directly, are
-    # unaffected; the process environment still ranks above the file.
+    # unaffected; the process environment ranks above the file.
     model_config = SettingsConfigDict(
         env_file=REPO_ROOT / ".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore"
     )

@@ -36,7 +36,9 @@ schema; a flow that needs the new schema runs on the throwaway stack
 `kurrentschrift-migrate` job. Without `DATABASE_URL` every endpoint
 except `/` and `/health` returns 503 — in a git worktree without its own
 `.env` that is the expected state: `.env` is read only from the checkout
-root.
+root. The read sweep then runs from the main checkout, on the throwaway
+stack or after a deliberate `export DATABASE_URL=…` — or the PR body
+says it did not run.
 OpenAPI UI: `http://localhost:8000/docs` (returns 200).
 
 ## 2 · Read-endpoint sweep (agent path, safe)
@@ -179,7 +181,8 @@ that file disagree, the file is right and this skill is stale.
   DDL command — DDL runs only on the throwaway stack, behind its own
   preflight and freshness proof (`/verify-frontend` §1b). Anything else
   → stop either way. A `FileNotFoundError` means this checkout has no
-  `.env` and therefore no database. Prod schema changes go through the
+  `.env`: the server then has only what is exported, and no database
+  unless `DATABASE_URL` is. Prod schema changes go through the
   `kurrentschrift-migrate` Cloud Run job that the deploy pipeline
   executes (`api/cloudbuild.yaml`), never ad-hoc DDL.
 - **`/hands` answers 401, and that is correct** since 2026-08-28 — it is

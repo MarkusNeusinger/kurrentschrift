@@ -7,20 +7,23 @@ REPL, under a debugger or under the coverage tracer — and takes the first
 (`.claude/worktrees/…`) without a `.env` of its own, that first file is the
 main checkout's, and its `DATABASE_URL` is the shared production database:
 there is no local one, local dev writes prod data. A delegated agent's local
-server, migration or fixture export then reached production without anyone
-asking. anyplot's delegated sessions hit exactly this twice in one day and
-closed it the same way (anyplot PR #12105): every call names
+server, migration or fixture export would then reach production without
+anyone asking. anyplot's delegated sessions hit exactly this twice in one day
+and closed it the same way (anyplot PR #12105): every call names
 `<checkout root>/.env`, and a missing file is silently skipped, so Cloud Run
 and CI, which set their variables directly, are unaffected.
 
 Two pins:
 
 1. statically, over every tree a process here starts from: `find_dotenv` is
-   never called; `load_dotenv` and `dotenv_values` always name a file; the
-   file `load_dotenv` names IS this checkout's `.env`; an export always wins
-   over it (no `override=True` — the throwaway stack of `/verify-frontend`
-   §1b depends on that); and pydantic's `env_file` is the same file, not a
-   path relative to wherever the process was started;
+   never called; `load_dotenv` and `dotenv_values` always name a file, and
+   `dotenv_values` never a relative one; the file `load_dotenv` names IS this
+   checkout's `.env`; an export always wins over it (no `override=True` — the
+   throwaway stack of `/verify-frontend` §1b depends on that); and pydantic's
+   `env_file`, however it is set, is the same file, not a path relative to
+   wherever the process was started. A reader imported under another name
+   counts as itself. A hand-rolled parser is beyond the scan — the two that
+   exist, in `tools/glyphlab` and `tools/wordlab`, read `REPO_ROOT / ".env"`;
 2. the behaviour itself: `api.main`, imported from a worktree-shaped copy
    below a decoy `.env`, ends up with no database and no admin token.
 """
@@ -38,18 +41,14 @@ from pathlib import Path
 
 import pytest
 
+from tests.checkout_files import checkout_files
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DOTENV = REPO_ROOT / ".env"
 
 # Every tree a Python process here can start from. tests/ is in on purpose:
 # anyplot's last bare call sat in a test conftest.
 SCANNED = ("api", "alembic", "core", "tools", "tests", ".claude")
-
-# Never descended into: hidden directories (virtualenvs — tools/inksight keeps
-# a multi-GB one — and tool caches), installed JS and bytecode. Third-party
-# code is not this repository's to pin.
-_SKIPPED_DIRS = {"node_modules", "__pycache__"}
 
 # The calls that read a .env file. `find_dotenv` is not among them because it
 # IS the upward search; calling it at all is the offence.
@@ -58,13 +57,9 @@ _READERS = {"load_dotenv", "dotenv_values"}
 _SHAPES = 'Path(__file__).resolve().parents[N] / ".env" or REPO_ROOT / ".env"'
 
 
-def _python_files() -> list[Path]:
-    files: list[Path] = []
-    for top in SCANNED:
-        for dirpath, dirnames, filenames in os.walk(REPO_ROOT / top):
-            dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in _SKIPPED_DIRS)
-            files += [Path(dirpath) / name for name in sorted(filenames) if name.endswith(".py")]
-    return files
+def _python_files(root: Path) -> list[Path]:
+    """The Python files of the checkout at `root`, never those of a worktree nested in it."""
+    return [file for top in SCANNED for file in checkout_files(root / top, ".py")]
 
 
 def _static_path(node: ast.expr, file: Path, names: dict[str, Path]) -> Path | None:
@@ -95,7 +90,19 @@ def _static_path(node: ast.expr, file: Path, names: dict[str, Path]) -> Path | N
     return None
 
 
-def _module_names(tree: ast.Module, file: Path) -> dict[str, Path]:
+def _relative_literal(node: ast.expr) -> str | None:
+    """A relative path written out as `".env"` or `Path(".env")`, else None.
+
+    Such a path is resolved against the working directory, so the file it
+    names depends on where the process was started, not on the checkout.
+    """
+    match node:
+        case ast.Constant(value=str(text)) | ast.Call(func=ast.Name(id="Path"), args=[ast.Constant(value=str(text))]):
+            return None if Path(text).is_absolute() else text
+    return None
+
+
+def _module_names(tree: ast.Module, file: Path, root: Path) -> dict[str, Path]:
     """Module-level names bound to a path this test can evaluate, in order.
 
     `REPO_ROOT` imported from `core.config` counts as the checkout root: that
@@ -105,7 +112,7 @@ def _module_names(tree: ast.Module, file: Path) -> dict[str, Path]:
     names: dict[str, Path] = {}
     for stmt in tree.body:
         if isinstance(stmt, ast.ImportFrom) and stmt.module == "core.config":
-            names.update({alias.asname or alias.name: REPO_ROOT for alias in stmt.names if alias.name == "REPO_ROOT"})
+            names.update({alias.asname or alias.name: root for alias in stmt.names if alias.name == "REPO_ROOT"})
         elif isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
             value = _static_path(stmt.value, file, names)
             if value is not None:
@@ -113,30 +120,69 @@ def _module_names(tree: ast.Module, file: Path) -> dict[str, Path]:
     return names
 
 
-def _callee(call: ast.Call) -> str | None:
+def _dotenv_aliases(tree: ast.Module) -> dict[str, str]:
+    """Local names bound to python-dotenv's functions, so `load_dotenv as ld` is still seen."""
+    return {
+        alias.asname or alias.name: alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "dotenv"
+        for alias in node.names
+    }
+
+
+def _callee(call: ast.Call, aliases: dict[str, str]) -> str | None:
     if isinstance(call.func, ast.Name):
-        return call.func.id
+        return aliases.get(call.func.id, call.func.id)
     if isinstance(call.func, ast.Attribute):
         return call.func.attr
     return None
 
 
-def _scan_source(source: str, file: Path) -> tuple[list[str], list[str]]:
-    """(offences, confirmed readers) of one Python source.
+def _env_file_settings(tree: ast.Module) -> list[tuple[int, ast.expr]]:
+    """(line, value) of every place pydantic-settings is told which `.env` to read.
+
+    `SettingsConfigDict(env_file=…)`, a plain `model_config = {"env_file": …}`,
+    pydantic v1's `class Config: env_file = …`, and `Settings(_env_file=…)` at
+    instantiation.
+    """
+    found: list[tuple[int, ast.expr]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            found += [(node.lineno, kw.value) for kw in node.keywords if kw.arg in ("env_file", "_env_file")]
+        elif isinstance(node, ast.Dict):
+            found += [
+                (node.lineno, value)
+                for key, value in zip(node.keys, node.values, strict=True)
+                if isinstance(key, ast.Constant) and key.value == "env_file"
+            ]
+        elif isinstance(node, ast.ClassDef):
+            found += [
+                (stmt.lineno, stmt.value)
+                for stmt in node.body
+                if isinstance(stmt, ast.Assign)
+                and any(isinstance(target, ast.Name) and target.id == "env_file" for target in stmt.targets)
+            ]
+    return found
+
+
+def _scan_source(source: str, file: Path, root: Path = REPO_ROOT) -> tuple[list[str], list[str]]:
+    """(offences, confirmed readers) of one Python source in the checkout at `root`.
 
     A confirmed reader is a `load_dotenv` call or an `env_file` setting that
     provably names this checkout's `.env`; the repo scan asserts the known
     ones are found, so a scanner that stopped seeing calls cannot pass.
     """
     tree = ast.parse(source, filename=str(file))
-    names = _module_names(tree, file)
-    where = file.relative_to(REPO_ROOT).as_posix() if file.is_relative_to(REPO_ROOT) else str(file)
+    dotenv = root / ".env"
+    names = _module_names(tree, file, root)
+    aliases = _dotenv_aliases(tree)
+    where = file.relative_to(root).as_posix() if file.is_relative_to(root) else str(file)
     offences: list[str] = []
     confirmed: list[str] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        callee = _callee(node)
+        callee = _callee(node, aliases)
         keywords = {kw.arg: kw.value for kw in node.keywords if kw.arg}
         at = f"{where}:{node.lineno}"
         if callee == "find_dotenv":
@@ -145,12 +191,16 @@ def _scan_source(source: str, file: Path) -> tuple[list[str], list[str]]:
             target = node.args[0] if node.args else keywords.get("dotenv_path")
             if target is None or (isinstance(target, ast.Constant) and target.value is None):
                 offences.append(f"{at}: {callee}() without a path walks up the directory tree ({_SHAPES})")
-            elif callee == "load_dotenv":
+            elif callee == "dotenv_values":
+                relative = _relative_literal(target)
+                if relative is not None:
+                    offences.append(f"{at}: dotenv_values({relative!r}) follows the working directory ({_SHAPES})")
+            else:
                 resolved = _static_path(target, file, names)
                 if resolved is None:
                     offences.append(f"{at}: cannot tell which file load_dotenv() reads — write {_SHAPES}")
-                elif resolved != DOTENV:
-                    offences.append(f"{at}: load_dotenv() reads {resolved}, not this checkout's {DOTENV}")
+                elif resolved != dotenv:
+                    offences.append(f"{at}: load_dotenv() reads {resolved}, not this checkout's {dotenv}")
                 else:
                     confirmed.append(at)
                 override = keywords.get("override")
@@ -159,28 +209,36 @@ def _scan_source(source: str, file: Path) -> tuple[list[str], list[str]]:
                         f"{at}: load_dotenv(override=…) lets .env beat an exported variable — the throwaway "
                         "stack (/verify-frontend §1b) depends on the export winning"
                     )
-        if "env_file" in keywords:
-            resolved = _static_path(keywords["env_file"], file, names)
-            if resolved == DOTENV:
-                confirmed.append(at)
-            else:
-                offences.append(
-                    f"{at}: env_file={ast.unparse(keywords['env_file'])} is not this checkout's .env — name "
-                    'REPO_ROOT / ".env"; a relative path follows whatever directory the process started in'
-                )
+    for line, value in _env_file_settings(tree):
+        at = f"{where}:{line}"
+        if isinstance(value, ast.Constant) and value.value is None:
+            continue  # no file at all: nothing to reach
+        if _static_path(value, file, names) == dotenv:
+            confirmed.append(at)
+        else:
+            offences.append(
+                f"{at}: env_file={ast.unparse(value)} is not this checkout's .env — name "
+                'REPO_ROOT / ".env"; a relative path follows whatever directory the process started in'
+            )
     return offences, confirmed
+
+
+def _scan_tree(root: Path) -> tuple[tuple[str, ...], frozenset[str]]:
+    """(offences, files with a confirmed reader) of the checkout at `root`."""
+    root = root.resolve()  # the readers' own paths go through .resolve()
+    offences: list[str] = []
+    confirmed: set[str] = set()
+    for file in _python_files(root):
+        found, readers = _scan_source(file.read_text(encoding="utf-8"), file, root)
+        offences += found
+        if readers:
+            confirmed.add(file.relative_to(root).as_posix())
+    return tuple(offences), frozenset(confirmed)
 
 
 @functools.cache
 def _scan_repo() -> tuple[tuple[str, ...], frozenset[str]]:
-    offences: list[str] = []
-    confirmed: set[str] = set()
-    for file in _python_files():
-        found, readers = _scan_source(file.read_text(encoding="utf-8"), file)
-        offences += found
-        if readers:
-            confirmed.add(file.relative_to(REPO_ROOT).as_posix())
-    return tuple(offences), frozenset(confirmed)
+    return _scan_tree(REPO_ROOT)
 
 
 def test_every_dotenv_reader_names_this_checkouts_file() -> None:
@@ -206,6 +264,27 @@ def test_the_scan_sees_the_readers_it_exists_for() -> None:
     assert expected <= confirmed, f"the scan no longer confirms: {sorted(expected - confirmed)}"
 
 
+@pytest.mark.parametrize("git_entry", ["file", "directory"], ids=["worktree", "clone"])
+def test_the_scan_stops_at_a_nested_checkout(tmp_path: Path, git_entry: str) -> None:
+    """A delegated agent's worktree under `.claude/worktrees/` is another checkout.
+
+    Its readers rightly name ITS root's `.env`, which is not this checkout's;
+    the walk stops at its `.git` entry instead of reporting them as offences.
+    """
+    reader = "from pathlib import Path\nfrom dotenv import load_dotenv\nload_dotenv(Path(__file__).resolve().parents[2] / '.env')\n"
+    nested = tmp_path / ".claude" / "worktrees" / "agent-x"
+    for root in (tmp_path, nested):
+        cli = root / "tools" / "example" / "cli.py"
+        cli.parent.mkdir(parents=True)
+        cli.write_text(reader, encoding="utf-8")
+    if git_entry == "file":
+        (nested / ".git").write_text("gitdir: /elsewhere/.git/worktrees/agent-x\n", encoding="utf-8")
+    else:
+        (nested / ".git").mkdir()
+
+    assert _scan_tree(tmp_path) == ((), frozenset({"tools/example/cli.py"}))
+
+
 # Snippets placed as if at <repo>/tools/example/cli.py, so parents[2] is the root.
 _EXAMPLE = REPO_ROOT / "tools" / "example" / "cli.py"
 
@@ -215,27 +294,37 @@ _EXAMPLE = REPO_ROOT / "tools" / "example" / "cli.py"
     [
         "from dotenv import load_dotenv\nload_dotenv()",
         "import dotenv\ndotenv.load_dotenv()",
+        "from dotenv import load_dotenv as ld\nld()",
         "from dotenv import load_dotenv\nload_dotenv(None)",
         "from dotenv import load_dotenv\nload_dotenv(dotenv_path=None, override=False)",
         "from dotenv import find_dotenv, load_dotenv\nload_dotenv(find_dotenv())",
         "from dotenv import dotenv_values\nvalues = dotenv_values()",
+        "from dotenv import dotenv_values\nvalues = dotenv_values('.env')",
         # one level short: reads tools/.env, so the tool silently loses its credentials
         "from pathlib import Path\nfrom dotenv import load_dotenv\nload_dotenv(Path(__file__).resolve().parents[1] / '.env')",
         "import os\nfrom dotenv import load_dotenv\nload_dotenv(os.path.join(os.getcwd(), '.env'))",
         "from core.config import REPO_ROOT\nfrom dotenv import load_dotenv\nload_dotenv(REPO_ROOT / '.env', override=True)",
         "from pydantic_settings import SettingsConfigDict\nconfig = SettingsConfigDict(env_file='.env')",
+        "class Settings:\n    model_config = {'env_file': '.env'}",
+        "class Settings:\n    class Config:\n        env_file = '.env'",
+        "from core.config import Settings\nsettings = Settings(_env_file='.env')",
     ],
     ids=[
         "bare",
         "bare-attribute",
+        "bare-alias",
         "none-positional",
         "none-keyword",
         "find_dotenv",
         "bare-dotenv_values",
+        "relative-dotenv_values",
         "wrong-parent",
         "not-evaluable",
         "override",
         "relative-env_file",
+        "relative-env_file-dict",
+        "relative-env_file-config-class",
+        "relative-_env_file",
     ],
 )
 def test_the_scan_flags_each_way_to_reach_another_env(source: str) -> None:
@@ -250,10 +339,20 @@ def test_the_scan_flags_each_way_to_reach_another_env(source: str) -> None:
         "from pathlib import Path\nfrom dotenv import load_dotenv\n"
         "ROOT = Path(__file__).resolve().parent.parent.parent\nload_dotenv(ROOT / '.env', override=False)",
         "from core.config import REPO_ROOT\nfrom dotenv import load_dotenv\nload_dotenv(dotenv_path=REPO_ROOT / '.env')",
+        "from core.config import REPO_ROOT\nfrom dotenv import load_dotenv as ld\nld(REPO_ROOT / '.env')",
         "import io\nfrom dotenv import load_dotenv\nload_dotenv(stream=io.StringIO('A=1'))",
         "from pathlib import Path\nfrom dotenv import dotenv_values\nvalues = dotenv_values(Path('/tmp/x.env'))",
+        "from core.config import Settings\nsettings = Settings(_env_file=None)",
     ],
-    ids=["parents", "module-constant", "core-config-root", "stream", "dotenv_values-with-path"],
+    ids=[
+        "parents",
+        "module-constant",
+        "core-config-root",
+        "alias-with-root",
+        "stream",
+        "dotenv_values-with-path",
+        "no-env_file",
+    ],
 )
 def test_the_scan_accepts_the_checkouts_own_env(source: str) -> None:
     offences, _ = _scan_source(source, _EXAMPLE)
@@ -270,10 +369,11 @@ def test_api_main_in_a_worktree_never_reads_the_main_checkouts_env(tmp_path: Pat
 
     `checkout/.env` plays the main checkout's file (decoy values, nothing
     real); `checkout/.claude/worktrees/wt/` holds a copy of `api/` and `core/`
-    without a `.env` of its own — the shape a delegated agent works in. Before
-    the fix, importing `api.main` there put the decoy into `os.environ` and
-    into the settings. Now the copy has no database and no admin token, which
-    is the honest state of a checkout that carries no credentials.
+    without a `.env` of its own — the shape a delegated agent works in. With a
+    bare `load_dotenv()`, importing `api.main` there put the decoy into
+    `os.environ` and into the settings. The copy must have no database and no
+    admin token, which is the honest state of a checkout that carries no
+    credentials.
     """
     checkout = tmp_path / "checkout"
     worktree = checkout / ".claude" / "worktrees" / "wt"

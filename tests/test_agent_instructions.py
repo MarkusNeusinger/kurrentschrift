@@ -28,6 +28,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.checkout_files import checkout_files
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -314,9 +316,18 @@ def test_companion_section_has_a_binding_rule(section: str) -> None:
     )
 
 
-# Every markdown file an agent loads as instructions: the two guides, the
-# rationale file, the slash commands and every skill.
-INSTRUCTION_FILES = sorted({CLAUDE_MD, COPILOT_MD, *(REPO_ROOT / ".claude").rglob("*.md")})
+def _instruction_files(root: Path) -> list[Path]:
+    """Every markdown file an agent loads as instructions in the checkout at `root`.
+
+    The two guides, the rationale file, the slash commands and every skill —
+    but not the worktrees Claude Code nests under `.claude/worktrees/`: those
+    are other checkouts, whose copies may still quote what this one changed.
+    """
+    guides = {root / "CLAUDE.md", root / ".github" / "copilot-instructions.md"}
+    return sorted(guides | set(checkout_files(root / ".claude", ".md")))
+
+
+INSTRUCTION_FILES = _instruction_files(REPO_ROOT)
 
 # The two places where running `alembic upgrade head` IS the instruction,
 # because the target has just been proven to be a throwaway: the migrations
@@ -441,6 +452,27 @@ def test_a_stale_schema_is_never_a_reason_to_migrate(path: Path) -> None:
 )
 def test_the_stale_schema_pin_reads_instructions_not_refusals(text: str, flagged: bool) -> None:
     assert bool(_stale_schema_migrations(text)) is flagged
+
+
+def test_instruction_files_stop_at_a_nested_checkout(tmp_path: Path) -> None:
+    """A delegated agent's worktree under `.claude/worktrees/` is another checkout.
+
+    Its copy of `docs/notes/audit-2026-09-02-rohbefunde.md` quotes the old
+    „If the schema is out of date: `uv run alembic upgrade head`" — walking
+    into it would turn the pin red in the one checkout /verify-core runs in
+    while agents work, over a file this checkout never loads.
+    """
+    skill = tmp_path / ".claude" / "skills" / "example" / "SKILL.md"
+    nested = tmp_path / ".claude" / "worktrees" / "agent-x"
+    copy = nested / "docs" / "notes" / "audit.md"
+    for file in (skill, copy):
+        file.parent.mkdir(parents=True)
+        file.write_text("# example\n", encoding="utf-8")
+    (nested / ".git").write_text("gitdir: /elsewhere/.git/worktrees/agent-x\n", encoding="utf-8")
+
+    found = _instruction_files(tmp_path)
+    assert skill in found
+    assert copy not in found
 
 
 @pytest.mark.parametrize("rule", sorted(MIRRORED_RULES), ids=lambda r: r.replace(" ", "-"))

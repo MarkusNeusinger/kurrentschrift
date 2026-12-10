@@ -36,7 +36,7 @@ already-set variable alone.
 Only this checkout's ``.env`` is read. A bare ``load_dotenv()`` walks up the
 directory tree, so a git worktree without a ``.env`` of its own would take the
 main checkout's production token without asking; from such a worktree the
-snapshot now needs explicit exports, or the main checkout.
+snapshot needs explicit exports, or it runs from the main checkout.
 """
 
 from pathlib import Path
