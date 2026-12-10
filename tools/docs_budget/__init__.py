@@ -9,7 +9,8 @@ one paragraph at a time, and the list is edited by whoever adds a doc. So the
 cost gets a number and the number gets a gate, in the shape `tools/changelog`
 and `tools/docs_register` already use.
 
-Three rules, all read off the committed files:
+Four rules, all read off the committed files — together they are the PR gate
+(`check`):
 
 1. **The mandatory list stays inside its budget**, and so does every reading
    path named in `CLAUDE.md`. The list is not duplicated here — it is PARSED
@@ -18,22 +19,12 @@ Three rules, all read off the committed files:
    page, a journal entry, a tool's section — and those halves are budgeted at
    their WORST case (`WIDEST`), because an unbudgeted half is an unbounded
    path however small the fixed half stays.
-2. **A large `lebend` doc carries a fresh Stand block.** Over
+2. **A large `lebend` doc carries a Stand block.** Over
    `STAND_BLOCK_MIN_TOKENS` a status blockquote is not enough: the head has to
-   be a Stand block (at least `STAND_BLOCK_MIN_LINES` lines) and its date at
-   most `STAND_BLOCK_MAX_AGE_DAYS` old. A doc that says „this is the current
-   state" and has not been looked at in a month is the failure this catches —
-   the reader trusts the summary instead of the file.
-
-   This is the one rule that fires on the CALENDAR rather than on a change, and
-   that is deliberate: what goes stale is the doc's claim about the CODE, and
-   the code moves without the doc being touched. The price is that a month
-   after the last pass the gate asks for a re-read, on whatever PR happens to
-   be open. The alternative — comparing the block's date against the file's own
-   last commit — was considered and dropped: it fires on every typo fix and
-   stays silent exactly when the code moved and the doc did not, which is the
-   case worth catching. If the cadence turns out wrong, the honest fix is this
-   constant with a reason, never a bumped date without a re-read.
+   be a Stand block — dated, and `STAND_BLOCK_MIN_LINES` to
+   `STAND_BLOCK_MAX_LINES` lines long. Shorter, it cannot say what holds, what
+   is open and where the detail lives; longer, it is a second copy of the file
+   it is read instead of.
 3. **The map has one row per file.** `docs/index.md` promises exactly one row
    per `.md` under `docs/`; a row that disappears makes a doc invisible, a row
    that stays behind sends a reader at a file that is gone. Both are cheap to
@@ -44,6 +35,44 @@ Three rules, all read off the committed files:
    path a lie and sends the reader back to loading the file. Every relative
    markdown link in the repo is resolved, and every `#fragment` against the
    headings of the file it points into, GitHub's slug rules included.
+
+And a fifth, which is deliberately NOT in the gate:
+
+5. **A Stand block is fresh** — dated at most `STAND_BLOCK_MAX_AGE_DAYS` ago.
+   A doc that says „this is the current state" and has not been looked at in a
+   month is the failure this catches: the reader trusts the summary instead of
+   the file.
+
+   It is the one rule that fires on the CALENDAR rather than on a change, and
+   that is deliberate: what goes stale is the doc's claim about the CODE, and
+   the code moves without the doc being touched. (The alternative — comparing
+   the block's date against the file's own last commit — was considered and
+   dropped: it fires on every typo fix and stays silent exactly when the code
+   moved and the doc did not, which is the case worth catching.)
+
+   Until 2026-12-10 it was part of `check`, on the reasoning that the price was
+   a re-read once a month, asked of whatever PR happened to be open. The price
+   turned out to be a different one. The repository rested from 2026-09-25, the
+   oldest Stand block turned 31 days old on 2026-10-05, and from that day until
+   2026-12-10 this gate — the CI job, and the pytest run that holds the real
+   tree against `check_all` — was red on EVERY pull request, each of
+   Dependabot's weekly bumps included, in the end over nine Stand blocks none
+   of them had touched. A date crosses its limit because the calendar moved. No
+   diff causes that and none can honestly cure it, so a gate on it is red for
+   everybody at once, which teaches the two reflexes this rule exists to
+   prevent: reading past a red check, and bumping a date without re-reading
+   the doc.
+
+   So, by the owner's decision of 2026-12-10, the rule keeps its limit and
+   loses its veto. `fresh` runs it; `.github/workflows/docs-freshness.yml`
+   calls that once a week and keeps ONE issue naming the docs that are due —
+   opened when the first one crosses the limit, rewritten on every run while
+   any is over it, closed when all have been re-read. Nothing in this module
+   reads the wall clock: `stale_stand_blocks` is handed its day, the `fresh`
+   command is the one caller that asks the clock for it, and
+   `tests/test_docs_budget.py` holds `check_all` to that. If the cadence turns
+   out wrong, the honest fix is still the constant with a reason, never a
+   bumped date without a re-read.
 
 **On counting tokens without a tokenizer.** This module ships its own proxy
 instead of depending on `tiktoken`, for two reasons: the CI job runs
@@ -67,6 +96,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import unicodedata
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -691,11 +721,15 @@ STAND_BLOCK_MIN_LINES = 12
 # INSTEAD of the file, so one that grows into an essay is a second copy of the
 # doc — the thing this whole package removed.
 STAND_BLOCK_MAX_LINES = 40
+# The one limit `check` does not enforce — the weekly `fresh` run does (rule 5
+# in the module docstring). A week is fine enough for it: the limit is thirty
+# days, so a block is named at most six days after it crossed.
 STAND_BLOCK_MAX_AGE_DAYS = 30
 
-# Only `lebend` docs owe a fresh date: they are the ones claiming to describe
-# the current state. A `bindend` decision or an `umgesetzt-historisch` protocol
-# is as true as the day it was written, and bumping its date would be noise.
+# Only `lebend` docs owe a Stand block and a fresh date: they are the ones
+# claiming to describe the current state. A `bindend` decision or an
+# `umgesetzt-historisch` protocol is as true as the day it was written, and
+# bumping its date would be noise.
 FRESH_STATUS = "lebend"
 
 _STATUS = re.compile(r"\*\*Status \((?P<date>\d{4}-\d{2}-\d{2})\): (?P<word>[\w-]+)")
@@ -822,20 +856,40 @@ def check_budgets(root: Path = REPO_ROOT) -> list[str]:
     return problems
 
 
-def check_stand_blocks(root: Path = REPO_ROOT, today: dt.date | None = None) -> list[str]:
-    today = today or dt.date.today()
-    problems: list[str] = []
+def _stand_heads(root: Path) -> Iterator[tuple[Path, list[str], re.Match[str] | None]]:
+    """Every doc over the Stand-block threshold: its path, its head, and the status line in that head.
+
+    Both Stand-block rules walk exactly this — the form in the gate, the age on
+    the calendar — so they cannot come to disagree about which docs are large.
+    """
     for path in sorted((root / DOCS).rglob("*.md")):
-        rel = path.relative_to(root)
         text = path.read_text(encoding="utf-8")
         if proxy_tokens(text) < STAND_BLOCK_MIN_TOKENS:
             continue
         block = stand_block(text)
-        match = _STATUS.search("\n".join(block))
-        if match is None:
+        yield path.relative_to(root), block, _STATUS.search("\n".join(block))
+
+
+def _stand_date(status: re.Match[str]) -> dt.date | None:
+    """The date a status line carries, or `None` when its digits are no calendar date."""
+    try:
+        return dt.date.fromisoformat(status.group("date"))
+    except ValueError:
+        return None
+
+
+def check_stand_blocks(root: Path = REPO_ROOT) -> list[str]:
+    """Rule 2: the FORM of a Stand block — everything about it that a diff can break.
+
+    How OLD the block is, is deliberately not asked here. That is rule 5,
+    `stale_stand_blocks`, and it runs on a schedule instead of on a PR.
+    """
+    problems: list[str] = []
+    for rel, block, status in _stand_heads(root):
+        if status is None:
             problems.append(f"{rel}: over {STAND_BLOCK_MIN_TOKENS} tokens and carries no dated status blockquote")
             continue
-        if match.group("word") != FRESH_STATUS:
+        if status.group("word") != FRESH_STATUS:
             continue
         if len(block) < STAND_BLOCK_MIN_LINES:
             problems.append(
@@ -848,12 +902,13 @@ def check_stand_blocks(root: Path = REPO_ROOT, today: dt.date | None = None) -> 
                 "is read instead of the file, so past that length it becomes a second copy of it. Move the "
                 "detail into a section and leave the anchor"
             )
-        age = (today - dt.date.fromisoformat(match.group("date"))).days
-        if age > STAND_BLOCK_MAX_AGE_DAYS:
+        # Part of the form, not of the age: the weekly check counts from this
+        # date, and a date nobody can count from would drop the doc out of it
+        # without a word.
+        if _stand_date(status) is None:
             problems.append(
-                f"{rel}: the Stand block is dated {match.group('date')}, {age} days ago. A `{FRESH_STATUS}` doc "
-                "claims to describe the current state — re-read it against the code and date it again "
-                "(bumping the date alone is the one thing that makes this check worthless)"
+                f"{rel}: the Stand block is dated {status.group('date')}, which is no calendar date — "
+                "the weekly freshness check has nothing to count from"
             )
     return problems
 
@@ -964,5 +1019,93 @@ def check_links(root: Path = REPO_ROOT) -> list[str]:
     return problems
 
 
-def check_all(*, root: Path = REPO_ROOT, today: dt.date | None = None) -> list[str]:
-    return check_budgets(root) + check_stand_blocks(root, today) + check_map(root) + check_links(root)
+def check_all(*, root: Path = REPO_ROOT) -> list[str]:
+    """The PR gate: rules 1 to 4, each read off the files alone. Rule 5 stays out of it."""
+    return check_budgets(root) + check_stand_blocks(root) + check_map(root) + check_links(root)
+
+
+# --- the fifth rule: fresh — on the calendar, and so not in the gate ----------
+
+
+@dataclass(frozen=True)
+class StaleStandBlock:
+    """A large `lebend` doc whose Stand block is dated further back than the limit allows."""
+
+    path: Path
+    dated: dt.date
+    age_days: int
+
+    @property
+    def problem(self) -> str:
+        """Rule 5 in the words the other four use: one line, naming the doc and what to do about it."""
+        return (
+            f"{self.path.as_posix()}: the Stand block is dated {self.dated.isoformat()}, {self.age_days} days ago. "
+            f"A `{FRESH_STATUS}` doc claims to describe the current state — re-read it against the code and "
+            "date it again (bumping the date alone is the one thing that makes this check worthless)"
+        )
+
+
+def stand_block_dates(root: Path = REPO_ROOT) -> dict[Path, dt.date]:
+    """The date of every Stand block that owes freshness — one entry per large `lebend` doc.
+
+    A head the gate refuses (no status line, digits that are no date) is left
+    out: that is `check_stand_blocks`' finding, made on the PR that writes it.
+    This side asks one question only, how old.
+    """
+    dates: dict[Path, dt.date] = {}
+    for rel, _, status in _stand_heads(root):
+        if status is None or status.group("word") != FRESH_STATUS:
+            continue
+        dated = _stand_date(status)
+        if dated is not None:
+            dates[rel] = dated
+    return dates
+
+
+def stale_stand_blocks(dates: Mapping[Path, dt.date], *, today: dt.date) -> list[StaleStandBlock]:
+    """Those of `dates` that lie more than `STAND_BLOCK_MAX_AGE_DAYS` before `today`, oldest first.
+
+    `today` is required, without a default, on purpose: nothing in this module
+    reads the wall clock. The one caller that does is the `fresh` command, and
+    a test hands in whichever day it wants to ask about.
+    """
+    stale = [StaleStandBlock(path=path, dated=dated, age_days=(today - dated).days) for path, dated in dates.items()]
+    return sorted(
+        (block for block in stale if block.age_days > STAND_BLOCK_MAX_AGE_DAYS),
+        key=lambda block: (block.dated, block.path),
+    )
+
+
+def freshness_issue_body(stale: Sequence[StaleStandBlock], *, today: dt.date) -> str:
+    """The text of the reminder issue for these Stand blocks: markdown, English, GitHub-facing.
+
+    One paragraph per line, unwrapped — an issue body renders a single newline
+    as a line break, so a paragraph wrapped for the editor would break
+    mid-sentence on the page. Where the run that wrote it can be found is the
+    workflow's to add; it is the only part this function cannot know.
+    """
+    if not stale:
+        raise ValueError("no stale Stand block — there is no issue to write")
+    count = f"{len(stale)} Stand block{' is' if len(stale) == 1 else 's are'}"
+    paragraphs = [
+        f"As of {today.isoformat()}, {count} dated more than {STAND_BLOCK_MAX_AGE_DAYS} days ago:",
+        # The shape of these lines is a contract: before it touches the issue,
+        # the weekly workflow greps for a line opening with "- `docs/", so that
+        # a run which failed WITHOUT naming a doc — a crash, a checkout gone
+        # wrong — can neither open the reminder nor replace its list with
+        # nothing. `tests/test_docs_freshness_workflow.py` holds the two together.
+        "\n".join(
+            f"- `{block.path.as_posix()}` — dated {block.dated.isoformat()}, {block.age_days} days ago"
+            for block in stale
+        ),
+        f"A Stand block is what a session reads instead of the file, and a `{FRESH_STATUS}` doc claims to describe "
+        "the current state. A date past the limit says that claim has not been held against the code for more "
+        "than a month.",
+        "**For each doc: re-read it against the code, correct what no longer holds, then date the Stand block "
+        "again.** Bumping the date alone is the one thing that makes this check worthless.",
+        "No pull request is blocked by this: a Stand block's age is checked by the weekly run of "
+        "`.github/workflows/docs-freshness.yml`, not by the PR gate. That run rewrites this text for as long as "
+        "any Stand block is over the limit, so notes belong in comments, and it closes the issue once none is. "
+        "`uv run python -m tools.docs_budget fresh` answers the same question locally.",
+    ]
+    return "\n\n".join(paragraphs) + "\n"
