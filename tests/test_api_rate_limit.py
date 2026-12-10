@@ -447,3 +447,91 @@ async def test_a_forged_cf_connecting_ip_cannot_reach_a_victims_bucket(api: Harn
     neighbour = {"x-forwarded-for": "203.0.113.10, 172.71.0.1", "cf-connecting-ip": "203.0.113.10"}
     assert await word(neighbour) == 200
     assert await word(victim) == 429
+
+
+# ------------------------------------------ a client is a network, not an address
+
+
+# A Cloudflare edge as Cloud Run records it: the rightmost forwarded entry.
+EDGE = "172.71.0.1"
+
+
+def _through_the_edge(client: str) -> dict[str, str]:
+    """The headers a request through Cloudflare arrives with: the edge writes
+    the visitor into `cf-connecting-ip`, and Cloud Run appends the edge itself
+    to `x-forwarded-for`."""
+    return {"x-forwarded-for": f"{client}, {EDGE}", "cf-connecting-ip": client}
+
+
+async def _compose_from(api: Harness, source_id: str, client: str) -> int:
+    res = await api.client.request(
+        "GET", f"/sources/{source_id}/write/word", params={"text": FULL_LEN_TEXT}, headers=_through_the_edge(client)
+    )
+    return res.status
+
+
+async def test_an_ipv6_client_is_one_bucket_per_64(api: Harness, monkeypatch):
+    """One IPv6 subscriber holds a whole /64 and can take a fresh address for
+    every request without forging anything. Keyed on the full address, the
+    narrow bucket — the only guard on the CPU-bound composition — would bind
+    nobody: every fresh address would arrive with a full burst of its own."""
+    source_id = await _seed_word(api)
+    _freeze(monkeypatch, (write_limiter, 1.0))
+
+    assert await _compose_from(api, source_id, "2001:db8:aaaa:bbbb::1") == 200
+    # A new address inside the same /64 is the same subscriber, the same bucket…
+    assert await _compose_from(api, source_id, "2001:db8:aaaa:bbbb::2") == 429
+    assert await _compose_from(api, source_id, "2001:db8:aaaa:bbbb:ffff:ffff:ffff:ffff") == 429
+    # …and the next /64 is somebody else, with a bucket of its own.
+    assert await _compose_from(api, source_id, "2001:db8:aaaa:bbbc::1") == 200
+
+
+async def test_an_ipv4_mapped_address_is_its_ipv4_address(api: Harness, monkeypatch):
+    """`::ffff:203.0.113.7` is 203.0.113.7 written as IPv6 — one client, one
+    budget, however the address is spelled."""
+    source_id = await _seed_word(api)
+    _freeze(monkeypatch, (write_limiter, 1.0))
+
+    assert await _compose_from(api, source_id, "203.0.113.7") == 200
+    assert await _compose_from(api, source_id, "::ffff:203.0.113.7") == 429
+    # An IPv4 address is its own network: the neighbour keeps its own bucket.
+    assert await _compose_from(api, source_id, "203.0.113.8") == 200
+
+
+def test_the_socket_peer_counts_by_network_and_the_forwarded_hop_stays_exact():
+    """With no forwarded header at all no proxy stands in front, so the socket
+    peer IS the client and is counted like `cf-connecting-ip`. The rightmost
+    forwarded entry stays exact on purpose — behind Cloudflare it is an edge,
+    not a client, and it is the half that keeps a forger out of a victim's
+    bucket (`rate_limit_key`)."""
+    from starlette.requests import Request
+
+    from api.request_context import rate_limit_key
+
+    def key(peer: str, forwarded: str | None = None) -> str:
+        headers = [(b"x-forwarded-for", forwarded.encode())] if forwarded else []
+        return rate_limit_key(Request({"type": "http", "headers": headers, "client": (peer, 50000)}))
+
+    assert key("2001:db8:aaaa:bbbb::1") == key("2001:db8:aaaa:bbbb::2") == "2001:db8:aaaa:bbbb::/64"
+    assert key("2001:db8:aaaa:bbbc::1") != key("2001:db8:aaaa:bbbb::1")
+    assert key("203.0.113.7") == "203.0.113.7"
+    assert key("169.254.1.1", forwarded="2001:db8:cccc:dddd::1") == "2001:db8:cccc:dddd::1"
+
+
+@pytest.mark.parametrize(
+    ("address", "network"),
+    [
+        ("203.0.113.7", "203.0.113.7"),
+        ("2001:db8:aaaa:bbbb::17", "2001:db8:aaaa:bbbb::/64"),
+        ("2001:db8:aaaa:bbbb:ffff:ffff:ffff:ffff", "2001:db8:aaaa:bbbb::/64"),
+        ("2001:DB8:AAAA:BBBB::1", "2001:db8:aaaa:bbbb::/64"),
+        ("::ffff:203.0.113.7", "203.0.113.7"),
+        (" 203.0.113.7 ", "203.0.113.7"),
+        ("unknown", ""),
+        ("", ""),
+    ],
+)
+def test_network_of_names_the_unit_a_limit_counts(address: str, network: str):
+    from api.request_context import network_of
+
+    assert network_of(address) == network

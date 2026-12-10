@@ -2,7 +2,8 @@
 
 Both are keyed per client by `api.request_context.rate_limit_key`, which joins
 the unforgeable last hop with `cf-connecting-ip` — see there for why neither
-header alone is safe on both of this service's reachable paths. Both are
+header alone is safe on both of this service's reachable paths, and why a
+client is counted by its network (an IPv6 client by its /64). Both are
 checked by ONE middleware (`RateLimitMiddleware`), narrow first, so a request
 that the narrow bucket refuses never spends a wide token.
 
@@ -91,6 +92,14 @@ from core.config import settings
 # refilled to full (i.e. every caller idle for at least burst/rate seconds).
 # A caller rotating source IPs would otherwise grow the dict without bound;
 # 20k float pairs is a couple of MB against the 512Mi instance.
+#
+# The sweep is not amortised, on purpose. While more than this many buckets
+# stay live, every allowed request sweeps again — 1.4 ms at 20k entries against
+# 0.2 ms for a whole cheap request (measured 2026-12-10). Staying live takes
+# more than 20k distinct networks inside one refill window: over 1,600 requests
+# a second at the wide bucket's defaults (12 s window), over 1,000 at the
+# narrow one's (20 s). Whoever holds that many has a full compose burst on each
+# one: the compositions, not the sweep, are what would sink the instance.
 MAX_TRACKED_CLIENTS = 20_000
 
 # The compose routes of `api/routers/write.py`: `/word` and `/word.svg` in the
