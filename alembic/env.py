@@ -8,6 +8,7 @@ Adapted 1:1 from anyplot's `alembic/env.py`. Two run modes:
 import asyncio
 import os
 from logging.config import fileConfig
+from pathlib import Path
 
 from dotenv import load_dotenv
 from sqlalchemy import pool
@@ -17,7 +18,11 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 
 
-load_dotenv()
+# This checkout's .env only: a bare load_dotenv() walks up past a git worktree
+# into the main checkout's .env, and every alembic command would then run its
+# DDL against that DATABASE_URL — the shared production database. Without a
+# .env and without an export, alembic.ini's placeholder URL fails loudly.
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 # Import models so Base.metadata is populated for autogenerate
 from core.database import Aggregate, Base, Bbox, Hand, Instance, QuizWord, Source, Style, Template  # noqa: E402, F401

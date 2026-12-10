@@ -28,6 +28,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.checkout_files import checkout_files
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -222,6 +224,10 @@ MIRRORED_RULES = {
     # stood behind it — five sep02 rounds fell out of the journal that way
     # (repaired 2026-09-03, journal moved into its own file 2026-09-04).
     "§14 entries go into the journal file": ["messjournal.md", "closed section"],
+    # The two halves of keeping agents off the shared database: no DDL as a
+    # setup step, and no .env borrowed from the main checkout by a worktree.
+    "no alembic upgrade head as a setup step": ["`alembic upgrade head` as a setup step"],
+    ".env only from the checkout root": ["`.env` is read only from the checkout root", "tests/test_dotenv_path.py"],
 }
 
 
@@ -308,6 +314,165 @@ def test_companion_section_has_a_binding_rule(section: str) -> None:
         f"Working guardrails (looked for {anchor!r}) — the rule would live only "
         "in the companion file, which no session loads"
     )
+
+
+def _instruction_files(root: Path) -> list[Path]:
+    """Every markdown file an agent loads as instructions in the checkout at `root`.
+
+    The two guides, the rationale file, the slash commands and every skill —
+    but not the worktrees Claude Code nests under `.claude/worktrees/`: those
+    are other checkouts, whose copies may still quote what this one changed.
+    """
+    guides = {root / "CLAUDE.md", root / ".github" / "copilot-instructions.md"}
+    return sorted(guides | set(checkout_files(root / ".claude", ".md")))
+
+
+INSTRUCTION_FILES = _instruction_files(REPO_ROOT)
+
+# The two places where running `alembic upgrade head` IS the instruction,
+# because the target has just been proven to be a throwaway: the migrations
+# gate as a whole (None), and the throwaway-stack recipe of /verify-frontend —
+# its §1b, up to the next `## ` heading.
+MIGRATION_RECIPES = {
+    ".claude/skills/verify-migrations/SKILL.md": None,
+    ".claude/skills/verify-frontend/SKILL.md": "## 1b ",
+}
+
+_STALE_SCHEMA = re.compile(
+    r"\bschema (?:is |was )?(?:stale|outdated|out of date)\b|\b(?:stale|outdated|out-of-date) schema\b"
+)
+_LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+\.)\s")
+
+
+def _without_section(text: str, heading_prefix: str) -> str:
+    """`text` minus the `## ` section whose heading starts with `heading_prefix`."""
+    start = text.index("\n" + heading_prefix)
+    end = text.find("\n## ", start + 1)
+    return text[:start] + (text[end:] if end != -1 else "")
+
+
+def _blocks(text: str) -> list[str]:
+    """Paragraphs and list items, each carrying the code fences that follow it.
+
+    A fence is attached to the prose before it, blank line or not, so „If the
+    schema is stale:" over a fence holding the command is ONE block — the
+    shape the old instruction would most plausibly come back in.
+    """
+    blocks: list[list[str]] = []
+    in_fence = False
+    paragraph_open = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            if not blocks:
+                blocks.append([])
+            blocks[-1].append(line)
+            in_fence = not in_fence
+            paragraph_open = False
+        elif in_fence:
+            blocks[-1].append(line)
+        elif not stripped:
+            paragraph_open = False
+        else:
+            if not paragraph_open or stripped.startswith("#") or _LIST_ITEM.match(line):
+                blocks.append([])
+            blocks[-1].append(line)
+            paragraph_open = True
+    return ["\n".join(block) for block in blocks]
+
+
+def _stale_schema_migrations(text: str) -> list[str]:
+    """Blocks that pair a stale schema with `alembic upgrade head` and do not refuse it.
+
+    The refusal is spelled „do not migrate" — the phrase /start, /verify-api
+    and /verify-frontend all use for this case.
+    """
+    flagged = []
+    for block in _blocks(text):
+        flat = _flat(block)
+        if _STALE_SCHEMA.search(flat) and "alembic upgrade head" in flat and "do not migrate" not in flat:
+            flagged.append(flat[:200])
+    return flagged
+
+
+@pytest.mark.parametrize("path", INSTRUCTION_FILES, ids=lambda p: p.relative_to(REPO_ROOT).as_posix())
+def test_a_stale_schema_is_never_a_reason_to_migrate(path: Path) -> None:
+    """No agent file answers a stale schema with `alembic upgrade head`.
+
+    A stale schema is exactly what an agent sees when its branch carries a
+    revision the deploy job has not run yet — an UNREVIEWED revision — and in
+    the main checkout the only database `.env` names is the shared production
+    one. Until 2026-12-10 /verify-api and /verify-frontend both said „if the
+    schema is stale: `uv run alembic upgrade head`", gated by a preflight that
+    passed exactly when the target WAS that database. The answer is never a
+    migration: reads go against the deployed schema, a flow that needs the new
+    one goes to the throwaway stack, and the shared database gets DDL only
+    from the `kurrentschrift-migrate` job. Only the migrations gate and the
+    throwaway recipe run `alembic upgrade head`, against a target they proved.
+    """
+    relative = path.relative_to(REPO_ROOT).as_posix()
+    text = path.read_text(encoding="utf-8")
+    if relative in MIGRATION_RECIPES:
+        heading = MIGRATION_RECIPES[relative]
+        if heading is None:
+            return
+        assert "\n" + heading in text, f"{relative}: the throwaway recipe {heading!r} moved — update MIGRATION_RECIPES"
+        text = _without_section(text, heading)
+    flagged = _stale_schema_migrations(text)
+    assert not flagged, f"{relative} answers a stale schema with a migration:\n" + "\n".join(flagged)
+
+
+@pytest.mark.parametrize(
+    ("text", "flagged"),
+    [
+        # The two instructions this pin was written against, as they stood (trimmed).
+        (
+            "Expected: healthy. If the\nschema is stale: `uv run alembic upgrade head` — but **only after the\n"
+            "DB-target preflight from the Gotchas below** (alembic is DDL against\nthe shared DB).",
+            True,
+        ),
+        (
+            "that proves the DB path works. If the schema is stale:\n`uv run alembic upgrade head` — but **only "
+            "after the DB-target\npreflight from `/verify-api`**.",
+            True,
+        ),
+        ("If the schema is stale, migrate first:\n\n```bash\nuv run alembic upgrade head\n```", True),
+        ("- Stale schema? Run `uv run alembic upgrade head` and restart.", True),
+        # /start's refusal names the command only to say what it would do.
+        (
+            "- Schema out of date? **Do not migrate from here.** … so a bare `uv run alembic upgrade head` "
+            "runs DDL against production.",
+            False,
+        ),
+        ("If the schema is stale, this branch carries a revision the deploy job has not run — do not migrate.", False),
+        # Separate paragraphs are separate claims.
+        ("The schema is stale here.\n\nUnrelated: `alembic upgrade head` is what the migrate job runs.", False),
+    ],
+    ids=["old-verify-api", "old-verify-frontend", "fence", "list-item", "start-refusal", "new-wording", "apart"],
+)
+def test_the_stale_schema_pin_reads_instructions_not_refusals(text: str, flagged: bool) -> None:
+    assert bool(_stale_schema_migrations(text)) is flagged
+
+
+def test_instruction_files_stop_at_a_nested_checkout(tmp_path: Path) -> None:
+    """A delegated agent's worktree under `.claude/worktrees/` is another checkout.
+
+    Its copy of `docs/notes/audit-2026-09-02-rohbefunde.md` quotes the old
+    „If the schema is out of date: `uv run alembic upgrade head`" — walking
+    into it would turn the pin red in the one checkout /verify-core runs in
+    while agents work, over a file this checkout never loads.
+    """
+    skill = tmp_path / ".claude" / "skills" / "example" / "SKILL.md"
+    nested = tmp_path / ".claude" / "worktrees" / "agent-x"
+    copy = nested / "docs" / "notes" / "audit.md"
+    for file in (skill, copy):
+        file.parent.mkdir(parents=True)
+        file.write_text("# example\n", encoding="utf-8")
+    (nested / ".git").write_text("gitdir: /elsewhere/.git/worktrees/agent-x\n", encoding="utf-8")
+
+    found = _instruction_files(tmp_path)
+    assert skill in found
+    assert copy not in found
 
 
 @pytest.mark.parametrize("rule", sorted(MIRRORED_RULES), ids=lambda r: r.replace(" ", "-"))

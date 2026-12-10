@@ -95,9 +95,13 @@ updates its owning doc in the same PR.
 api.main:app --reload --port 8000` · `cd app && npm install --no-audit --no-fund && npm run dev`
 (`/api` proxy on :3000; `.claude/commands/start.md`). **Never `alembic upgrade
 head` as a setup step** — there is no local DB, so that runs DDL against the
-shared Cloud SQL instance (`alembic/env.py` calls `load_dotenv()`); schema
+shared Cloud SQL instance (`alembic/env.py` loads the checkout's `.env`); schema
 changes ride the `kurrentschrift-migrate` job, verified first via
-`/verify-migrations`. Admin writes locally need
+`/verify-migrations`. **`.env` is read only from the checkout root** — every
+reader names `<root>/.env` and none walks up the tree (pinned by
+`tests/test_dotenv_path.py`, as in anyplot #12105) — so a git worktree without
+its own `.env` has no database; working against the shared DB from there is a
+deliberate `export DATABASE_URL=…`, never a default. Admin writes locally need
 `ADMIN_TOKEN` + matching `VITE_ADMIN_TOKEN`. Against the DEPLOYED API the
 header works ONLY via `https://api.kurrentschrift.ink` (the apex 302s at the
 Access edge); never create a secret version with `echo` (trailing newline).

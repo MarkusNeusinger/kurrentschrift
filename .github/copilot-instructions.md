@@ -415,10 +415,18 @@ cd app && npm install --no-audit --no-fund && npm run dev
 
 **Do not run `alembic upgrade head` as a setup step.** There is no local
 DB — that URL is the shared Cloud SQL instance prod reads, and
-`alembic/env.py` calls `load_dotenv()`, so the bare command runs DDL
+`alembic/env.py` loads the checkout's `.env`, so the bare command runs DDL
 against production. Schema changes ride the `kurrentschrift-migrate`
 Cloud Run job of the deploy pipeline; a revision is verified locally
 against a throwaway Postgres first (the migrations gate).
+
+**`.env` is read only from the checkout root.** Every reader names
+`<root>/.env` and none walks up the directory tree (pinned by
+`tests/test_dotenv_path.py`, as in anyplot #12105): a bare `load_dotenv()`
+used to carry a git worktree without its own `.env` into the main
+checkout's, and so into the shared database. Such a worktree now has no
+database; working against the shared DB from there is a deliberate
+`export DATABASE_URL=…`, never a default.
 
 Python package manager: **uv**. Frontend: **npm** (note: anyplot uses
 yarn, kurrentschrift uses npm — `package-lock.json` is checked in).

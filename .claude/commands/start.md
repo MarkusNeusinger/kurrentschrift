@@ -34,7 +34,7 @@ curl -fsS http://localhost:8000/sources    # should list at least loth-1866
 
 - Backend: `http://localhost:8000` · OpenAPI at `/docs`
 - Frontend: `http://localhost:3000` (do **not** assume Vite's default 5173)
-- DB: Postgres `kurrentschrift` on the anyplot Cloud SQL instance — see `.env` for `DATABASE_URL`. The API will run without a DB but every endpoint except `/health` and `/` will return 503.
-- Schema out of date? **Do not migrate from here.** That DB is the shared Cloud SQL instance prod reads, and `alembic/env.py` calls `load_dotenv()` — so a bare `uv run alembic upgrade head` runs DDL against production. Schema changes ride the `kurrentschrift-migrate` Cloud Run job in the deploy pipeline (`api/cloudbuild.yaml`); to check a revision locally, run `/verify-migrations` against a throwaway Postgres.
+- DB: Postgres `kurrentschrift` on the anyplot Cloud SQL instance — see `.env` for `DATABASE_URL`. Only THIS checkout's `.env` is read: a git worktree without its own has no DB. The API will run without a DB but every endpoint except `/health` and `/` will return 503.
+- Schema out of date? **Do not migrate from here.** That DB is the shared Cloud SQL instance prod reads, and `alembic/env.py` loads the checkout's `.env` — so a bare `uv run alembic upgrade head` runs DDL against production. Schema changes ride the `kurrentschrift-migrate` Cloud Run job in the deploy pipeline (`api/cloudbuild.yaml`); to check a revision locally, run `/verify-migrations` against a throwaway Postgres.
 - Admin writes locally need `ADMIN_TOKEN` for the API plus a matching `VITE_ADMIN_TOKEN` in `app/.env`, so the SPA sends `X-Admin-Token`; without them every save returns 401.
 - Stop the servers with the matching background-process controls when finished.
