@@ -1,0 +1,187 @@
+# Weekly reminder: which Stand blocks are due for a re-read.
+#
+# A large `lebend` doc opens with a Stand block — the dated summary a session
+# reads INSTEAD of the file — and that date may be at most 30 days old
+# (tools/docs_budget, rule 5). A doc that claims to describe the current state
+# and has not been held against the code for a month is one the reader trusts
+# for no reason.
+#
+# Until 2026-12-10 that limit was part of the PR gate: `tools.docs_budget
+# check` in the CI job "Docs-Budget", and the pytest run that holds the real
+# tree against it. Then the repository rested from 2026-09-25. The oldest Stand
+# block turned 31 days old on 2026-10-05, and from that day both jobs were red
+# on EVERY pull request, Dependabot's weekly bumps included — in the end over
+# nine Stand blocks that none of those pull requests had touched. A date
+# crosses its limit because the calendar moved: no diff causes that and none
+# can honestly cure it. A gate on it is therefore red for everybody at once,
+# and what such a gate teaches is to read past a red check, or to bump a date
+# without re-reading the doc.
+#
+# So the limit left the PR path and came here (owner decision, 2026-12-10). A
+# schedule is where a calendar condition belongs, and an issue is how it gets
+# seen: this workflow keeps ONE issue with a fixed title that lists every Stand
+# block over the limit with its date. The first stale block opens it, every
+# later run rewrites its list in place, and the first run that finds nothing
+# stale closes it.
+#
+# The shape is the alarm path of bot-serving-check.yml — one issue found by
+# its fixed title, opened by the first red run, closed by the first green one
+# — with two differences. The issue is touched only from the default branch,
+# the guard anyplot's copy of that monitor carries (see "Raise the
+# reminder"). And where that monitor COMMENTS on every red night, because an
+# outage should nag, this one rewrites the issue's text in place: a red
+# scheduled run already shows in the Actions tab, and GitHub notifies the
+# account that set the schedule, so a weekly comment would only say the same
+# thing again — and the issue stays one current list, not a thread of old
+# ones.
+#
+# What stays a PR gate is everything a diff can break: the reading-path
+# budgets, the Stand block's FORM (a dated head of 12 to 40 lines), the docs
+# map, every link and anchor.
+#
+# One thing to know about the trigger: GitHub disables the scheduled
+# workflows of a public repository after 60 days without activity, and a
+# disabled workflow stays off until someone enables it again in the Actions
+# tab. The rest above did not trip that: no commit reached main between
+# 2026-09-25 and 2026-12-10, yet the daily bot-serving check ran on every one
+# of those days — presumably because Dependabot's weekly branches count as
+# activity. A longer rest with Dependabot switched off would still get its
+# reminder, about a month in, and then lose the workflow that keeps the
+# reminder current and closes it.
+
+name: Docs Freshness Check
+
+on:
+  schedule:
+    # Mondays 05:17 UTC, so the list is there when the week starts. Weekly is
+    # enough for a thirty-day limit: a Stand block is named at most six days
+    # after it crossed, and a re-read takes days rather than hours, so a daily
+    # run would only rewrite the same list. Off the full hour on purpose —
+    # GitHub delays, and under load drops, the scheduled runs that every
+    # repository queues at :00.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+# One run at a time, and none is cancelled. A manual dispatch beside the
+# scheduled run would otherwise race it to the same issue: both look for the
+# open reminder, both find none, both open one. The job takes well under a
+# minute, so the second run just waits its turn and then finds the first
+# one's issue.
+concurrency:
+  group: docs-freshness
+  cancel-in-progress: false
+
+# issues: write is the reminder itself — without it the check could only go
+# red in a tab nobody subscribes to. contents: read is the checkout; nothing
+# here writes to the repository.
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  stand-blocks:
+    name: Stand blocks (re-read limit)
+    runs-on: ubuntu-latest
+    # A checkout, one interpreter and a walk over the markdown files under
+    # docs/: seconds. Ten minutes is the cap the docs gates in ci.yml carry —
+    # room for a cold uv download, while a hung one does not burn GitHub's
+    # default six hours.
+    timeout-minutes: 10
+    steps:
+      # No token is persisted for git: nothing here pushes, and the two steps
+      # that write the issue are handed theirs explicitly.
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The interpreter the PR gate runs on (.python-version), not whichever
+      # python3 the runner image happens to ship.
+      - name: Install uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+
+      - name: Set up Python
+        run: uv python install
+
+      # Standard library only, like the gate, so nothing is synced. It exits 1
+      # when a Stand block is over the limit — naming each one as an
+      # annotation on this run and turning the job red, which is what the two
+      # steps below branch on — but also when the tool itself breaks, which
+      # is why the reminder step reads the text before it touches the issue.
+      - name: Every Stand block inside its re-read limit
+        id: fresh
+        run: uv run --no-project python -m tools.docs_budget fresh
+
+      # The reminder. One issue with a fixed title carries it: the first stale
+      # Stand block opens it, and every later run replaces its text with the
+      # list as it stands that week — so the issue is always current and never
+      # grows a thread of identical comments.
+      #
+      # Only when the check step itself failed: a checkout or a uv install
+      # that went wrong is a broken run, not a stale doc.
+      #
+      # Only from the default branch. The schedule always runs there, but
+      # workflow_dispatch can pick any branch that carries this file — and a
+      # branch that re-dated its Stand blocks must not be able to close the
+      # repository's reminder while main is still stale, nor a branch behind
+      # main to open it. Off main the check still runs and still reds the job;
+      # only the issue is left alone.
+      - name: Raise the reminder
+        if: >-
+          failure() && steps.fresh.conclusion == 'failure'
+          && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_TITLE: Stand blocks are due for a re-read
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # The text comes from the tool, which is where the list, the limit
+          # and the instruction live and where a unit test can read them
+          # (tools/docs_budget, freshness_issue_body). It is written beside
+          # the checkout, not into it.
+          body="$RUNNER_TEMP/stand-blocks-reminder.md"
+          status=0
+          uv run --no-project python -m tools.docs_budget fresh --issue-body > "$body" || status=$?
+          # Exit 1 AND at least one named doc, or the issue is not touched. A
+          # traceback exits 1 as well, and a run that failed without naming a
+          # Stand block must neither open the reminder nor replace its list
+          # with nothing.
+          if [ "$status" -ne 1 ] || ! grep -q '^- `docs/' "$body"; then
+            echo "::error::the freshness check failed without naming a Stand block (exit $status) — a broken run, not a stale doc. The reminder issue is left as it is."
+            exit 1
+          fi
+          printf '\n%s\n' "Last run: $RUN_URL" >> "$body"
+          # env.ISSUE_TITLE inside the jq filter, not string interpolation:
+          # the title travels as data and never as jq syntax. A lookup that
+          # FAILS ends the step here (set -e) instead of reading as "no issue
+          # open", which would open a second reminder beside the first.
+          num=$(gh issue list --state open --limit 100 --json number,title \
+            --jq '[.[] | select(.title == env.ISSUE_TITLE)] | .[0].number // empty')
+          if [ -n "$num" ]; then
+            echo "reminder issue #$num is already open — rewriting its list"
+            gh issue edit "$num" --body-file "$body"
+            exit 0
+          fi
+          echo "opening the reminder issue"
+          gh issue create --title "$ISSUE_TITLE" --label documentation --body-file "$body"
+
+      - name: Close the reminder
+        if: success() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_TITLE: Stand blocks are due for a re-read
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          num=$(gh issue list --state open --limit 100 --json number,title \
+            --jq '[.[] | select(.title == env.ISSUE_TITLE)] | .[0].number // empty')
+          if [ -n "$num" ]; then
+            echo "closing reminder issue #$num"
+            gh issue comment "$num" --body "Every Stand block is inside its re-read limit again: $RUN_URL"
+            gh issue close "$num"
+          else
+            echo "no open reminder issue — nothing to close"
+          fi
