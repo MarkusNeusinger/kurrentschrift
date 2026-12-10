@@ -1,7 +1,9 @@
 // HTTP client for the FastAPI backend: same-origin fetch with the CF-Access
 // cookie (prod) or X-Admin-Token header (local dev), a per-attempt timeout,
-// cold-start retry, and a typed ApiError so callers can branch on status
-// instead of string-sniffing.
+// opt-in retry for reads (a cold start, the rate limiter's 429), and a typed
+// ApiError so callers can branch on status instead of string-sniffing. The
+// retry policy is the client half of the rate-limit contract documented in
+// docs/reference/write-api.md („Ratenbegrenzung“) — change the two together.
 //
 // The Vite dev proxy (vite.config.ts) forwards `/api/*` to :8000; in production
 // the Cloudflare Worker on kurrentschrift.ink/api/* does the same so the CF
@@ -44,7 +46,18 @@ export async function asJson<T>(res: Response): Promise<T> {
 // admin UI dropped straight to "API nicht erreichbar" and only recovered on a
 // manual reload. Retry idempotent reads with exponential backoff so the UI
 // rides out the cold start instead.
-const COLD_START_STATUS = new Set([502, 503, 504]);
+//
+// A 429 says the same thing — "not now", not "no". The API's rate limiter
+// (api/rate_limit.py) sends it with an honest `Retry-After`, and a refused
+// request spends no token, so asking again after the wait costs the server
+// nothing. Failing on it hurt most where reads run in parallel: the Federprobe
+// composes a wrapped text line by line under one Promise.all (WrittenWord), so
+// ONE refused line used to fail the whole text.
+//
+// A plain 500 stays out on purpose: it is an answer, not a passing state, and
+// behind the boot reads' eight retries a real server error would surface only
+// after the whole backoff (~50 s).
+const RETRY_STATUS = new Set([429, 502, 503, 504]);
 
 // …but a cold start can also just go quiet: a stalled TCP connection, a Cloud
 // Run boot past a minute, an edge holding the connection open. Then no status
@@ -66,8 +79,15 @@ const defaultTimeoutFor = (input: string): number =>
 // `instanceof DOMException` is not reliable across every runtime the tests run in.
 const isTimeout = (err: unknown): boolean => (err as { name?: string })?.name === 'TimeoutError';
 
+// Only a read is ever repeated. A write that met a 503 or ran into its deadline
+// may have landed all the same, and repeating it could apply an admin action
+// twice — so every other method ignores the retry budget, whatever the caller
+// passed. No write passes one today; this makes that a rule, not a convention.
+const RETRY_METHODS = new Set(['GET', 'HEAD']);
+
 export interface RetryOptions {
-  // How many extra attempts after the first (0 = no retry).
+  // How many extra attempts after the first (0 = no retry). GET and HEAD only:
+  // every other method gets none, whatever this says.
   retries: number;
   // Called before each wait so callers can surface "API startet…" feedback.
   onRetry?: (attempt: number, waitMs: number) => void;
@@ -76,14 +96,75 @@ export interface RetryOptions {
   timeoutMs?: number;
 }
 
-const backoffMs = (attempt: number): number => Math.min(1000 * 2 ** attempt, 8000);
+// The longest single wait between two attempts, whatever asked for it: the
+// backoff's own ceiling, and the cap on a server-sent `Retry-After`, which
+// would otherwise hold the page for as long as anything in front of the API
+// cared to ask.
+const MAX_WAIT_MS = 8000;
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+// Up to this fraction is added on top of every wait, so calls that failed
+// together — the boot reads under one Promise.all, the Federprobe's lines — do
+// not all come back in the same instant and collide again.
+const JITTER = 0.2;
 
-export function apiFetch(input: string, init: RequestInit = {}, retry?: RetryOptions): Promise<Response> {
-  const retries = retry?.retries ?? 0;
+const backoffMs = (attempt: number): number => Math.min(1000 * 2 ** attempt, MAX_WAIT_MS);
+
+// `Retry-After` in ms — delta-seconds or an HTTP-date (RFC 9110 §10.2.3) — or
+// null when the header is absent or unreadable.
+const retryAfterMs = (res: Response | undefined): number | null => {
+  const value = res?.headers.get('Retry-After')?.trim();
+  if (!value) return null;
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? null : Math.max(0, at - Date.now());
+};
+
+// The wait before attempt `attempt + 1`. A server's `Retry-After` is a FLOOR
+// under the backoff, not a shortcut past it: the limiter promises its next
+// token to ONE request, while a page that sent twenty at once shares that
+// refill with its own other nineteen — so the waits still grow with the
+// attempts, and a 503 that asks for one second cannot cut a cold start's
+// backoff short either.
+const retryWaitMs = (attempt: number, res?: Response): number => {
+  const asked = Math.min(retryAfterMs(res) ?? 0, MAX_WAIT_MS);
+  const base = Math.max(backoffMs(attempt), asked);
+  return Math.round(base * (1 + JITTER * Math.random()));
+};
+
+// Resolves after `ms`, or rejects with the caller's abort reason the moment
+// `signal` fires: a view that went away must not keep a retry alive for the
+// rest of its backoff.
+const wait = (ms: number, signal?: AbortSignal | null): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+
+export async function apiFetch(input: string, init: RequestInit = {}, retry?: RetryOptions): Promise<Response> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  const retries = RETRY_METHODS.has(method) ? (retry?.retries ?? 0) : 0;
   const timeoutMs = retry?.timeoutMs ?? defaultTimeoutFor(input);
-  const attemptFetch = async (attempt: number): Promise<Response> => {
+  const callerSignal = init.signal;
+  const backOff = async (attempt: number, res?: Response): Promise<void> => {
+    // A caller that has given up hears no "retrying" from us either.
+    callerSignal?.throwIfAborted();
+    const ms = retryWaitMs(attempt, res);
+    retry?.onRetry?.(attempt + 1, ms);
+    await wait(ms, callerSignal);
+  };
+  for (let attempt = 0; ; attempt++) {
+    let res: Response;
     try {
       const headers = {
         ...(init.headers as Record<string, string> | undefined),
@@ -93,26 +174,18 @@ export function apiFetch(input: string, init: RequestInit = {}, retry?: RetryOpt
       // attempt's signal would be aborted before it started. A caller-supplied
       // signal is kept alongside rather than overwritten by the spread below.
       const deadline = AbortSignal.timeout(timeoutMs);
-      const signal = init.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
-      const res = await fetch(input, { credentials: 'include', ...init, headers, signal });
-      if (COLD_START_STATUS.has(res.status) && attempt < retries) {
-        // Release the connection before backing off — we won't read this body.
-        await res.body?.cancel().catch(() => {});
-        const ms = backoffMs(attempt);
-        retry?.onRetry?.(attempt + 1, ms);
-        await wait(ms);
-        return attemptFetch(attempt + 1);
-      }
-      return res;
+      const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
+      res = await fetch(input, { credentials: 'include', ...init, headers, signal });
     } catch (err) {
+      // The caller's own abort is a decision, not a failure: never retried,
+      // and never dressed up as a 408 either.
+      if (callerSignal?.aborted) throw err;
       // Network-level failure or our own deadline (cold start / transient):
       // a timeout counts exactly like a dropped connection, so it retries on
       // the same backoff.
       if (attempt < retries) {
-        const ms = backoffMs(attempt);
-        retry?.onRetry?.(attempt + 1, ms);
-        await wait(ms);
-        return attemptFetch(attempt + 1);
+        await backOff(attempt);
+        continue;
       }
       // Out of attempts. A raw `TimeoutError: signal timed out` would reach
       // the error surfaces (which render `String(err)`) as noise; 408 says the
@@ -123,6 +196,9 @@ export function apiFetch(input: string, init: RequestInit = {}, retry?: RetryOpt
       }
       throw err;
     }
-  };
-  return attemptFetch(0);
+    if (!RETRY_STATUS.has(res.status) || attempt >= retries) return res;
+    // Release the connection before backing off — we won't read this body.
+    await res.body?.cancel().catch(() => {});
+    await backOff(attempt, res);
+  }
 }
