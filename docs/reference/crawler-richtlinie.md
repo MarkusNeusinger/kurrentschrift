@@ -1,20 +1,22 @@
 # Crawler-Richtlinie — Suchmaschinen und KI-Agenten
 
-> **Status (2026-08-28): lebend.** Politik-Quelle zu `app/public/robots.txt`
+> **Status (2026-12-10): lebend.** Politik-Quelle zu `app/public/robots.txt`
 > (die Datei verweist im Kopf hierher), `llms.txt` und der `robots.txt`
 > des API-Hosts (`api/routers/seo.py`); jede Änderung an diesen Dateien
 > oder an der Cloudflare-Durchsetzung zieht hier nach. Am 2026-08-28 ist
 > die Politik von „Abruf ja, Training nein" auf **offen** umgestellt
-> worden — Entscheid und Begründung in [§2](#2--entscheidung), die alte
-> Politik steht unter [Verworfen](#verworfen) mit ihrer Rückkehrbedingung.
-> Zwei Teile altern anders: §1 ist eine Messung vom 2026-07-25, §4
-> beschreibt Dashboard-Schritte, deren Vollzug im Repo nicht nachprüfbar
-> ist.
+> worden, am 2026-12-10 ist mit `Bytespider` ihre letzte Ausnahme
+> gefallen — beide Entscheide und ihre Begründung in
+> [§2](#2--entscheidung), die alten Stände stehen unter
+> [Verworfen](#verworfen) mit ihrer Rückkehrbedingung. Zwei Teile altern
+> anders: §1 ist eine Messung vom 2026-07-25, §4 beschreibt
+> Dashboard-Schritte, deren Vollzug im Repo nicht nachprüfbar ist.
 
-**Kurzfassung:** Die Seite ist für **alle** offen — Suchmaschinen,
+**Kurzfassung:** Die Seite ist für **jeden** Crawler offen — Suchmaschinen,
 KI-Abruf, Zitat **und** Training (`Content-Signal:
-search=yes,ai-input=yes,ai-train=yes`). Einzige Ausnahme ist `Bytespider`,
-aus Bandbreiten-, nicht aus Prinzipgründen. Der Open-Core-Vorbehalt gilt
+search=yes,ai-input=yes,ai-train=yes`). Die frühere Ausnahme für
+`Bytespider` ist seit 2026-12-10 gestrichen; gesperrt wird nur noch auf
+Beleg aus den Request-Logs. Der Open-Core-Vorbehalt gilt
 unverändert — er liegt aber nicht in der `robots.txt`, sondern am
 Auth-Gate der API: Was reserviert ist (Duktus-Templates, Vorkommen,
 Bboxen, Paar-Overrides, Hände, Eigenhand-Streifen), gibt die API ohne
@@ -55,12 +57,11 @@ meta-externalagent) **und** beantwortet dieselben UAs an der Kante mit
 
 **Entscheid (2026-08-28, ersetzt den vom 2026-07-25):** alles offen.
 Abruf, Zitat, Suchindexierung und Modelltraining sind jedem Betreiber
-erlaubt.
+erlaubt. Seit dem Entscheid vom 2026-12-10 (unten) ohne Ausnahme.
 
 | Gruppe | Agenten | Politik |
 |---|---|---|
-| Alles | Suchmaschinen, KI-Assistenten, ihre Index- und Trainings-Crawler, Social- und Link-Vorschauen | **erlaubt** |
-| Bandbreiten-Ausnahme | `Bytespider` | abgelehnt |
+| Alles | jeder Crawler: Suchmaschinen, KI-Assistenten, ihre Index- und Trainings-Crawler, SEO-Werkzeuge, Social- und Link-Vorschauen | **erlaubt** |
 | App-Interna | `/admin` für alle Agenten | abgelehnt |
 
 Begründung:
@@ -92,11 +93,22 @@ Begründung:
   dasselbe gilt für die Crawler-Liste, sobald der Prerender-Pfad (§3)
   steht.
 
-`Bytespider` ist die eine Ausnahme und operativ, nicht prinzipiell
-begründet: dokumentiert als robots.txt-ignorierend und weit aggressiver,
-als eine kleine Seite sinnvoll bedienen kann. Die Gruppe nennt die
-Absicht; Cloudflare setzt sie durch. Ändert sich das Verhalten, kann die
-Gruppe fallen.
+**Entscheid (2026-12-10, streicht die Ausnahme des Entscheids vom
+2026-08-28):** Jeder Crawler ist willkommen, auch `Bytespider`; gesperrt
+wird nur noch auf Beleg aus den Request-Logs. Bis dahin war `Bytespider`
+die eine Ausnahme, operativ und nicht prinzipiell begründet (unter
+[Verworfen](#verworfen)): Eine eigene Gruppe in der `robots.txt` nannte
+die Absicht, Cloudflare setzte sie an der Kante durch. Quelle ist der
+Eigentümer: Für anyplot hat er am 2026-11-09 entschieden, dass jeder
+Crawler willkommen ist (dort Gruppe und Block-Regel am selben Tag
+gestrichen, [anyplot #12868](https://github.com/MarkusNeusinger/anyplot/pull/12868)),
+dieselbe Änderung für diese Seite als Aufgabe in seinem Todoist-Projekt
+„Kurrentschrift" festgehalten („Port the anyplot analytics, Cloudflare and
+crawler changes of November 2026", Punkt robots.txt) und am 2026-12-10
+angewiesen, anyplots Arbeit zu übernehmen. Damit gilt wieder, was der
+Gleichlauf-Punkt oben verlangt: dieselbe Politik und dieselbe Dateiform
+auf beiden Seiten. Die Kante zieht am Tag des Merges nach (§4) — erst
+dann stimmt die Erlaubnis in der Datei.
 
 **Die eine abweichende Zeile liegt auf dem API-Host.**
 `api.kurrentschrift.ink/robots.txt` (`api/routers/seo.py`) erlaubt alles
@@ -111,23 +123,24 @@ Produkt-Oberfläche zum Abrufen und Zitieren, kein Trainingsmaterial.
 ## 3 · Was im Repo steht
 
 `app/public/robots.txt` trägt die Richtlinie **vollständig selbst**:
-Content-Signals, die eine abgelehnte Gruppe, die `*`-Gruppe. Das ist
-Absicht — so gilt sie auch dann, wenn Cloudflares verwalteter Block
-abgeschaltet wird (mit ihm verschwindet sonst auch die
+Content-Signals und die eine `*`-Gruppe mit ihrer einen Sperre (`/admin`).
+Das ist Absicht — so gilt sie auch dann, wenn Cloudflares verwalteter
+Block abgeschaltet wird (mit ihm verschwindet sonst auch die
 Content-Signal-Zeile). Die Datei ist damit die Quelle der Wahrheit, das
 Dashboard nur die Durchsetzung.
 
 Drei Details der Datei sind Absicht und sollten beim Bearbeiten nicht
-„aufgeräumt“ werden:
+„aufgeräumt“ werden. Die ersten beiden binden wieder, sobald eine
+namentliche Gruppe zurückkommt — seit dem 2026-12-10 hat die Datei nur
+noch die `*`-Gruppe:
 
-- Die `Content-Signal`-Zeile steht in **jeder** Gruppe, auch in der
-  ablehnenden. Ein Crawler liest nur die Gruppe, die auf ihn passt — ein
-  einmal unter `User-agent: *` erklärtes Signal erreichte keinen
-  namentlich genannten Agenten.
-- Die **namentliche Gruppe steht vor** der `*`-Gruppe. Ein
+- Die `Content-Signal`-Zeile steht in **jeder** Gruppe. Ein Crawler liest
+  nur die Gruppe, die auf ihn passt — ein einmal unter `User-agent: *`
+  erklärtes Signal erreichte keinen namentlich genannten Agenten.
+- Eine **namentliche Gruppe steht vor** der `*`-Gruppe. Ein
   spezifikationstreuer Crawler wählt unabhängig von der Reihenfolge die
   spezifischste Gruppe; einfachere Parser nehmen die erste passende — mit
-  dem Wildcard oben läsen sie `Allow: /` und kämen bei der ablehnenden
+  dem Wildcard oben läsen sie `Allow: /` und kämen bei der namentlichen
   Gruppe nie an.
 - Innerhalb einer Gruppe steht **`Disallow:` vor `Allow: /`**. Dieselbe
   Logik: Bei umgekehrter Reihenfolge lässt ein First-Match-Parser `/admin`
@@ -149,8 +162,9 @@ und welche den Admin-Zugang verlangen — steht mit vollständiger Liste in
 der Wegweiser, nicht der Text. Den Text bekommen sie seit 2026-08-28 über
 den **Prerender-Pfad** nach anyplots Muster: Die `$is_bot`-Map in
 `app/nginx.conf` (wortgleich mit anyplot — Suchmaschinen, KI-Crawler,
-nutzergesteuerte Fetcher, Social-/Messenger-Vorschauen; eine Änderung
-wird in beiden Dateien im selben Zug gemacht) schickt einen gemappten UA
+nutzergesteuerte Fetcher, Social-/Messenger-Vorschauen, die Crawler der
+SEO-Werkzeuge; eine Änderung wird in beiden Dateien im selben Zug
+gemacht) schickt einen gemappten UA
 an `api.kurrentschrift.ink/seo-proxy/{route}`, wo die zur Build-Zeit aus
 dem Locale-Katalog gerenderte Seite der Route liegt (`app/prerender/`,
 Details in [`frontend-stack.md`](frontend-stack.md) §6); Menschen
@@ -179,6 +193,31 @@ Pfad, Titel per `grep` aus der Datei). Eine Copy-Änderung zieht ihn
 damit automatisch nach, jede neue vorgerenderte Seite ist ab dem Tag
 ihres Commits mitgeprüft — und ein Fehlschlag legt ein Issue mit festem
 Titel an, das der nächste grüne Lauf wieder schließt.
+
+**Fetcher, nicht App (2026-12-10, übernommen aus anyplot #13069):** Ein
+Eintrag der Map nennt den Vorschau-**Fetcher** einer App, nie die App
+selbst. Der In-App-Browser einer App ist Safari oder Chrome mit dem
+App-Namen im User-Agent; ein Eintrag auf diesen Namen gäbe dem Menschen
+darin die vorgerenderte Seite statt der App, und nichts würde es zeigen.
+Darum steht für Snapchat `snap url preview` (so signiert Snaps Fetcher,
+der In-App-Browser hängt `Snapchat/<Version>` an), und der Eintrag
+`signal` ist weg: Signals Fetcher signiert als `WhatsApp/2` und wird vom
+Eintrag `whatsapp` bedient. `viber` bleibt, weil Vibers Fetcher das
+Telefon des Absenders ist und wie ein In-App-Browser signiert — beides
+ist am User-Agent nicht zu trennen, und der Eintrag bleibt für die
+Vorschauen (Eigentümer-Entscheid bei anyplot, 2026-11-12). Mit derselben
+Übernahme kamen die sechs Crawler der SEO-Werkzeuge (`semrushbot`,
+`ahrefsbot`, `dataforseobot`, `mj12bot`, `dotbot`, `halobot`) in die Map.
+anyplots zweiter Weg zur vorgerenderten Seite, Cloudflares Urteil über die
+Bot-Kategorie (`$prerender_category`, anyplot #13073), ist hier nicht
+übernommen: Er liest einen Header, den erst eine Transform-Regel der Zone
+setzt, und die gibt es hier nicht. Festgehalten von
+`tests/test_app_crawler_path.py` (neun In-App-Browser, die nicht treffen
+dürfen, dreizehn Fetcher, die treffen müssen, die SEO-Zeilen von
+`AI_AGENTS` gegen die Map). Der Sprung von nginx zur API gibt nach 3 s
+Verbindungsaufbau und 10 s Wartezeit auf (anyplot #13072): Die 80 Plätze
+der einen App-Instanz teilen sich Menschen und Crawler, und eine hängende
+API soll sie nicht je 60 s lang halten.
 
 **Auffindbarkeit (2026-08-28):** Ein Sitzungsprotokoll eines Assistenten
 vom selben Tag hat gezeigt, dass die ganze Kette an der ersten Stufe
@@ -264,7 +303,7 @@ Und weil die Abrufe dort sichtbar sind, werden sie dort gezählt: Jeder
 auf der **zweiten Plausible-Site `bots.kurrentschrift.ink`** — nie auf
 der Besucher-Site — mit Anbieter (`assistant`), Grund (`kind`:
 `user_directed` ist ein Mensch, der seinen Assistenten bat, die Seite zu
-öffnen; `index`/`search`/`training` sind Korpus-Bau), Pfad und Status
+öffnen; `index`/`search`/`training`/`seo` sind Korpus-Bau), Pfad und Status
 (Glossar „Bot-Site", [`frontend-stack.md`](frontend-stack.md) §6). Das
 ist die Messung zur Politik: ob die Öffnung (§2) Leser bringt, steht
 in `kind=user_directed`, nicht in der Besucherstatistik.
@@ -273,17 +312,21 @@ in `kind=user_directed`, nicht in der Besucherstatistik.
 
 Zone `kurrentschrift.ink` → **AI Crawl Control** (bei älteren Konten:
 Security → Bots → „AI Scrapers and Crawlers“). Ziel ist der Stand, den
-anyplot am 2026-08-18 für seine Zone verifiziert hat:
+anyplot am 2026-11-09 für seine Zone hergestellt hat:
 
 1. **Alle Kategorien auf Allow** — *AI Search*, *AI Assistant* **und**
    *AI Crawler* (Training). Der pauschale Block wird aufgehoben. Wo nur
    eine Ein/Aus-Option existiert: ausschalten.
-2. **An der Kante blockiert bleiben nur:** `Bytespider`, `TikTok Spider`
-   (beide ByteDance — der erste dokumentiert robots.txt-ignorierend, der
-   zweite teilt den Betreiber), `Anchor Browser`, `Novellum AI Crawl`,
-   `Timpibot` (für die drei letzten existiert keine Herstellerdoku ihres
-   Crawl-Verhaltens; Regeltreue ist unverifiziert, nicht widerlegt —
-   neu bewerten, wenn sich das ändert).
+2. **An der Kante blockiert bleibt niemand.** Bis zum 2026-12-10 standen
+   fünf Agenten auf Block: `Bytespider`, `TikTok Spider` (beide
+   ByteDance), `Anchor Browser`, `Novellum AI Crawl` und `Timpibot`;
+   gemessen am 2026-12-10 beantwortete die Kante `Bytespider`,
+   `TikTokSpider` und `Timpibot` noch mit 403. Der Eigentümer hebt die
+   Sperre am Tag auf, an dem die `robots.txt` ohne `Bytespider`-Gruppe
+   gemergt wird: jeden Agenten auf Allow stellen und eine Block-Regel
+   unter Security → Security rules löschen, falls dort eine steht.
+   Gesperrt wird danach nur auf Beleg aus den Request-Logs, und dann in
+   Datei **und** Kante im selben Zug.
 3. **Verwaltete `robots.txt` abschalten** — die Repo-Datei enthält die
    Content-Signals bereits, und zwei Quellen für dieselbe Aussage
    driften garantiert auseinander. Die Live-Datei muss byte-identisch
@@ -309,7 +352,7 @@ curl -s -o /dev/null -w '%{http_code}\n' \
   https://kurrentschrift.ink/llms.txt                       # erwartet 200
 curl -s -o /dev/null -w '%{http_code}\n' \
   -A "Mozilla/5.0 (compatible; Bytespider)" \
-  https://kurrentschrift.ink/                               # erwartet 403
+  https://kurrentschrift.ink/                               # erwartet 200 (bis 2026-12-10: 403)
 curl -s https://kurrentschrift.ink/robots.txt | diff - app/public/robots.txt   # ohne verwalteten Block: leer
 curl -s https://api.kurrentschrift.ink/robots.txt          # Allow: / + ai-train=no
 ```
@@ -334,6 +377,17 @@ curl -s https://api.kurrentschrift.ink/robots.txt          # Allow: / + ai-train
   der Seite), kommt die Gruppe samt der Vorbehaltsformel zurück — dann
   aber mit `Google-Extended` weiterhin erlaubt, weil sein Preis (kein
   Gemini-Grounding) den Nutzen des Trainings-Vorbehalts übersteigt.
+- **`Bytespider` ablehnen (Ausnahme vom 2026-08-28 bis 2026-12-10).**
+  Eine eigene Gruppe `User-agent: Bytespider` mit `Disallow: /` und eine
+  Block-Regel an der Kante, aus Bandbreiten-, nicht aus Prinzipgründen:
+  dokumentiert als robots.txt-ignorierend und weit aggressiver, als eine
+  kleine Seite sinnvoll bedienen kann — die Gruppe nannte nur die
+  Absicht, durchgesetzt hat die Kante. Verworfen am 2026-12-10 mit dem
+  Entscheid in §2, jeden Crawler willkommen zu heißen (bei anyplot seit
+  2026-11-09). **Rückkehrbedingung:** gesperrt wird nur auf Beleg aus den
+  Request-Logs, dass ein Crawler die Seite belastet — und dann in
+  `robots.txt` und an der Kante im selben Zug, nie in nur einer der
+  beiden.
 - **Nur `robots.txt` im Repo pflegen und den verwalteten Block anlassen.**
   Wurde genau deshalb aufgegeben: Die ausgelieferte Datei sagte das
   Gegenteil der Repo-Datei, und der 403 hätte ohnehin gewonnen.
