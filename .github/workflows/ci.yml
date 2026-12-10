@@ -274,9 +274,16 @@ jobs:
     # 2026-09-04 that number was 110 997 tokens — grown one paragraph at a time,
     # noticed only when somebody measured it. #521 and #524 brought it to 53 865;
     # this job is what keeps it there. It also checks the three things that make
-    # the cheap path actually cheap: a large `lebend` doc carries a Stand block
-    # with a date no older than a month, the map in docs/index.md has exactly one
-    # row per file, and every relative link and `#anchor` in the repo resolves.
+    # the cheap path actually cheap: a large `lebend` doc carries a dated Stand
+    # block of 12 to 40 lines, the map in docs/index.md has exactly one row per
+    # file, and every relative link and `#anchor` in the repo resolves.
+    #
+    # What it does NOT check, since 2026-12-10, is how OLD that Stand block is:
+    # a date crosses its 30-day limit because the calendar moved, not because a
+    # diff did, so a gate on it goes red for every pull request at once. The age
+    # is asked once a week by .github/workflows/docs-freshness.yml, which keeps
+    # an issue; the incident behind the move is rule 5 of tools/docs_budget's
+    # docstring.
     #
     # Standard library only (it ships its own token proxy rather than pulling
     # tiktoken, which would download its BPE table on every run), so nothing is
@@ -290,7 +297,7 @@ jobs:
       - name: Set up Python
         run: uv python install
 
-      - name: Reading paths inside their budget, Stand blocks fresh, every jump landing
+      - name: Reading paths inside their budget, Stand blocks well-formed, every jump landing
         run: uv run --no-project python -m tools.docs_budget check
 
       # Printed unconditionally: the table is what someone reads when the gate
