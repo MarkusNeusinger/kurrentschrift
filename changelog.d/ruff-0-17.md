@@ -17,3 +17,11 @@
   it. The linter is a gate as well as a dependency: a release can change its
   verdict on an unchanged tree, and the code edit that answers it now travels
   with that one bump instead of holding a dozen unrelated ones red.
+
+### Fixed
+
+- **A red lint step no longer hides the test suite.** In the CI job „Backend
+  (ruff + pytest)" the format check and pytest now run whenever the
+  dependencies installed, whatever `ruff check` found, and any red step still
+  fails the job. Before, a lint failure skipped the suite, so the fourteen
+  other updates in #687 reached no test at all.
