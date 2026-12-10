@@ -772,13 +772,12 @@ Postgres 16 service, so a broken or drifting revision never reaches the
 shared Cloud SQL instance). Code scanning runs beside it via
 `.github/workflows/codeql.yml`, adopted from anyplot: CodeQL over the
 `actions`, `javascript-typescript` and `python` code on every PR into
-`main`, every push to `main`, once a week and on demand, with nothing
-excluded; the results land in the repository's Security tab and, on a PR,
-in its
-`CodeQL` check. It is an advanced setup, so GitHub's default setup stays
-off — GitHub rejects an advanced setup's results while the default setup
-is on. There are no anyplot-style spec-create / impl-generate pipelines.
-Conventions:
+`main`, every push to `main`, once a week and on demand, with no path
+excluded by the workflow; the results land in the repository's Security
+tab and, on a PR, in its `CodeQL` check. It is an advanced setup, so
+GitHub's default setup stays off — GitHub rejects an advanced setup's
+results while the default setup is on. There are no anyplot-style
+spec-create / impl-generate pipelines. Conventions:
 
 - **Issues** are welcome for design discussion (pre-MVP this is the main
   contribution channel — see `docs/contributing.md`).

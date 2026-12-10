@@ -195,9 +195,15 @@ which code scanning reports what they found):
 
 If a check fails: read the run log, fix, push — the loop restarts.
 
-A red `CodeQL` check is a finding, not a broken job: the PR adds a
-code-scanning alert, and the check's annotations name the rule, the file
-and the line.
+Tell the two kinds of red apart. A red `Analyze (…)` job is a broken
+job like any other: read its log. If the upload at its end is refused
+because the default setup is enabled, someone switched GitHub's default
+setup on, which refuses an advanced setup's results (`codeql.yml`'s
+header) — the owner's switch to turn off again. A red `CodeQL` check
+beside three green jobs is a finding instead: the PR adds a
+code-scanning alert severe enough to fail the check (in anyplot#12404 a
+`py/polynomial-redos` alert of high security severity did), and the
+check's annotations name the rule, the file and the line.
 
 - **Local:**
   ```bash

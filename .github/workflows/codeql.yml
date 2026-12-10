@@ -16,17 +16,17 @@ name: CodeQL
 # while the default setup is on, so the default setup stays off (Settings →
 # Code security → Code scanning).
 #
-# Nothing is excluded. anyplot keeps plots/** out of the triggers and the
-# analysis because its plot pipeline opens PRs that touch nothing outside
-# plots/ — some ten thousand generated files, close to five thousand of them
-# plot scripts that run only inside a sandbox — and the full scan each of
-# those PRs set off queued ahead of the pipeline's own jobs without ever
-# finding anything actionable. Nothing here is generated or vendored on that
-# scale. The one generated set, app/prerender/*.html, holds the pages the API
-# serves to crawlers, so an alert there would be about bytes the site really
-# serves (and fixed in app/src/lib/seo/prerender.ts); data/ holds three short
-# hand-written scripts, two of which download files over HTTPS. Without a
-# path filter the three checks also report on every PR, so making them
+# This workflow excludes no path. anyplot keeps plots/** out of the triggers
+# and the analysis because its plot pipeline opens PRs that touch nothing
+# outside plots/ — some ten thousand generated files, close to five thousand
+# of them plot scripts that run only inside a sandbox — and the full scan
+# each of those PRs set off queued ahead of the pipeline's own jobs without
+# ever finding anything actionable. Nothing here is generated or vendored on
+# that scale. The one generated set, app/prerender/*.html, holds the pages the
+# API serves to crawlers, so an alert there would be about bytes the site
+# really serves (and fixed in app/src/lib/seo/prerender.ts); data/ holds three
+# short hand-written scripts, two of which download files over HTTPS. Without
+# a path filter the three checks also report on every PR, so making them
 # required can never leave a docs-only PR waiting for a check that never
 # starts. (By its own defaults the JavaScript extractor leaves out
 # .design-sync/ and .claude/ — the design-sync previews with their font shim,
