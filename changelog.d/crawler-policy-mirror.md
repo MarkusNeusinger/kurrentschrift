@@ -23,7 +23,8 @@
   page by their own tokens. The block is byte-identical to anyplot's again,
   comments included. anyplot's second route to the prerendered page, by
   Cloudflare's verified-bot category, is not part of it: it reads a header
-  this zone's edge does not set.
+  that only a Cloudflare Transform Rule sends, and setting that rule up for
+  this zone is a step of the owner's that comes first.
 - **The crawler hop gives up after 10 seconds.** `@seo_proxy` connects within
   3 seconds and waits 10 seconds for the API, where nginx's default of 60
   seconds each let a hanging API hold the request slots that people share
@@ -32,7 +33,7 @@
 
 ### Added
 
-- **The bot site names twenty more vendors.** `AI_AGENTS` in
+- **The bot site knows twenty more crawler tokens.** `AI_AGENTS` in
   `api/analytics.py` is identical to anyplot's table again, 55 rows: Google's
   Vertex AI bot, Meta's and Amazon's documented crawlers, xAI's search index
   (ordered before the bare `xai`), Exa, Keenable, Parallel's ShapBot and

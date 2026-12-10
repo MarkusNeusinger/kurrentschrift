@@ -211,7 +211,8 @@ Vorschauen (Eigentümer-Entscheid bei anyplot, 2026-11-12). Mit derselben
 anyplots zweiter Weg zur vorgerenderten Seite, Cloudflares Urteil über die
 Bot-Kategorie (`$prerender_category`, anyplot #13073), ist hier nicht
 übernommen: Er liest einen Header, den erst eine Transform-Regel der Zone
-setzt, und die gibt es hier nicht. Festgehalten von
+setzt, und diese Regel für die Zone `kurrentschrift.ink` einzurichten ist
+ein eigener Schritt des Eigentümers, der vorausgeht. Festgehalten von
 `tests/test_app_crawler_path.py` (neun In-App-Browser, die nicht treffen
 dürfen, dreizehn Fetcher, die treffen müssen, die SEO-Zeilen von
 `AI_AGENTS` gegen die Map). Der Sprung von nginx zur API gibt nach 3 s
@@ -317,14 +318,14 @@ anyplot am 2026-11-09 für seine Zone hergestellt hat:
 1. **Alle Kategorien auf Allow** — *AI Search*, *AI Assistant* **und**
    *AI Crawler* (Training). Der pauschale Block wird aufgehoben. Wo nur
    eine Ein/Aus-Option existiert: ausschalten.
-2. **An der Kante blockiert bleibt niemand.** Bis zum 2026-12-10 standen
-   fünf Agenten auf Block: `Bytespider`, `TikTok Spider` (beide
-   ByteDance), `Anchor Browser`, `Novellum AI Crawl` und `Timpibot`;
-   gemessen am 2026-12-10 beantwortete die Kante `Bytespider`,
-   `TikTokSpider` und `Timpibot` noch mit 403. Der Eigentümer hebt die
-   Sperre am Tag auf, an dem die `robots.txt` ohne `Bytespider`-Gruppe
-   gemergt wird: jeden Agenten auf Allow stellen und eine Block-Regel
-   unter Security → Security rules löschen, falls dort eine steht.
+2. **An der Kante blockiert bleibt niemand.** Bis zum Merge der
+   `robots.txt` ohne `Bytespider`-Gruppe standen fünf Agenten auf Block:
+   `Bytespider`, `TikTok Spider` (beide ByteDance), `Anchor Browser`,
+   `Novellum AI Crawl` und `Timpibot`; gemessen am 2026-12-10
+   beantwortete die Kante `Bytespider`, `TikTokSpider` und `Timpibot`
+   mit 403. Der Eigentümer hebt die Sperre am Tag dieses Merges auf:
+   jeden Agenten auf Allow stellen und eine Block-Regel unter Security →
+   Security rules löschen, falls dort eine steht.
    Gesperrt wird danach nur auf Beleg aus den Request-Logs, und dann in
    Datei **und** Kante im selben Zug.
 3. **Verwaltete `robots.txt` abschalten** — die Repo-Datei enthält die
@@ -352,7 +353,7 @@ curl -s -o /dev/null -w '%{http_code}\n' \
   https://kurrentschrift.ink/llms.txt                       # erwartet 200
 curl -s -o /dev/null -w '%{http_code}\n' \
   -A "Mozilla/5.0 (compatible; Bytespider)" \
-  https://kurrentschrift.ink/                               # erwartet 200 (bis 2026-12-10: 403)
+  https://kurrentschrift.ink/                               # erwartet 200 (vor der Freigabe, gemessen 2026-12-10: 403)
 curl -s https://kurrentschrift.ink/robots.txt | diff - app/public/robots.txt   # ohne verwalteten Block: leer
 curl -s https://api.kurrentschrift.ink/robots.txt          # Allow: / + ai-train=no
 ```

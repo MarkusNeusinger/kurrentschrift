@@ -650,9 +650,8 @@ ist in diesem Pfad aufgegangen.
   2026-12-10 gibt der Sprung nach 3 s Verbindungsaufbau und 10 s
   Wartezeit mit 504 auf statt erst nach den 60 s, die nginx sonst
   wartet), Menschen bekommen `index.html`. `robots.txt`, `llms.txt`,
-  `sitemap.xml` und
-  alle statischen Dateien (`og.png`, Favicon …) werden auch für Bots
-  DIREKT bedient (`location =` bzw. die Regex-Location auf
+  `sitemap.xml` und alle statischen Dateien (`og.png`, Favicon …) werden
+  auch für Bots DIREKT bedient (`location =` bzw. die Regex-Location auf
   Dateiendungen) — sonst ginge das `og:image` einer Link-Vorschau an den
   Proxy. Trailing Slashes werden relativ auf die kanonische Form
   umgeleitet (`absolute_redirect off`).
