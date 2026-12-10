@@ -3965,7 +3965,9 @@ Komposita geteilt, mal einem Kalibrierungsfaktor) — die Budgets stehen in
 Proxy-Einheiten, damit Gleiches mit Gleichem verglichen wird; der Abgleich
 gegen `tiktoken` `o200k_base` steht im Modul-Docstring. Ein Budget wird
 bewusst gehoben, mit Begründung im PR, nie stillschweigend. Dasselbe Gate
-prüft Stand-Blöcke, die eine Zeile je Datei in der Karte und jeden Anker.
+prüft die Form der Stand-Blöcke, die eine Zeile je Datei in der Karte und
+jeden Anker — das **Alter** eines Stand-Blocks seit 2026-12-10 nicht mehr
+(→ Stand-Block).
 *Technisch:* `tools/docs_budget` (`BUDGETS`, `PATHS`, `proxy_tokens`).
 → werkzeuge.md § docs_budget · docs/index.md
 
@@ -3976,7 +3978,23 @@ zusammenfassende Satz mit dem Anker seines Abschnitts. Er ist das, was eine
 KI-Sitzung liest, statt die Datei zu laden; Muster sind
 `proposals/tintenfolger.md` und `reference/qualitaetsmetrik.md`. Nicht zu
 verwechseln mit dem gewöhnlichen Status-Kopf, den jedes Doc trägt.
-→ docs/dokument-status.md · `/write-docs`
+Zwei Pflichten hängen an ihm, und sie werden an zwei Orten geprüft. Die
+**Form** — datiert, 12 bis 40 Zeilen — ist eine Eigenschaft des Diffs und
+bleibt im PR-Gate (→ Lese-Budget). Das **Alter** — bei einem `lebend`-Doc
+höchstens 30 Tage — ist eine Eigenschaft des Kalenders; solange das
+PR-Gate es prüfte, stand dieses nach der Pause ab 2026-09-25 vom
+2026-10-05 an auf jeder PR rot, auch auf denen von Dependabot, über Docs,
+die keine davon berührt hatte. Seit dem Autor-Entscheid vom 2026-12-10
+fragt ein wöchentlicher Lauf das Alter ab
+(`.github/workflows/docs-freshness.yml`, lokal
+`uv run python -m tools.docs_budget fresh`) und führt **ein** Issue mit den
+fälligen Docs, das sich schließt, sobald keines mehr fällig ist. Fällig
+heißt: gegen den Code nachlesen, berichtigen, **dann** neu datieren — ein
+nur hochgesetztes Datum macht die Prüfung wertlos.
+*Technisch:* `tools/docs_budget` (`check_stand_blocks` für die Form,
+`stand_block_dates` · `stale_stand_blocks` für das Alter,
+`STAND_BLOCK_MAX_AGE_DAYS`).
+→ docs/dokument-status.md · werkzeuge.md § docs_budget · `/write-docs`
 
 **Changelog-Fragment** *(`changelog.d/<slug>.md`)* — der Changelog-Beitrag
 einer PR als EIGENE Datei statt als Bullet unter `[Unreleased]` der
