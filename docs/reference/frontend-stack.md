@@ -1081,8 +1081,10 @@ Struktur seit dem Restructure (2026-06): `routes/` (Pfad-Konstanten +
 lazy Public/Admin-Sections) · `pages/` (dünne Route-Mounts) · `sections/`
 (Feature-Views mit Logik) · `components/` (wiederverwendbar) ·
 `layouts/admin/` · `theme/` (Farbwahrheit in `styles/paper.ts`) ·
-`lib/api/` (Fetch-Client mit Cold-Start-Retry + typisiertem `ApiError`,
-Wire-Typen handsynchron zu `api/schemas.py`) · `domain/glyphs.ts`
+`lib/api/` (Fetch-Client mit Frist pro Versuch, Retry für Reads bei
+Kaltstart und 429 — die Regeln in
+[`write-api.md` „Ratenbegrenzung“](write-api.md#ratenbegrenzung--zwei-buckets-eng-vor-weit) — und
+typisiertem `ApiError`, Wire-Typen handsynchron zu `api/schemas.py`) · `domain/glyphs.ts`
 (Alphabet-Registry + Lock/Split-Helfer) · `context/AdminContext.tsx` ·
 `locales/de/` (alle deutschen UI-Strings als Pre-i18n-Namespaces) ·
 `hooks/`.

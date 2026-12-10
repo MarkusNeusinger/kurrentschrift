@@ -7,7 +7,8 @@
 > Der Abschnitt [„Ratenbegrenzung“](#ratenbegrenzung--zwei-buckets-eng-vor-weit)
 > beschreibt seit dem 2026-09-02 die Buckets der GANZEN API, nicht nur die des
 > Kompositionspfads — er ist die eine Stelle, an der das Limit dokumentiert
-> ist, und gehört zu `api/rate_limit.py`.
+> ist, und gehört zu `api/rate_limit.py`; seit dem 2026-12-10 trägt er auch
+> die Client-Hälfte (wann `app/src/lib/api/client.ts` eine 429 abwartet).
 
 Dieses Dokument beschreibt den ausgelieferten Stand; die Design-Geschichte
 und verworfenen Alternativen stehen im Proposal
@@ -109,7 +110,40 @@ ohnehin keine Route).
 Wartezeit, aufgerundet) und `private, no-store` — eine Ablehnung gilt dem
 Aufrufer, nicht der URL, und darf nicht für den nächsten Besucher gecacht
 werden. Die Middleware sitzt INNERHALB von CORS, damit ein Browser die 429 auch
-als 429 lesen kann statt als undurchsichtigen Netzwerkfehler.
+als 429 lesen kann statt als undurchsichtigen Netzwerkfehler — und seit dem
+2026-12-10 nennt die CORS-Konfiguration (`api/main.py`) `Retry-After` in
+`expose_headers`: Der Header gehört nicht zu den Antwort-Headern, die ein
+Browser von selbst an JavaScript gibt, und die öffentlichen Seiten lesen den
+`api.`-Host cross-origin. Ohne den Eintrag sah die SPA die 429, aber nicht die
+Wartezeit.
+
+**Die Client-Hälfte: Die Website wartet, statt zu scheitern** (seit 2026-12-10,
+`app/src/lib/api/client.ts`, übernommen aus anyplots Client,
+[anyplot#12174](https://github.com/MarkusNeusinger/anyplot/pull/12174)).
+`apiFetch` wiederholt einen Read, dem sein Aufrufer ein Budget mitgibt
+(`{ retries: n }`, opt-in pro Aufruf — 3 für die Render-Payloads im
+Render-Cache, die Quiz-Wortbank und die Lesarten, 8 für die Boot-Reads von
+Tafel, Quiz und Admin, wo ein kaltes Backend WARTEN heißt, 1 bis 2 für die
+übrigen Admin-Reads), bei **429**, 502, 503 und 504, nach einem Netzwerkfehler
+und nach seiner eigenen Frist pro Versuch, die nach dem letzten Versuch als 408
+ankommt. Gewartet wird das Backoff von 1, 2, 4 und dann je 8 s plus bis zu
+20 % Jitter, damit gemeinsam gescheiterte Anfragen nicht im Gleichschritt
+wiederkommen.
+`Retry-After` (Sekunden oder HTTP-Datum, gekappt auf 8 s) ist darunter eine
+**Untergrenze, keine Abkürzung**: Der Limiter verspricht sein nächstes Token
+EINER Anfrage, eine Seite mit zwanzig Zeilen im Flug teilt sich die Nachfüllung
+mit sich selbst — die Wartezeit wächst also weiter mit den Versuchen, und eine
+503, die eine Sekunde verlangt, kürzt auch kein Kaltstart-Backoff ab. **Nie
+wiederholt werden** jede andere Methode als GET und HEAD (ein Schreibzugriff,
+der in eine 503 lief, kann trotzdem angekommen sein), ein Aufruf, den sein
+Aufrufer abgebrochen hat — auch nicht mitten in der Wartezeit, die dann sofort
+endet —, und jede andere Antwort: 404, 422 oder ein echter 500 sind Antworten,
+kein Durchgangszustand. Warum das zählt: Die Federprobe komponiert einen
+umbrochenen Text Zeile für Zeile unter EINEM `Promise.all` (`WrittenWord`), und
+eine einzige abgelehnte Zeile ließ vorher die ganze Komposition scheitern. Eine
+abgelehnte Anfrage kostet kein Token (`TokenBucketLimiter.check`), das
+Nachfragen nach der Wartezeit kostet den Server also nichts; wie oft
+nachgefragt wird, begrenzt das Budget des Aufrufers.
 
 **Am 200 ändert sich nichts.** Der Zähler steht am **Origin**: eine am Edge
 beantwortete Anfrage erreicht ihn nie, Cloudflare cacht die öffentlichen Reads
@@ -243,8 +277,10 @@ nicht stillschweigend übersprungen). Die TS-Wire-Typen liegen in
 
 Alle „as written“-Flächen holen ihre Daten über den EINEN geteilten
 Render-Cache `app/src/lib/api/renderCache.ts` (Batching pro
-Wort/Tafel über `/write/glyphs`, Wort-Cache FIFO-gekappt, Cold-Start-
-Retry). Kein privater Render-Cache außerhalb dieses Moduls.
+Wort/Tafel über `/write/glyphs`, Wort-Cache FIFO-gekappt, Retry bei
+Kaltstart und 429 — die Regeln dazu stehen unter
+[„Ratenbegrenzung“](#ratenbegrenzung--zwei-buckets-eng-vor-weit)). Kein
+privater Render-Cache außerhalb dieses Moduls.
 
 Der Cache-Schlüssel von `fetchRenderGlyphs` umfasst `variant` **und**
 `bust` — erst diese Schlüsselung macht einen Batch über das ganze
