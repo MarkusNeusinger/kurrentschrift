@@ -100,6 +100,21 @@ export function releaseAutoReload(pathname: string): void {
   }
 }
 
+/** The route `handle` of a layer that carries its own error boundary AND its
+ *  own release (`<ReleaseReloadGuard owner />` in its element). The root's
+ *  release stands down below such a layer: the root stays mounted when the
+ *  layer's boundary catches, so it cannot tell a failed view from a rendered
+ *  one there. */
+export const RELEASE_OWNER_HANDLE = { releasesStaleChunkReload: true } as const;
+
+export function ownsRelease(handle: unknown): boolean {
+  return (
+    typeof handle === 'object' &&
+    handle !== null &&
+    (handle as { releasesStaleChunkReload?: unknown }).releasesStaleChunkReload === true
+  );
+}
+
 /**
  * The error surfaces' half of the guard. `stale` says which copy to show;
  * `reloading` is true while the automatic reload is under way.

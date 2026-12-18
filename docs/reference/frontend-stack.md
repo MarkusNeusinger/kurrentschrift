@@ -1143,8 +1143,13 @@ typisiertem `ApiError`, Wire-Typen handsynchron zu `api/schemas.py`) · `domain/
   das neu geladene Dokument an derselben Adresse wieder, kommt statt einer
   Schleife die Seite mit dem Neuladen-Knopf, an jeder anderen Adresse gibt
   es ein eigenes Neuladen. Sobald eine Route an einer anderen Adresse
-  gerendert hat, ist die Episode vorbei (`RootBoundary`, innerhalb des
-  Suspense-Rands). Die eigene Adresse gibt der Erfolgsweg bewusst nie frei:
+  gerendert hat, ist die Episode vorbei (`routes/ReleaseReloadGuard.tsx`,
+  innerhalb des Suspense-Rands und innerhalb des Elements, das eine
+  Fehlerfläche ersetzt — eine gescheiterte Ansicht gibt nie frei). Öffentlich
+  sitzt diese Freigabe in `RootBoundary`; die Werkbank fängt tiefer, lässt
+  `RootBoundary` also stehen, und gibt deshalb aus ihrer eigenen pfadlosen
+  Schicht frei (`handle: RELEASE_OWNER_HANDLE`, vor dem die Wurzel-Freigabe
+  zurücktritt). Die eigene Adresse gibt der Erfolgsweg bewusst nie frei:
   das `AdminLayout` committet seinen Boot-Schirm, bevor es den Chunk der
   Ansicht anfragt — eine Freigabe dort ließe jedes Dokument einer Schleife
   wieder neu laden. Ohne `sessionStorage`, oder wenn der Eintrag nicht

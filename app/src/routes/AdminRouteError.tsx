@@ -16,7 +16,7 @@
 // message catalog — and only outside the admin directories does the
 // no-restricted-imports rule (eslint.config.js) stop it from doing so.
 import { Box, Button, Typography } from '@mui/material';
-import { Link as RouterLink, useRouteError } from 'react-router-dom';
+import { Link as RouterLink, useMatch, useRouteError } from 'react-router-dom';
 
 import { de } from '@/locales';
 import { paths } from '@/routes/paths';
@@ -30,6 +30,7 @@ export function AdminRouteError() {
   const { stale, reloading } = useStaleChunkReload(error);
   const t = de.common.routeError;
   const copy = stale ? t.admin.stale : t.admin.unexpected;
+  const atStart = useMatch({ path: paths.admin.root, end: true }) !== null;
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
@@ -37,24 +38,35 @@ export function AdminRouteError() {
         <ReloadingNotice />
       ) : (
         <>
-          <Typography
-            component="h1"
-            variant="h4"
-            sx={{ fontFamily: display, fontWeight: 600, color: paper.ink, textShadow: letterpress }}
-          >
-            {copy.title}
-          </Typography>
-          <Typography variant="body2" sx={{ mt: 0.75, mb: 2, maxWidth: '47rem', color: paper.inkSoft }}>
-            {copy.body}
-          </Typography>
+          {/* An alert, because the header keeps focus here: a view that fails
+              on a client-side navigation lands in the outlet while focus stays
+              on the link that led there, and a screen reader would hear
+              nothing. Announced rather than focused, as in RouteError — no
+              programmatic focus on a heading (design-system §9.1). */}
+          <Box role="alert">
+            <Typography
+              component="h1"
+              variant="h4"
+              sx={{ fontFamily: display, fontWeight: 600, color: paper.ink, textShadow: letterpress }}
+            >
+              {copy.title}
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 0.75, mb: 2, maxWidth: '47rem', color: paper.inkSoft }}>
+              {copy.body}
+            </Typography>
+          </Box>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
             <ReloadButton />
             {/* Client-side on purpose: what this surface exists for is the
                 loaded state above the outlet, and a document navigation would
-                throw it away. */}
-            <Button component={RouterLink} to={paths.admin.root} sx={{ minHeight: TOUCH_TARGET }}>
-              {t.admin.toStart}
-            </Button>
+                throw it away. Not offered where the picker itself failed: it
+                would lead straight back to the same error (a rejected lazy
+                import keeps throwing its cached failure). */}
+            {!atStart && (
+              <Button component={RouterLink} to={paths.admin.root} sx={{ minHeight: TOUCH_TARGET }}>
+                {t.admin.toStart}
+              </Button>
+            )}
           </Box>
         </>
       )}

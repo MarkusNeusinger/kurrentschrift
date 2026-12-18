@@ -7,7 +7,15 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { canAutoReload, isChunkLoadError, noteAutoReload, releaseAutoReload, RELOAD_KEY } from './staleChunk';
+import {
+  canAutoReload,
+  isChunkLoadError,
+  noteAutoReload,
+  ownsRelease,
+  RELEASE_OWNER_HANDLE,
+  releaseAutoReload,
+  RELOAD_KEY,
+} from './staleChunk';
 
 beforeEach(() => sessionStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -67,6 +75,14 @@ describe('one automatic reload per address', () => {
     expect(canAutoReload('/schriftkunde')).toBe(true);
     releaseAutoReload('/');
     expect(sessionStorage.getItem(RELOAD_KEY)).toBeNull();
+  });
+});
+
+describe('ownsRelease', () => {
+  it('recognises only the owner handle', () => {
+    expect(ownsRelease(RELEASE_OWNER_HANDLE)).toBe(true);
+    expect(ownsRelease(undefined)).toBe(false);
+    expect(ownsRelease({ releasesStaleChunkReload: 'yes' })).toBe(false);
   });
 });
 

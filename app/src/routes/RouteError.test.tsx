@@ -19,14 +19,11 @@ import { createMemoryRouter, Outlet, RouterProvider, type RouteObject } from 're
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 import { de } from '@/locales';
-// Through the alias: a relative './Admin…' trips the admin-catalog guard in
-// eslint.config.js, whose patterns match case-insensitively.
-import { AdminRouteError } from '@/routes/AdminRouteError';
 import { theme } from '@/theme';
 import { RootBoundary } from './RootBoundary';
 import { RouteError } from './RouteError';
 import { adminRoutes } from './sections/admin';
-import { RELOAD_KEY } from './staleChunk';
+import { RELEASE_OWNER_HANDLE, RELOAD_KEY } from './staleChunk';
 
 // The chrome-failure case needs a footer that throws on demand; every other
 // test gets the real one.
@@ -182,6 +179,11 @@ describe('the public route error page', () => {
     expect(h1s()).toEqual([t.unexpected.title]);
     expect(text()).toContain(t.unexpected.body);
     expect(text()).not.toContain('Cannot read properties');
+    // Announced, since a client-side failure replaces the page under the
+    // keyboard without moving focus.
+    const alert = host.querySelector('[role="alert"]');
+    expect(alert?.querySelector('h1')?.textContent).toBe(t.unexpected.title);
+    expect(alert?.textContent).toContain(t.unexpected.body);
     // Header with the three areas, one <main>, and the footer with the
     // Impressum — the chrome the 404 keeps too.
     expect(host.querySelectorAll('main')).toHaveLength(1);
@@ -391,21 +393,24 @@ describe('the workbench route error', () => {
     );
   }
 
-  const adminTree = (view: RouteObject['element']): RouteObject[] => [
-    {
-      path: '/admin',
-      element: <StubLayout />,
-      children: [
-        {
-          errorElement: <AdminRouteError />,
-          children: [
-            { index: true, element: <Page name="Vorlagen-Auswahl" /> },
-            { path: 'buchstaben', element: view },
-          ],
-        },
-      ],
-    },
-  ];
+  /** The stub layout over the REAL pathless layer of the route table (its
+   *  error element and whatever else production gives it), with test views. */
+  const adminViews = (children: RouteObject[]): RouteObject[] => {
+    const layer = adminRoutes[0].children?.[0];
+    return [
+      {
+        path: '/admin',
+        element: <StubLayout />,
+        children: [{ ...layer, children } as RouteObject],
+      },
+    ];
+  };
+
+  const adminTree = (view: RouteObject['element']): RouteObject[] =>
+    adminViews([
+      { index: true, element: <Page name="Vorlagen-Auswahl" /> },
+      { path: 'buchstaben', element: view },
+    ]);
 
   function Broken(): never {
     throw new TypeError("Cannot read properties of undefined (reading 'bbox')");
@@ -439,21 +444,10 @@ describe('the workbench route error', () => {
   });
 
   it('decides afresh when one failing view leads to another', async () => {
-    const tree: RouteObject[] = [
-      {
-        path: '/admin',
-        element: <StubLayout />,
-        children: [
-          {
-            errorElement: <AdminRouteError />,
-            children: [
-              { path: 'buchstaben', element: <Broken /> },
-              { path: 'woerter', element: cachedGone('WordsPage-b.js') },
-            ],
-          },
-        ],
-      },
-    ];
+    const tree = adminViews([
+      { path: 'buchstaben', element: <Broken /> },
+      { path: 'woerter', element: cachedGone('WordsPage-b.js') },
+    ]);
     await open(tree, '/admin/buchstaben');
     expect(h1s()).toEqual([t.admin.unexpected.title]);
     expect(reload).not.toHaveBeenCalled();
@@ -462,6 +456,54 @@ describe('the workbench route error', () => {
     expect(reload).toHaveBeenCalledTimes(1);
     expect(spentOn()).toBe('/admin/woerter');
     expect(text()).toContain('Werkbank-Kopfleiste');
+  });
+
+  it('announces the failure while focus stays in the header', async () => {
+    await open(adminTree(<Broken />), '/admin/buchstaben');
+    const alert = host.querySelector('[role="alert"]');
+    expect(alert?.querySelector('h1')?.textContent).toBe(t.admin.unexpected.title);
+    expect(alert?.textContent).toContain(t.admin.unexpected.body);
+  });
+
+  it('offers no way to the picker when the picker itself failed', async () => {
+    await open(
+      adminViews([
+        { index: true, element: <Broken /> },
+        { path: 'buchstaben', element: <Page name="Buchstaben" /> },
+      ]),
+      '/admin',
+    );
+    expect(h1s()).toEqual([t.admin.unexpected.title]);
+    expect(link(t.admin.toStart)).toBeUndefined();
+    expect(button(t.reload)).toBeDefined();
+  });
+
+  it('keeps a spent reload spent when another view fails in between', async () => {
+    // The admin surface catches below RootBoundary, so the root stays mounted
+    // through a failed view: a release there would count the failure at
+    // /admin/woerter as a success and reload /admin/buchstaben's cached dead
+    // chunk again on the way back, dropping the loaded state for nothing.
+    sessionStorage.setItem(RELOAD_KEY, '/admin/buchstaben');
+    const tree = adminViews([
+      { path: 'buchstaben', element: goneChunk('LettersPage-a.js') },
+      { path: 'woerter', element: <Broken /> },
+      { path: 'eigenhand', element: <Page name="Eigenhand" /> },
+    ]);
+    await open(tree, '/admin/buchstaben');
+    expect(h1s()).toEqual([t.admin.stale.title]);
+
+    await go('/admin/woerter');
+    expect(h1s()).toEqual([t.admin.unexpected.title]);
+    expect(spentOn()).toBe('/admin/buchstaben');
+
+    await go('/admin/buchstaben');
+    expect(reload).not.toHaveBeenCalled();
+    expect(h1s()).toEqual([t.admin.stale.title]);
+
+    // A view that does render ends the episode, as on the public side.
+    await go('/admin/eigenhand');
+    expect(text()).toContain('Eigenhand');
+    expect(spentOn()).toBeNull();
   });
 
   it('shows the stale copy once the reload for the view is spent', async () => {
@@ -480,6 +522,9 @@ describe('the workbench route error', () => {
     const [layer] = admin.children ?? [];
     expect(layer.path).toBeUndefined();
     expect(layer.errorElement).toBeTruthy();
+    // … and it owns the release, so the root's guard stands down below it.
+    expect(layer.handle).toBe(RELEASE_OWNER_HANDLE);
+    expect(layer.element).toBeTruthy();
     const views = (layer.children ?? []).map((r) => (r.index ? '(start)' : r.path));
     expect(views).toEqual(expect.arrayContaining(['(start)', 'buchstaben', 'uebergaenge', 'woerter', 'eigenhand']));
   });

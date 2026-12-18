@@ -1,8 +1,10 @@
-import { Navigate, type RouteObject } from 'react-router-dom';
+import { Navigate, Outlet, type RouteObject } from 'react-router-dom';
 
 import { AdminProvider } from '@/context/AdminContext';
 import { AdminRouteError } from '@/routes/AdminRouteError';
 import { paths } from '@/routes/paths';
+import { ReleaseReloadGuard } from '@/routes/ReleaseReloadGuard';
+import { RELEASE_OWNER_HANDLE } from '@/routes/staleChunk';
 // The `lazy()` wrappers live in adminPages.tsx so this file exports route data
 // and nothing else — see the comment there.
 import {
@@ -28,12 +30,25 @@ export const adminRoutes: RouteObject[] = [
     ),
     children: [
       {
-        // A pathless layer whose only job is the error boundary: a view that
-        // fails renders AdminRouteError in the layout's outlet, so the header
-        // and the providers' loaded state stay — the root boundary above would
+        // A pathless layer whose job is the error boundary: a view that fails
+        // renders AdminRouteError in the layout's outlet, so the header and
+        // the providers' loaded state stay — the root boundary above would
         // unmount the whole admin. A failure of the layout itself (its own
         // chunk, the header, the providers) still goes to the root boundary,
         // RouteError.
+        //
+        // Because this boundary catches below RootBoundary, the layer also
+        // owns the reload guard's release (ReleaseReloadGuard.tsx): its guard
+        // sits in the element a failure replaces, so only a view that rendered
+        // ends a reload episode, and the handle tells the root's guard to
+        // stand down here.
+        handle: RELEASE_OWNER_HANDLE,
+        element: (
+          <>
+            <ReleaseReloadGuard owner />
+            <Outlet />
+          </>
+        ),
         errorElement: <AdminRouteError />,
         children: [
           // The entry is the Vorlage picker, not a work surface: everything

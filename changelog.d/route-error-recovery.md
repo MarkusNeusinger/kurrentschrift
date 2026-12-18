@@ -22,7 +22,10 @@
   flag now names the address it was spent on: a second failure at that address
   is the loop the guard exists for and gets the manual page, a failure anywhere
   else gets a reload of its own, and a route that renders at another address
-  ends the episode (`routes/staleChunk.ts`, released from `RootBoundary`). The
+  ends the episode (`routes/staleChunk.ts`, released by
+  `routes/ReleaseReloadGuard.tsx` from `RootBoundary` and, because the
+  workbench catches below the root, from the workbench's own route layer, so a
+  view that fails never counts as rendered). The
   success path never releases the address it reloaded for, because the admin
   layout commits its boot screen before it asks for a view's chunk — releasing
   there would re-arm the loop in every reloaded document. The fail-closed branch

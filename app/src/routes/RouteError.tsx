@@ -60,11 +60,18 @@ function Message({ stale }: { stale: boolean }) {
   const copy = stale ? t.stale : t.unexpected;
   return (
     <>
-      <PageHeader title={copy.title}>
-        <Typography variant="body1" sx={{ color: paper.inkSoft }}>
-          {copy.body}
-        </Typography>
-      </PageHeader>
+      {/* An alert, not a focus move: after a client-side navigation the
+          failure replaces the page under the keyboard, and a screen reader
+          would otherwise learn nothing. Announcing title and body leaves focus
+          alone — no programmatic focus on a heading, which would need its own
+          ring rule (design-system §9.1). AdminRouteError does the same. */}
+      <Box role="alert">
+        <PageHeader title={copy.title}>
+          <Typography variant="body1" sx={{ color: paper.inkSoft }}>
+            {copy.body}
+          </Typography>
+        </PageHeader>
+      </Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
         <ReloadButton />
         {/* A document navigation, not a client-side one: after a stale chunk
