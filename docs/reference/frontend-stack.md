@@ -30,16 +30,15 @@
 > **Beschreibungsstände.** Am 2026-12-10 gegen Code und Prod gelesen, samt
 > den Detailregeln aus `CLAUDE.md` (Vier-Flächen-Übersicht, Registrierungs-Regel,
 > Kostenbudget, Cloud-Session-Betrieb); §4 und der Rest von §7 nur auf Pfade.
-> Bis dahin hatte sich seit dem 2026-09-25 am beschriebenen Code nichts bewegt.
 >
 > **Nachzieh-Anlass.** Jede Änderung an `app/package.json`,
 > `app/src/routes/paths.ts`, den Cloudbuild-/nginx-Dateien samt Gate-Vorlage,
 > `app/security-headers.conf`, `api/security_headers.py`,
 > `api/routers/csp.py`, `api/auth.py`, `api/origin_gate.py`,
-> `api/body_limit.py`, `api/body_bounds.py`, dem Middleware-Stapel in
-> `api/main.py`, `infra/cloudflare/` oder `app/src/lib/seo/prerender.ts`.
-> Für die öffentliche Gestaltung ist [`design-system.md`](../concepts/design-system.md) die
-> bindende Vorschrift, nicht diese Datei.
+> `api/body_limit.py`, `api/body_bounds.py`, der Middleware in `api/main.py`,
+> `infra/cloudflare/` oder `app/src/lib/seo/prerender.ts`.
+> Für die öffentliche Gestaltung bindet [`design-system.md`](../concepts/design-system.md),
+> nicht diese Datei.
 
 Technische Spezifikation des Endnutzer-Frontends aus Vision §1 (Einstieg),
 §2 (Lineatur-Konfigurator), §3 (Animation), §4 (Lesen üben), §5 (Lese-Hilfe
