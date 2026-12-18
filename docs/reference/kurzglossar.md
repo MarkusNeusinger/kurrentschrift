@@ -1,7 +1,7 @@
 # Kurzglossar — die Begriffe, die im Code stehen
 
 > **Status (2026-12-10): lebend.** Die Kurzfassung von
-> [`glossar.md`](glossar.md) für den Einstieg in eine Sitzung: **122
+> [`glossar.md`](glossar.md) für den Einstieg in eine Sitzung: **123
 > Einträge**, gedacht als je ein bis zwei Sätze, jeder mit dem Sprung in
 > seinen Themenblock des vollen Glossars. Zwischen dem letzten Commit vom
 > 2026-09-25 und dem Nachlesen am 2026-12-10 haben sich im Repo nur zwei
@@ -24,7 +24,8 @@
 > Gestrichen oder aufgenommen wurde dabei nichts — offen ist ein neuer
 > Lauf beider Schritte. Über 10 000 Token, ab denen die Datei diesen Block
 > schuldet, liegt sie seit 2026-09-19: am Vortag waren es 97 Einträge und
-> rund 9 500 Token, heute sind es 122 und rund 14 000 — kein Eintrag ging,
+> rund 9 500 Token, am 2026-12-10 waren es 122 (seither kam
+> „Fußzeilen-Lift“ dazu) und rund 14 000 — kein Eintrag ging,
 > und die 25 neuen sind im Median doppelt so lang wie die älteren (164
 > gegen 82 Token). Der nächste Zuwachs lebt weiter davon, dass auch wieder
 > ein Begriff unter die Schwelle fällt.
@@ -822,6 +823,13 @@ Theme in seine drei MUI-Regeln gereicht. Wer ein eigenes fokussierbares
 Element baut (ein nacktes `<button>`), nimmt `focusRingSx` daraus — nie einen
 handgeschriebenen `outline`.
 → [§5](glossar.md#5-werkbank-und-prozess) · design-system.md §9.1
+
+**Fußzeilen-Lift** *(`useFooterLift`)* — am Seitenende hebt sich die
+schwebende Rückkehr an den Seitenanfang (`BackToTop`) um die Strecke, die der
+Footer ins Bild reicht, und steht so über ihm statt auf seiner Linkzeile — bei
+jeder Breite. Dass nichts Schwebendes ein Ziel verdeckt, prüft
+`npm run touch-targets` in einem zweiten Durchgang am Seitenende.
+→ [§5](glossar.md#5-werkbank-und-prozess) · design-system.md §7, §9.3
 
 ---
 
