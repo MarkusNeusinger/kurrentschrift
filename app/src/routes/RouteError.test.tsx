@@ -87,6 +87,17 @@ const staleError = (file: string) =>
  *  lazy caches its outcome. */
 const lazyGone = (file: string) => lazy<ComponentType>(() => Promise.reject(staleError(file)));
 
+/** A dead chunk whose rejection React.lazy has already cached (an earlier
+ *  attempt in this document): it throws during render instead of suspending —
+ *  the hardest case for a remount, since a suspending view unmounts the error
+ *  element for the fallback anyway. */
+function cachedGone(file: string) {
+  function Gone(): never {
+    throw staleError(file);
+  }
+  return <Gone />;
+}
+
 /** The same, as a route element. */
 function goneChunk(file: string) {
   const Gone = lazyGone(file);
@@ -308,7 +319,7 @@ describe('the reload guard', () => {
     expect(h1s()).toEqual([t.stale.title]);
   });
 
-  it('skips the reload when its record does not stick, and still leaves a way on', async () => {
+  it('skips the reload when its record does not stick, and shows the manual page', async () => {
     // Readable but full: without the read-back, every document of a loop
     // would find no record and reload again.
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -316,9 +327,53 @@ describe('the reload guard', () => {
     });
     await open([{ path: '/tafel', element: goneChunk('TafelPage-a.js') }], '/tafel');
     expect(reload).not.toHaveBeenCalled();
-    expect(status()).toBe(t.reloading);
-    // The notice's own button, revealed after 3 s by CSS (not measurable here).
+    // Not the notice: it would promise a reload that is not coming.
+    expect(status()).toBeNull();
+    expect(h1s()).toEqual([t.stale.title]);
     expect(button(t.reload)).toBeDefined();
+    expect(link(t.toHome)?.getAttribute('href')).toBe('/');
+  });
+
+  it('decides afresh when one failing view leads to another under the same boundary', async () => {
+    // The reload decision is frozen at mount; it holds per address only
+    // because the router's boundary remounts the error element on a location
+    // change, even when the next view throws during render without suspending.
+    // A decision frozen for /tafel (unexpected, no reload) must not carry over
+    // to a stale chunk at /lesen.
+    function Broken(): never {
+      throw new TypeError("Cannot read properties of undefined (reading 'glyphs')");
+    }
+    await open(
+      [
+        { path: '/tafel', element: <Broken /> },
+        { path: '/lesen', element: cachedGone('LesenPage-b.js') },
+      ],
+      '/tafel',
+    );
+    expect(h1s()).toEqual([t.unexpected.title]);
+    expect(reload).not.toHaveBeenCalled();
+
+    await go('/lesen');
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(spentOn()).toBe('/lesen');
+    expect(status()).toBe(t.reloading);
+  });
+
+  it('gives a second stale address its own reload after the first one was spent', async () => {
+    sessionStorage.setItem(RELOAD_KEY, '/tafel');
+    await open(
+      [
+        { path: '/tafel', element: goneChunk('TafelPage-a.js') },
+        { path: '/lesen', element: cachedGone('LesenPage-b.js') },
+      ],
+      '/tafel',
+    );
+    expect(h1s()).toEqual([t.stale.title]);
+    expect(reload).not.toHaveBeenCalled();
+
+    await go('/lesen');
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(spentOn()).toBe('/lesen');
   });
 });
 
@@ -380,6 +435,32 @@ describe('the workbench route error', () => {
     await open(adminTree(goneChunk('LettersPage-a.js')), '/admin/buchstaben');
     expect(reload).toHaveBeenCalledTimes(1);
     expect(spentOn()).toBe('/admin/buchstaben');
+    expect(text()).toContain('Werkbank-Kopfleiste');
+  });
+
+  it('decides afresh when one failing view leads to another', async () => {
+    const tree: RouteObject[] = [
+      {
+        path: '/admin',
+        element: <StubLayout />,
+        children: [
+          {
+            errorElement: <AdminRouteError />,
+            children: [
+              { path: 'buchstaben', element: <Broken /> },
+              { path: 'woerter', element: cachedGone('WordsPage-b.js') },
+            ],
+          },
+        ],
+      },
+    ];
+    await open(tree, '/admin/buchstaben');
+    expect(h1s()).toEqual([t.admin.unexpected.title]);
+    expect(reload).not.toHaveBeenCalled();
+
+    await go('/admin/woerter');
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(spentOn()).toBe('/admin/woerter');
     expect(text()).toContain('Werkbank-Kopfleiste');
   });
 

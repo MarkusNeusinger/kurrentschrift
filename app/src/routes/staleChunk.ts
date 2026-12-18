@@ -106,15 +106,30 @@ export function releaseAutoReload(pathname: string): void {
  *
  * The decision comes from pure reads, once at mount, so the render stays
  * side-effect free; the write and the reload happen in the effect, and the
- * reload only follows a write that stuck.
+ * reload only follows a write that stuck. Frozen at mount because the write
+ * itself flips `canAutoReload` — a live read would swap the notice for the
+ * manual page in the very render before the reload. "Once at mount" is once
+ * per failing navigation: React Router's boundary resets on a location change
+ * and remounts the error element, even from one failing view straight into
+ * another (pinned in RouteError.test.tsx, "decides afresh …").
  */
 export function useStaleChunkReload(error: unknown): { stale: boolean; reloading: boolean } {
   const { pathname } = useLocation();
   const stale = isChunkLoadError(error);
-  const [reloading] = useState(() => stale && canAutoReload(pathname));
+  const [reloading, setReloading] = useState(() => stale && canAutoReload(pathname));
 
   useEffect(() => {
-    if (reloading && noteAutoReload(pathname)) window.location.reload();
+    if (!reloading) return;
+    if (noteAutoReload(pathname)) {
+      window.location.reload();
+      return;
+    }
+    // The record did not stick, so no reload follows: show the manual page
+    // instead of a notice promising one. From a microtask, not the effect
+    // body: react-hooks/set-state-in-effect bans the synchronous call, which
+    // targets state derived from props — this is a one-off fallback after a
+    // side effect failed, which only the effect can learn.
+    queueMicrotask(() => setReloading(false));
   }, [reloading, pathname]);
 
   return { stale, reloading };

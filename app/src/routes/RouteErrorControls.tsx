@@ -40,8 +40,9 @@ export function ReloadingNotice() {
         {de.common.routeError.reloading}
       </Typography>
       {/* Normally the reload replaces the page long before this shows. It is
-          here for the reload that never comes — the guard skips it when its
-          record does not stick (staleChunk.ts) — so that case ends on a button
+          here for a reload that never comes although the guard asked for it
+          (a record that does not stick skips the notice altogether and gets
+          the manual page — staleChunk.ts), so that case ends on a button
           instead of a sentence promising something that is not happening.
           Same 3 s as the landing's patience line; reduced motion keeps the
           delay and drops the fade. */}
