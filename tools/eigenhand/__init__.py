@@ -38,9 +38,15 @@ that only works after the author remembers to ``set -a; . .env`` is a chain
 that silently files a Fassung without its nib and ink (author, 2026-08-25).
 ``load_dotenv`` never overrides a variable that is already set, so an explicit
 export and the test harness both still win.
+
+It is this checkout's ``.env`` and no other: a bare ``load_dotenv()`` walks up
+the directory tree, so a git worktree without one would borrow the main
+checkout's production token and archive path.
 """
+
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")

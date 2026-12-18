@@ -1,45 +1,45 @@
 # Messjournal — Tintenfolger-Bench (§14)
 
-> **Status (2026-09-13): lebend.** Das Journal der Mess-Kampagne. Seit
+> **Status (2026-12-10): lebend.** Das Journal der Mess-Kampagne. Seit
 > 2026-09-04 eine eigene Datei; bis dahin war es §14 von
-> [`qualitaetsmetrik.md`](qualitaetsmetrik.md), Wort für Wort dieselbe
-> Sektion.
+> [`qualitaetsmetrik.md`](qualitaetsmetrik.md), Wort für Wort dieselbe Sektion.
 >
-> **Diese Datei liest man nicht.** Sie trägt 134 datierte Abschnitte und
-> rund 326 000 Token (`sep13`, gemessen mit `tools.docs_register.entries`
-> und `tools.docs_budget.proxy_tokens`). Der Einstieg ist das **Register**
-> direkt unter der nächsten Überschrift — eine Zeile je
-> Abschnitt mit Datum, Route, Typ · Verdikt und dem Befund in einer Zeile
-> —, und daneben der **Headline-Ledger** mit der Zahlen-Historie samt
-> Fixture-Wurzeln. Beide zusammen kosten rund 28 000 Token; ein einzelner
-> Abschnitt im Median rund 1 900, höchstens rund 5 100 (`sep11`: 5 076 ·
-> 4 901 · 5 057, davor „Laufform LF17 `sep09`" 4 956; gemessen mit
-> `tools.docs_budget.widest_journal_entry`). Wer aus dem Register
-> springt, lädt also weniger als ein Zehntel statt der ganzen Datei —
-> dafür ist sie geteilt.
+> **Diese Datei liest man nicht.** Sie trägt 138 datierte Abschnitte und rund
+> 348 000 Token (`tools.docs_register.entries`, `tools.docs_budget.proxy_tokens`).
+> Der Einstieg ist das **Register** direkt unter der nächsten Überschrift —
+> eine Zeile je Abschnitt mit Datum, Route, Typ · Verdikt und Befund —, daneben
+> der **Headline-Ledger** mit der Zahlen-Historie samt Fixture-Wurzeln. Beide
+> zusammen kosten rund 29 400 Token, ein Abschnitt im Median rund 2 000,
+> höchstens 5 187 („Tintenpfad-Arme `sep11`“): wer aus dem Register springt,
+> lädt also rund ein Zehntel der Datei.
 >
-> **Was gilt (Stand `sep05`).** Der Duell-Stand: Kette **v5** (`aug26`,
-> Kompositions-Soll + Ratsche + Zone 0,55 sind der Default) · Lotse
+> **Was gilt (Stand `sep24b`, bis 2026-12-10 kein neuer Eintrag).**
+> Standard-Folger seit `sep12`: **Tintenpfad** (A45) · Kette **v5**
+> (`aug26`, Kompositions-Soll + Ratsche + Zone 0,55) als Baustein · Lotse
 > **v0.17** (`aug20`) · Lineal **v2.1**/**L-U** (`aug16`/`aug26`) ·
-> Laufform **LF11** („glatte Zeile“, `sep02`), seit dem
-> **LF12**-Write (`sep05`) auf frischer Evidenz und ohne `S`. Die
-> Headline-Zahlen selbst stehen an genau EINER Stelle, im
-> Status-Blockquote von [`qualitaetsmetrik.md`](qualitaetsmetrik.md); der
-> Ledger hier indexiert sie, er mintet sie nicht.
+> Übergänge `exit_trim` (A37, `sep06`) · Laufform **LF11** („glatte
+> Zeile“, `sep02`), seit dem **LF12**-Write (`sep05`) auf frischer Evidenz
+> und ohne `S`, `d`-Zeile neu (A44, `sep10`), Ernte mit Chart-Saat (A38,
+> `sep07`) · Eigenhand: Span-Zuordner `dtw` (`sep20`), Beschriftungszonen
+> als Vorgabe (`sep24`). Die Headline-Zahlen selbst stehen an genau EINER
+> Stelle, im Status-Blockquote von [`qualitaetsmetrik.md`](qualitaetsmetrik.md);
+> der Ledger hier indexiert sie, er mintet sie nicht.
 >
-> **Was offen ist.** Die offenen Arme, die Autorenschritte und die
-> stehenden Rettungswege der Kampagne führt
-> [`../proposals/tintenfolger.md`](../proposals/tintenfolger.md) (§7.9
-> Rettungswege, §7.11 offene Arme) — nicht dieses Journal. Die
+> **Was offen ist.** Zuletzt vorregistriert und nicht gelaufen: „Stufe 3
+> gezielt `sep24b`“ ((a) offen, (b) wartet auf den Bogen B0005) und die
+> „Tintentreue-Kalibrierung `sep20`“; der „Trainingssatz `sep20`“ ist
+> gezogen, aber unvermessen. Offene Arme, Autorenschritte und Rettungswege
+> führt [`../proposals/tintenfolger.md`](../proposals/tintenfolger.md)
+> (§7.9 Rettungswege, §7.11 offene Arme) — nicht dieses Journal. Die
 > Routen-Ledger mit Verdikt je Version stehen auf den Verfahrensseiten
 > ([`verfahren.md`](verfahren.md)). Das Archiv der abgeschlossenen Arme
 > ist [`messjournal-archiv.md`](messjournal-archiv.md) und heute leer.
 >
 > **Nachzieh-Anlass.** Jede Runde (`tracebench`, `wordbench`, Laufform,
-> Übergänge) hängt ihren datierten `###`-Abschnitt ans Dateiende und
-> ergänzt im selben PR ihre Registerzeile, eine bewegte Headline
-> zusätzlich die Ledger-Zeile und die Zeile ihrer Verfahrensseite. Gate:
-> `uv run python -m tools.docs_register check`.
+> Übergänge, Eigenhand) hängt ihren datierten `###`-Abschnitt ans
+> Dateiende und ergänzt im selben PR ihre Registerzeile, eine bewegte
+> Headline zusätzlich die Ledger-Zeile, eine Route mit Verfahrensseite die
+> Zeile dort. Gate: `uv run python -m tools.docs_register check`.
 
 **Warum die Sektionsnummer mitgezogen ist.** Titel und Anker der
 Abschnitte werden im Repo rund 350-mal zitiert, fast immer als „§14
@@ -47,7 +47,11 @@ Abschnitte werden im Repo rund 350-mal zitiert, fast immer als „§14
 dieser Datei. Daraus folgt die Lesehilfe für alles, was unten steht:
 **jede andere §-Nummer im Text meint einen Abschnitt von
 `qualitaetsmetrik.md`** — §15 etwa das Wort-Bench-Re-Baseline vom
-`aug31`, §11b die Vorregistrierungs-Praxis.
+`aug31`, §11b die Vorregistrierungs-Praxis. Ausgenommen sind die
+Nummern aus `../proposals/tintenfolger.md` — §7.x (allen voran §7.9 und
+§7.11), §2.x, §4b und die „Leitplanke von §3“ —, §8a, §8b, §9a aus
+`menschliche-bewertung.md` und §12 („Prüfstein 2“) aus
+`../proposals/eigenhand-erfassung.md`.
 
 **Nachtrag 2026-09-04 zur Platzierungsregel.** Der Satz weiter unten,
 §14 ende an der §15-Überschrift, beschreibt den Stand bis zum Umzug.
@@ -69,7 +73,7 @@ Werkzeuge: `tools/tracebench/`.
 
 ### Register der Einträge (Index, keine Zahl-Heimat)
 
-Diese Sektion trägt 134 datierte Abschnitte und ist die eine Heimat der
+Diese Sektion trägt 138 datierte Abschnitte und ist die eine Heimat der
 Kampagnen-Zahlen; die Tabelle hier ist ihr **Index** — sie wiederholt
 keine Zahl, sie zeigt, wo eine steht. Ihre Reihenfolge ist die der
 Datei, also die Reihenfolge, in der die Abschnitte angehängt wurden; die

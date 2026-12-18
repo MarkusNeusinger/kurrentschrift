@@ -7,8 +7,8 @@
   when one grows past its budget. The list is READ OUT of `CLAUDE.md` rather
   than copied into the tool, so adding a bullet moves the measured sum instead
   of quietly widening the list. It also checks the three things that make the
-  cheap path actually cheap: a `lebend` doc over ~10 000 tokens carries a Stand
-  block of at least 12 lines dated within 30 days, `docs/index.md` holds
+  cheap path actually cheap: a `lebend` doc over ~10 000 tokens carries a dated
+  Stand block of 12 to 40 lines, `docs/index.md` holds
   exactly one row per `.md` file under `docs/`, and every relative markdown
   link and `#anchor` in the repo resolves. Tokens are counted by a
   deterministic proxy shipped with the tool rather than by `tiktoken`: the job

@@ -184,6 +184,33 @@ async def test_health_reports_the_verdict_for_the_request_it_was_asked_with(api:
     assert await verdict({ORIGIN_SECRET_HEADER: "wrong"}) == "mismatch"
 
 
+# The secret with its last byte swapped for 0xE9 — same length, one byte above
+# 0x7F. Sent as raw bytes: the header value a hostile caller puts on the wire,
+# which the app sees latin-1-decoded as a `str` holding "é".
+NON_ASCII = SECRET[:-1].encode() + b"\xe9"
+
+
+async def test_a_non_ascii_header_is_a_403_not_a_500(api: Harness, armed):
+    """`secrets.compare_digest` raises `TypeError` for a `str` with a character
+    above U+007F, so one such byte turned the gate's cheap 403 into an
+    unhandled 500 — available to anyone without a credential, and logged with
+    a traceback every time. The compare runs on bytes now
+    (`api/secret_compare.py`)."""
+    await api.seed_style_and_source()
+
+    res = await api.client.request("GET", "/styles", headers={ORIGIN_SECRET_HEADER: NON_ASCII})
+    assert res.status == 403
+    assert res.headers["cache-control"] == "private, no-store"
+
+
+async def test_health_calls_a_non_ascii_header_a_mismatch_not_a_500(api: Harness, armed):
+    """`/health` is exempt from the gate but reports its verdict for the request
+    it was asked with — the same compare, so it raised the same 500."""
+    res = await api.client.request("GET", "/health", headers={ORIGIN_SECRET_HEADER: NON_ASCII})
+    assert res.status == 200
+    assert res.json()["origin_gate"] == "mismatch"
+
+
 async def test_a_trailing_newline_in_the_secret_cannot_lock_everyone_out(monkeypatch, api: Harness):
     """The ADMIN_TOKEN incident of 2026-08, one secret later: a value created
     with `echo` carries a newline, Cloud Run injects the bytes verbatim, and an

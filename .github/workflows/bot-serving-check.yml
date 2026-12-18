@@ -237,8 +237,10 @@ jobs:
 
           # The machine files must be served directly, never proxied to the
           # seo backend — including for a mapped crawler UA, which is the whole
-          # point of the `location =` bypasses.
-          check "$GOOGLEBOT"   "$ORIGIN/robots.txt" "User-agent: Bytespider"
+          # point of the `location =` bypasses. The robots.txt marker is the
+          # Sitemap line: the API's own robots.txt has none, while it shares
+          # `User-agent: *` and `Allow: /` with the site's file.
+          check "$GOOGLEBOT"   "$ORIGIN/robots.txt" "Sitemap: https://kurrentschrift.ink/sitemap.xml"
           check "$GOOGLEBOT"   "$ORIGIN/llms.txt"   "# kurrentschrift.ink"
           check "$CHATGPTUSER" "$ORIGIN/llms.txt"   "# kurrentschrift.ink"
           check "$GOOGLEBOT"   "$ORIGIN/sitemap.xml" "<urlset"

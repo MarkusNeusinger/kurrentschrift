@@ -49,7 +49,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
 
@@ -57,22 +57,31 @@ jobs:
         run: uv python install
 
       - name: Install dependencies
+        id: deps
         run: uv sync --extra dev --extra test --frozen
 
+      # Lint, format and tests each report a verdict of their own: once the
+      # dependencies are in, the format check and pytest run whatever the step
+      # before them found, and any red step still fails the job. Chained by
+      # the implicit success(), a lint failure skipped the suite, so the
+      # fourteen other updates in the group PR that brought ruff 0.17 (#687)
+      # were never tested in CI.
       - name: Ruff lint
         run: uv run ruff check --output-format=github .
 
       - name: Ruff format
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: uv run ruff format --check .
 
       - name: Pytest
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: uv run pytest --cov=core --cov=api --cov-report=xml
 
       - name: Upload coverage to Codecov
         # Skip on fork PRs (CODECOV_TOKEN is not exposed to them). fail_ci_if_error
         # stays false so a missing token / codecov hiccup never reds CI.
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage.xml
@@ -105,7 +114,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
 
@@ -150,7 +159,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # 22 = active LTS (Node 20 reached end-of-life 2026-04-30).
           node-version: 22
@@ -172,7 +181,7 @@ jobs:
 
       - name: Upload frontend coverage to Codecov
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./app/coverage/coverage-final.json
@@ -209,7 +218,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Set up Python
         run: uv python install
@@ -239,7 +248,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Set up Python
         run: uv python install
@@ -265,9 +274,16 @@ jobs:
     # 2026-09-04 that number was 110 997 tokens — grown one paragraph at a time,
     # noticed only when somebody measured it. #521 and #524 brought it to 53 865;
     # this job is what keeps it there. It also checks the three things that make
-    # the cheap path actually cheap: a large `lebend` doc carries a Stand block
-    # with a date no older than a month, the map in docs/index.md has exactly one
-    # row per file, and every relative link and `#anchor` in the repo resolves.
+    # the cheap path actually cheap: a large `lebend` doc carries a dated Stand
+    # block of 12 to 40 lines, the map in docs/index.md has exactly one row per
+    # file, and every relative link and `#anchor` in the repo resolves.
+    #
+    # What it does NOT check, since 2026-12-10, is how OLD that Stand block is:
+    # a date crosses its 30-day limit because the calendar moved, not because a
+    # diff did, so a gate on it goes red for every pull request at once. The age
+    # is asked once a week by .github/workflows/docs-freshness.yml, which keeps
+    # an issue; the incident behind the move is rule 5 of tools/docs_budget's
+    # docstring.
     #
     # Standard library only (it ships its own token proxy rather than pulling
     # tiktoken, which would download its BPE table on every run), so nothing is
@@ -276,12 +292,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Set up Python
         run: uv python install
 
-      - name: Reading paths inside their budget, Stand blocks fresh, every jump landing
+      - name: Reading paths inside their budget, Stand blocks well-formed, every jump landing
         run: uv run --no-project python -m tools.docs_budget check
 
       # Printed unconditionally: the table is what someone reads when the gate
@@ -306,14 +322,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # push: false — nothing here reaches a registry; Cloud Build still owns the
       # published image. load: true puts the result into the local daemon so the
       # smoke below can actually run it. The GHA cache keeps the repeat builds of
       # an unchanged Dockerfile at seconds instead of minutes.
       - name: Build the API image
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: api/Dockerfile
@@ -453,12 +469,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Its own cache scope: this image shares no layer with the API's, and one
       # shared scope would have them evicting each other.
       - name: Build the app image
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: app
           file: app/Dockerfile

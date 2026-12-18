@@ -63,16 +63,25 @@ AI_AGENTS: tuple[tuple[str, str, str], ...] = (
     ("notebooklm", "gemini", "user_directed"),
     ("google-agent", "gemini", "user_directed"),
     ("googleagent", "gemini", "user_directed"),
+    # Builds Vertex AI agents' grounding on the site owner's request. Before
+    # the google entries; it contains neither "googlebot" nor "googleother".
+    ("google-cloudvertexbot", "gemini", "index"),
     ("mistralai-user", "mistral", "user_directed"),
     ("mistralai-index", "mistral", "index"),
     ("meta-externalfetcher", "meta", "user_directed"),
     ("meta-webindexer", "meta", "index"),
+    ("meta-externalagent", "meta", "training"),
     ("duckassistbot", "duckduckgo", "user_directed"),
     ("amzn-user", "amazon", "user_directed"),
     ("amzn-searchbot", "amazon", "index"),
+    ("amazonbot", "amazon", "index"),
     ("grok-deepsearch", "grok", "user_directed"),
     ("grokbot", "grok", "user_directed"),
     ("xai-grok", "grok", "user_directed"),
+    # xAI's search index. Before the bare "xai" below, which would otherwise
+    # record it as a user-directed fetch (a live sample in anyplot did exactly
+    # that).
+    ("xai-searchbot", "grok", "index"),
     # The bare tokens the nginx map already serves (`~*grok`, `~*xai`): xAI's
     # fetcher was seen sending plain "Grok" (anyplot's AI-access audit,
     # 2026-08-19) and "xAI-Bot" without the grok substring (here, 2026-08-28).
@@ -83,9 +92,41 @@ AI_AGENTS: tuple[tuple[str, str, str], ...] = (
     ("xai", "grok", "user_directed"),
     ("youbot", "you", "index"),
     ("cohere-ai", "cohere", "user_directed"),
+    # AI search indexes and training corpora that nginx does not prerender
+    # (its `$is_bot` map leaves them on the SPA shell), so they are recorded
+    # here only when they fetch an asset from the API itself (`asset_fetch`,
+    # below). Bytespider is a welcome training crawler since the robots.txt
+    # policy opened to every crawler. Keenable documents Keenable-User (a
+    # person's agent asked) and Keenable-SearchBot; the bare token also catches
+    # the "KeenableBot" UA seen in anyplot's request log.
+    ("exasearchbot", "exa", "index"),
+    ("keenable-user", "keenable", "user_directed"),
+    ("keenable", "keenable", "index"),
+    # Parallel documents Shap-User (a person's agent asked for one page) and
+    # ShapBot, which indexes pages for its web APIs. ShapBot runs a browser
+    # (Lightpanda), so the shell serves it the page: each of its page reads is
+    # followed by the app's own API reads under the same user agent.
+    ("shap-user", "parallel", "user_directed"),
+    ("shapbot", "parallel", "index"),
+    ("bytespider", "bytedance", "training"),
+    ("ccbot", "commoncrawl", "training"),
+    # SEO tools: crawlers that index the web for search-marketing products.
+    # HaloBot is Haloscan's. These six the nginx map does prerender, by the
+    # same tokens, so their page reads are recorded like an assistant's.
+    ("semrushbot", "semrush", "seo"),
+    ("ahrefsbot", "ahrefs", "seo"),
+    ("dataforseobot", "dataforseo", "seo"),
+    ("mj12bot", "majestic", "seo"),
+    ("dotbot", "moz", "seo"),
+    ("halobot", "haloscan", "seo"),
     # Classic search crawlers. Worth recording for the same reason the AI ones
     # are: crawl frequency per engine is otherwise only visible by sampling
     # Search Console's URL inspection one URL at a time.
+    # Sogou by its spider's full token: its mobile browser, which people use,
+    # also carries "sogou".
+    ("qwantbot", "qwant", "search"),
+    ("petalbot", "huawei", "search"),
+    ("sogou web spider", "sogou", "search"),
     ("google-inspectiontool", "google", "inspection"),
     ("googleother", "google", "search"),
     ("googlebot", "google", "search"),
@@ -154,8 +195,8 @@ def track_bot_fetch(request: Request, path: str, status: int) -> None:
     Non-agent traffic is ignored, so humans and unclassified bots cost nothing
     beyond a substring scan. The `kind` prop is the one that answers the
     question worth asking — `user_directed` means a person asked their
-    assistant to open this page, which is a reader; `search`, `index` and
-    `training` are machines building a corpus with nobody waiting.
+    assistant to open this page, which is a reader; `search`, `index`,
+    `training` and `seo` are machines building a corpus with nobody waiting.
 
     Args:
         request: FastAPI request, for the UA and forwarded IP

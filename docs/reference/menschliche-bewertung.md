@@ -1,6 +1,6 @@
 # Menschliche Bewertung — der blinde Urteilsdurchgang über die Fits
 
-> **Status (2026-09-20): lebend.** Beschreibt das Instrument
+> **Status (2026-12-10): lebend.** Beschreibt das Instrument
 > ([`tools/humanbench`](../../tools/humanbench)) und das Verfahren eines
 > Bewertungsdurchgangs — **die Methode, nicht die Ergebnisse**. Zahlen und
 > Verdikte einer Runde wohnen in [`messjournal.md`](messjournal.md) §14.
@@ -12,34 +12,34 @@
 > eine gefolgte [BAHN](#ein-arm-kann-auch-eine-bahn-sein--dann-ist-die-frage-wieder-die-genauigkeit)
 > sein darf — dann Genauigkeitsfrage, seit `sep09` wahlweise im
 > [AUSSCHNITT](#34a-die-ausschnitt-anzeige-den-ort-zeigen-statt-ihn-im-wort-verstecken) —,
-> und seit 2026-09-20 der **Streifen-Modus**
-> ([§8b](#8b-der-streifen-modus--die-kalibrierfrage-der-tintentreue)): der
-> Kalibrier-Durchgang über die eigenen Wortkästen, eigene Frage, eigener
-> Kategoriensatz, Abbildung auf die drei Ampelstufen. Geurteilt wird **blind**
-> gegen die sechsteilige Fehler-Taxonomie ([§2](#2-die-fehler-taxonomie)); die
-> Konstruktionsregeln stehen neben dem Fehlerfall, für den sie eingeführt
-> wurden ([§3](#3-die-konstruktionsregeln-des-instruments)), der Auswerteplan
-> wird vor den Labels festgeschrieben ([§4](#4-die-vorregistrierung)),
-> aufbewahrt wird nur, was §6 nennt. Seit 2026-09-06 steht der **Leitsatz des
-> Autors** dazu
-> ([§9a](#9a-der-leitsatz-das-auge-misst-stetigkeit-die-lineale-messen-abstand)):
+> und seit 2026-09-20 der **Streifen-Modus**, der Kalibrier-Durchgang über die
+> eigenen Wortkästen — eigene Frage, eigener Kategoriensatz, Abbildung auf die
+> drei Ampelstufen ([§8b](#8b-der-streifen-modus--die-kalibrierfrage-der-tintentreue)).
+> Geurteilt wird **blind**, im Einzelbuchstaben-Durchgang gegen die sechsteilige
+> Fehler-Taxonomie ([§2](#2-die-fehler-taxonomie)); die Konstruktionsregeln stehen
+> neben ihrem Fehlerfall ([§3](#3-die-konstruktionsregeln-des-instruments)), der
+> Auswerteplan wird vor den Labels festgeschrieben ([§4](#4-die-vorregistrierung)),
+> aufbewahrt wird nur, was §6 nennt. Seit 2026-09-06 gilt der **Leitsatz des
+> Autors** ([§9a](#9a-der-leitsatz-das-auge-misst-stetigkeit-die-lineale-messen-abstand)):
 > das Auge liest Stetigkeit, die Lineale lesen Abstand — der Grund, warum
 > zwei Wortrunden gegen die Zahlen ausgehen konnten.
 >
 > **Was seither passiert ist.** Die erste Wortrunde (`sep02`) hat dem Dokument
 > §3.6b eingetragen; die Runden 5 (J4) und 6 (J5) haben §9a ausgelöst; Runde 7
-> (J6) hat die **Sichtbarkeitsschwelle** beziffert, die erste BAHN-Runde 9
-> (K-E, `sep09`) sie relativiert (beides §8a). Zahlen: `messjournal.md` §14.
+> (J6) hat die **Sichtbarkeitsschwelle** beziffert, die erste BAHN-Runde 9 (K-E,
+> `sep09`) sie relativiert (beides §8a). Seit #649 keine Änderung, keine Runde.
 >
-> **Was offen ist.** Die bekannten Grenzen des Verfahrens — was ein
-> blinder Durchgang grundsätzlich nicht entscheidet — stehen in
-> [§9](#9-bekannte-grenzen). Eine Runde, deren Aufbau davon abweicht,
-> gehört vorher hierhin, nicht hinterher.
+> **Was offen ist.** Gebaut, aber nie geurteilt: der AUSSCHNITT (nur in Runde 11,
+> K-G, die ungeurteilt blieb) und der Streifen-Modus, dessen Runde aussteht — sie
+> braucht 30 unter Format 2 gemessene Kästen, `SCHWELLEN_JE_HAND` ist leer; ob eine
+> gezeichnete Bahn hineingehört, ist Frage 34 in `admin-redesign.md` §15.7. Was ein
+> blinder Durchgang grundsätzlich nicht entscheidet, steht in [§9](#9-bekannte-grenzen);
+> eine Runde, deren Aufbau vom Beschriebenen abweicht, gehört vorher hierhin.
 >
 > **Nachzieh-Anlass.** Jede Änderung am Instrument (Kategorien in `page.py`
 > — `CATEGORIES`/`STRIP_CATEGORIES` —, Stichproben- und Wiederholungsregeln
-> in `build.py` bzw. `tintentreue_calibration.py`, Darstellung, neue Modi,
-> CLI) und jede Runde, deren Aufbau vom hier beschriebenen abweicht.
+> in `build.py` bzw. `tools/eigenhand/tintentreue_calibration.py`, Darstellung,
+> neue Modi, CLI) und jede Runde, deren Aufbau vom hier beschriebenen abweicht.
 
 Diese Datei existiert, damit eine Wiederholung ein **Nachbau** ist und keine
 Neuplanung. Jede Regel hier hat eine Runde gekostet; sie steht mit ihrer
@@ -47,7 +47,8 @@ Begründung da, weil eine Regel ohne ihren Fehlerfall das Erste ist, was eine
 spätere Überarbeitung als Ballast entfernt.
 
 Die **Befunde** eines Durchgangs gehören nicht hierher, sondern in
-[`qualitaetsmetrik.md`](qualitaetsmetrik.md) §9 — dort stehen die Metriken,
+[`messjournal.md`](messjournal.md) §14; die der Kategorien-Runden 01/02 stehen
+in [`qualitaetsmetrik.md`](qualitaetsmetrik.md) §9–§10, neben den Metriken,
 gegen die die Urteile gehalten werden. Hier steht nur, wie die Urteile
 zustande kommen.
 
@@ -862,7 +863,7 @@ Kennzahl ihr Maximum hat).
 ### Schritt 6 — Aufbewahren
 
 Urteile, Plan, Auswertung und Stempel sichern (§6), die Befunde nach
-[`qualitaetsmetrik.md`](qualitaetsmetrik.md) §9 schreiben.
+[`messjournal.md`](messjournal.md) §14 schreiben.
 
 ---
 
@@ -889,7 +890,8 @@ Urteile, Plan, Auswertung und Stempel sichern (§6), die Befunde nach
   Arm gewonnen hat. Ihre `--json`-Ausgabe gehört deshalb mit ins Archiv.
 * **der Stempel** (`provenance.json`) — Parameter und Zählungen, keine
   Geometrie.
-* **diese Methodendoku**; die Befunde in `qualitaetsmetrik.md` §9.
+* **diese Methodendoku**; die Befunde in `messjournal.md` §14 (die der
+  Kategorien-Runden 01/02 in `qualitaetsmetrik.md` §9–§10).
 
 **Nicht committet** (bleibt unter `temp/`, git-ignoriert):
 
@@ -1905,8 +1907,9 @@ nicht, und dieser Abschnitt macht ihn zu keinem.
 ## Querverweise
 
 - [`qualitaetsmetrik.md`](qualitaetsmetrik.md) — die automatischen Metriken,
-  gegen die die Urteile gehalten werden; die Befunde eines Durchgangs gehören
-  dorthin (§9), die Methode hierher
+  gegen die die Urteile gehalten werden, dazu die Befunde der Kategorien-Runden
+  01/02 (§9–§10); die Befunde aller späteren Durchgänge stehen in
+  [`messjournal.md`](messjournal.md) §14, die Methode hierher
 - [`werkzeuge.md`](werkzeuge.md) — Einstieg in die Dev-Tools unter `tools/`
 - [`quellen-und-rechte.md`](quellen-und-rechte.md) §5 — der
   Open-Core-Vorbehalt, aus dem §6 folgt

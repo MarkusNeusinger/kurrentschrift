@@ -186,7 +186,8 @@ steps:
         curl -fsS $$RETRY "$${HDR[@]}" -A "$$GOOGLEBOT" "$$URL/" | grep -q '<!-- kurrentschrift.ink prerender -->'
         # The machine files must come from the `location =` bypasses, not the
         # proxy — and llms.txt carries UTF-8 punctuation that needs the charset.
-        curl -fsS $$RETRY "$${HDR[@]}" -A "$$GOOGLEBOT" "$$URL/robots.txt" | grep -q 'User-agent: Bytespider'
+        # Sitemap line: only the site's robots.txt has it (the API's shares `User-agent: *`).
+        curl -fsS $$RETRY "$${HDR[@]}" -A "$$GOOGLEBOT" "$$URL/robots.txt" | grep -qF 'Sitemap: https://kurrentschrift.ink/sitemap.xml'
         ct=$$(curl -fsS $$RETRY "$${HDR[@]}" -A "$$GOOGLEBOT" -o /dev/null -w '%{content_type}' "$$URL/llms.txt")
         case "$$ct" in
           *charset=utf-8*) ;;

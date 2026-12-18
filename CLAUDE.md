@@ -95,9 +95,13 @@ updates its owning doc in the same PR.
 api.main:app --reload --port 8000` · `cd app && npm install --no-audit --no-fund && npm run dev`
 (`/api` proxy on :3000; `.claude/commands/start.md`). **Never `alembic upgrade
 head` as a setup step** — there is no local DB, so that runs DDL against the
-shared Cloud SQL instance (`alembic/env.py` calls `load_dotenv()`); schema
+shared Cloud SQL instance (`alembic/env.py` loads the checkout's `.env`); schema
 changes ride the `kurrentschrift-migrate` job, verified first via
-`/verify-migrations`. Admin writes locally need
+`/verify-migrations`. **`.env` is read only from the checkout root** — every
+reader names `<root>/.env` and none walks up the tree (pinned by
+`tests/test_dotenv_path.py`, as in anyplot #12105) — so a git worktree without
+its own `.env` has no database; working against the shared DB from there is a
+deliberate `export DATABASE_URL=…`, never a default. Admin writes locally need
 `ADMIN_TOKEN` + matching `VITE_ADMIN_TOKEN`. Against the DEPLOYED API the
 header works ONLY via `https://api.kurrentschrift.ink` (the apex 302s at the
 Access edge); never create a secret version with `echo` (trailing newline).
@@ -150,7 +154,7 @@ The design is already settled in the docs; do not re-litigate decisions that hav
 - `docs/reference/write-api.md` — the public render endpoints `/write/glyphs`, `/write/glyphs/{glyph_key}` + `/write/word` (shaping → composition → payload, cache behaviour, `missing` semantics); anyone changing a `/write/*` route must update it
 - `docs/reference/frontend-stack.md` — React+Vite+MUI build, deploy, auth, route map
 - `docs/reference/quiz-wortbank.md` — the reading-quiz word bank: sources, the pin+runtime distractor model, Fugen-marker rules, extension workflow
-- `docs/reference/crawler-richtlinie.md` — who may read the site: everything is open — search, AI retrieval/citation AND training (`ai-train=yes`, decision 2026-08-28) — except Bytespider; the open-core reservation is enforced by the API's auth gate, never by robots (`tests/test_api_public_surface.py` pins the public/reserved split of every GET route; the API host's own `robots.txt` keeps the `/write` renders out of training), `app/public/robots.txt` carries the full policy (single source of truth, same shape as anyplot's), Cloudflare AI Crawl Control is the enforcement layer; crawlers get PRERENDERED pages (the nginx `$is_bot` map is anyplot's verbatim — change both files in the same breath; `app/src/lib/seo/prerender.ts` → committed `app/prerender/`, served by the API's `/seo-proxy`, guarded daily by `bot-serving-check.yml`); read before touching `robots.txt`/`llms.txt`/`nginx.conf` or answering a crawler question
+- `docs/reference/crawler-richtlinie.md` — who may read the site: every crawler, Bytespider included since 2026-12-10 — search, AI retrieval/citation AND training (`ai-train=yes`, decision 2026-08-28); the open-core reservation is enforced by the API's auth gate, never by robots (`tests/test_api_public_surface.py` pins the public/reserved split of every GET route; the API host's own `robots.txt` keeps the `/write` renders out of training), `app/public/robots.txt` carries the full policy (single source of truth, same shape as anyplot's), Cloudflare AI Crawl Control is the enforcement layer; crawlers get PRERENDERED pages (the nginx `$is_bot` map is anyplot's verbatim — change both files in the same breath; `app/src/lib/seo/prerender.ts` → committed `app/prerender/`, served by the API's `/seo-proxy`, guarded daily by `bot-serving-check.yml`); read before touching `robots.txt`/`llms.txt`/`nginx.conf` or answering a crawler question
 - `docs/concepts/design-system.md` — the binding build spec for the public UI: colour tokens, the 19px type ladder (variants + Playfair-600 heading rule), the PageContainer width system (760/1152/1280) + Prose ~66-char reading measure, the surface rule (identity = paper, work surfaces white), navigation/IA (three areas + hubs), component inventory. Read before any public-page styling; pairs with `style-guide.md` (rationale/history).
 - `docs/schriftkunde/` — source-backed script facts (lineature, Schräglage convention 90°=upright, nib types, per-script data incl. the measured Loth-1866 slant ~50° vs. 60–70° for Kurrent um 1900)
 

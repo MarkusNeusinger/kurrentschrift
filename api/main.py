@@ -1,12 +1,19 @@
 """FastAPI entry point — lifespan-managed DB + router registration.
 
-Load `.env` FIRST so all subsequent imports see DATABASE_URL etc.
+Load the checkout's `.env` FIRST so all subsequent imports see DATABASE_URL etc.
 """
 
-from dotenv import load_dotenv  # noqa: I001
+from pathlib import Path
+
+from dotenv import load_dotenv
 
 
-load_dotenv()
+# This checkout's .env only, named explicitly: a bare load_dotenv() walks up
+# from this file, so a git worktree without a .env of its own would load the
+# main checkout's — whose DATABASE_URL is the shared production database. An
+# exported variable wins (override=False); the throwaway stack of
+# /verify-frontend §1b relies on that.
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 import logging  # noqa: E402
 from contextlib import asynccontextmanager  # noqa: E402
@@ -251,7 +258,11 @@ app.add_middleware(
     # dev — so this changes nothing there; it is here so the token does not go
     # missing the day the workbench is served from anywhere else, which would
     # look like „saving is broken" and nowhere like a CORS setting.
-    expose_headers=["ETag"],
+    # `Retry-After` for the PUBLIC pages, which do read cross-origin (the `api.`
+    # host): the SPA's client waits at least as long as a 429 asks
+    # (api/rate_limit.py) instead of failing the page, and without this it saw
+    # the 429 but not the wait.
+    expose_headers=["ETag", "Retry-After"],
 )
 
 

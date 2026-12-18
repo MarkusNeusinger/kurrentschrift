@@ -1,8 +1,12 @@
 # Glossar — Fachbegriffe und Repo-Redewendungen
 
-> **Status (2026-09-04): lebend.** Nachschlagewerk über die Begriffe, die
-> in `docs/`, in Issues/PRs und in der Admin-Oberfläche vorkommen — über
-> 300 Einträge, rund 57 000 Token.
+> **Status (2026-12-10): lebend.** Nachschlagewerk über die Begriffe, die
+> in `docs/`, in Issues/PRs und in der Admin-Oberfläche vorkommen — rund
+> 380 Einträge (knapp 470 Begriffe im Schnellindex), rund 107 000 Token.
+> Am 2026-12-10 gegen den Baum nachgelesen: die Pfad-, Konstanten- und
+> Routen-Anker lösen auf (ausgenommen Arbeitsnamen geplanter Einträge und
+> gitignorte Laufzeit-Wurzeln); seit dem 2026-09-25 ruhte der Code bis auf
+> Abhängigkeits-Updates.
 >
 > **Diese Datei liest man nicht am Stück.** Sie ist die
 > **Nachschlage-Instanz**: Einstieg ist der alphabetische
@@ -12,13 +16,19 @@
 > Werkbank & Prozess · **§6** Extern/Forschung · **§7** Öffentliche
 > Seiten). Für den Einstieg in eine Sitzung steht seit 2026-09-04 die
 > Kurzfassung [`kurzglossar.md`](kurzglossar.md) auf der Pflichtlektüre —
-> 98 Einträge, je ein bis zwei Sätze, jeder mit dem Sprung hierher; sie
+> 122 Einträge, je ein bis zwei Sätze, jeder mit dem Sprung hierher; sie
 > ersetzt dieses Glossar nicht, sie ersetzt nur das Am-Stück-Lesen.
 >
 > **Was ein Eintrag verspricht.** Einen allgemeinverständlichen Teil ohne
 > Vorkenntnisse und, wo es etwas zu verankern gibt, den Modul-, Formel-
 > oder Konstantennamen zum Weitergraben. Kein API-Verzeichnis: aufgenommen
 > ist, was ein Leser in Prosa, Issue oder UI antrifft.
+>
+> **Was offen ist:** Ein Eintrag mit „(geplant)“ benennt einen Plan, keinen
+> Code — gesammelt vor allem im Unterblock
+> [Admin-Redesign](#admin-redesign-geplant-2026-09-17) von §5 (die Pläne
+> `admin-redesign.md` und `freigabe-maschine.md`); die Marke fällt in dem
+> PR, der den Begriff in Code bringt.
 >
 > **Nachzieh-Pflicht: jedes Doc und jeder PR, der einen neuen Fachbegriff
 > oder eine neue Kennzahl prägt, legt im selben Zug einen Eintrag hier an**
@@ -62,7 +72,7 @@ Die Ziffer nennt den Themenblock unten: **§1** Schrift & Paläografie ·
 - **C** — CER §6 · Chamfer-Distanz §4 · Changelog-Fragment §5 · Chart §2 · Chart-Saat §4 · Chor (geplant) §4 · Chronik (tracebench) §4 · Cusp-Connector §3
 - **D** — dconn §4 · Deckung §3 · Deckungslücke §3 · Doppel-X-Duplikat §4 · Doppelstrich-Evidenz (→ Strang-Dekodierung) §3 · Drei Rollen (Tafel · Platte · Eigenhand) §2 · Duell-Ansicht §4 · Duell-Namen §4 · degenerierte Solves §3 · Degeneriewächter §3 · d_end (verworfen) §4 · Dice §4 · Dissektion §2 · doff §4 · dspan §4 · DTW §6 · dtw_xh §4 · Duktus §1 · Duktus-Prior §1 · Durchstoß-Kriterium §4
 - **E** — Ebenen-Token §5 · Echtheitsfrage §4 · Ecke statt Bogen (→ Strang-Dekodierung) §3 · EDT §3 · Eigenhand-Buchführung §5 · Eigenhand-Erfassung §5 · Eigner-Regel (→ Apply-Guard) §2 · Eingabestufen (Streifen-Folger) §5 · Einrichtungs-Wizard §5 · Endblende (Laufform) §2 · Entdrillung §4 · Entwurfsnetz des Wizards §5 · Ernte §2 · Ernte-Fixpunkt §4 · Erstbeleg-Quote (→ Bestandsbericht) §5 · extrapoliertes Landmark-Ziel §3
-- **F** — Fassung (Eigenhand) §5 · Fleckenmaske §5 · Feder-Entfaltung §3 · Formglätte §3 · Federprobe §7 · Federtypen §1 · Federwinkel §1 · Fehler-Taxonomie §4 · Fehlerschicht (`apiErrorText`) §5 · Feinschliff (geplant) §4 · Fenster-Versatz §4 · FID §6 · Fokusring (`focusRing`) §5 · Fixture-Wurzel §4 · Folger-Schalter der Ernte (`--follower`) §4 · Form-Abstand (Laufform) §2 · Frame-Gate (`frame_stale`) §4 · Freigabe-Maschine (geplant) §5 · Fremdtinte §3 · Frozen-Reference-Regel §4 · Fuge §1 · Fußwende §2 · Fußzeilen-Lift (`useFooterLift`) §5
+- **F** — Fassung (Eigenhand) §5 · Fleckenmaske §5 · Feder-Entfaltung §3 · Formglätte §3 · Federprobe §7 · Federtypen §1 · Federwinkel §1 · Fehler-Taxonomie §4 · Fehlerschicht (`apiErrorText`) §5 · Feinschliff §4 · Fenster-Versatz §4 · FID §6 · Fokusring (`focusRing`) §5 · Fixture-Wurzel §4 · Folger-Schalter der Ernte (`--follower`) §4 · Form-Abstand (Laufform) §2 · Frame-Gate (`frame_stale`) §4 · Freigabe-Maschine (geplant) §5 · Fremdtinte §3 · Frozen-Reference-Regel §4 · Fuge §1 · Fußwende §2 · Fußzeilen-Lift (`useFooterLift`) §5
 - **G** — Gate-Status (geplant) §5 · Gauß-Verschiebung §3 · G1-/G2-Stetigkeit §6 · gefüllte Ringe §4 · gen_chamfer §4 · grid_step_crop_px §4 · Gewackel §4 · Girlande §2 · Glätte-Sensor §2 · Gleichzug §1 · Gleichzug-Audit §4 · glyph_key §2 · Gradientenzerlegung §4 · Grauwert-Stopp (→ Strang-Dekodierung) §3 · Grundstrich/Haarstrich §1 · Grundtafel §7 · Grundwortschatz (Eigenhand) §5 · gut (`G`) §4 · Gute-Fortsetzung §4
 - **H** — H0–H5 §5 · Haken-Spitze (→ Strang-Dekodierung) §3 · Hand §2 · Hand-Stil-Kopplung §5 · Hand-Überschuss §4 · HTG §6 · HTR §6 · Huber-Kappung §3 · humanbench §4 · HWD §6
 - **I** — IndexNow §2 · Ink gap §3 · Instance §2 · Isochronie §6 · Iterationsdeckel §3
@@ -80,7 +90,7 @@ Die Ziffer nennt den Themenblock unten: **§1** Schrift & Paläografie ·
 - **U** — Umbruch der Federprobe §7 · Unantastbare Lineatur §7 · Unstetigkeits-Preis §3 · Unstetigkeits-Sensor §4 · Unteransicht (Eigenhand) §5 · Unvollständige Wortprobe §5
 - **Ü** — Übergabekarte §5 · Übergang §2 · Übergangs-Generator §2 · Übergangsraum §5 · Überlappungsterm §3 · Übungsblatt §7 · understanding §5
 - **V** — Variante §2 · Varianten-Band (geplant) §5 · Verbinder-Mitschnitt §4 · Vergleichsstreifen (geplant) §5 · Vereinfachungs-Gate §5 · Verfahrensseite §4 · Vier Augen (geplant) §4 · Vereinigungsfenster §3 · Verlässlichkeitsschranke §4 · Verschmelzungs-Anzeiger §4 · Verworfen §5 · Vorkommensschranke §2 · Vorlage §2 · Vorregistrierung §4 · Vorschlag (Streifen-Befund) §5 · Vorschub-Kalibrierung §2 · Vorschrift §1
-- **W** — W1–W6 §5 · Wachstumsschleife (Eigenhand) (geplant) §5 · Wackler §4 · Warp §3 · Wellen-Basis §3 · Werkbank §5 · wordbench/glyphbench/pairlab/chainbench §4 · work_items §5 · Wort-Ausschnitt (Eigenhand) §5 · Wortkasten (Admin-Redesign, geplant) §5 · Wort-Editor §5 · Wortrunde (humanbench) §4 · Wort-Tintenlücke §2 · Wort-Trace §2 · Wortvorrat §5 · Wurzel-Digest (`root_digest`) §4
+- **W** — W1–W6 §5 · Wachstumsschleife (Eigenhand) (geplant) §5 · Wächter-Ausgang §4 · Wackler §4 · Warp §3 · Wellen-Basis §3 · Werkbank §5 · wordbench/glyphbench/pairlab/chainbench §4 · work_items §5 · Wort-Ausschnitt (Eigenhand) §5 · Wortkasten (Admin-Redesign) §5 · Wort-Editor §5 · Wortrunde (humanbench) §4 · Wort-Tintenlücke §2 · Wort-Trace §2 · Wortvorrat §5 · Wurzel-Digest (`root_digest`) §4
 - **X** — x-Höhe (`xh`) §1
 - **Z** — Zeichenbreiten-Mittel (`AVG_ADVANCE_UNITS`) §7 · Zeilen-Gate (Laufform) §2 · Zeilenmarke §7 · Zelle einsetzen §5 · Ziehung (→ Rückhaltemenge (Eigenhand)) §5 · zirkuläres Kriterium §4 · zonale Rückweisung (`zonal`) §3 · „Zug um Zug“ §7 · Zwei Stillen (Leerzustands-Regel) §5 · Zwei-Drittel-Gesetz §6 · Zwei-Züge-Modell §4 · Zögling (geplant) §4
 
@@ -1135,7 +1145,9 @@ Server-Block **und** in jedem `location` mit eigenem `add_header` per
 bekommen je öffentliche Route eine zur Build-Zeit aus dem Locale-Katalog
 gerenderte HTML-Seite statt der leeren SPA-Hülle; Menschen bekommen
 unter derselben URL die App. Erkannt am User-Agent (`$is_bot`-Map in
-`app/nginx.conf`, wortgleich mit anyplot), bedient vom API-Host
+`app/nginx.conf`, wortgleich mit anyplot; ein Eintrag nennt den
+Vorschau-Fetcher einer App, nie die App, denn deren In-App-Browser trägt
+den App-Namen auch und gehört einem Menschen), bedient vom API-Host
 (`/seo-proxy/{route}` liest `app/prerender/*.html`). Jede Seite trägt
 Head (Canonical, OG, JSON-LD), den Text in DOM-Reihenfolge, die
 Site-Nav, Stand (Sitemap-`lastmod`) und den Rechtehinweis in-band; erste
@@ -1144,7 +1156,8 @@ Zeile ist der Marker `<!-- kurrentschrift.ink prerender -->`. Löste am
 2026-08-27, eine Seite) ab. *Technisch:* `app/src/lib/seo/prerender.ts`
 (Renderer) + `app/scripts/build-prerender.mjs` (prebuild) +
 `api/routers/seo.py`; Wächter `prerender.test.ts`,
-`tests/test_api_seo_proxy.py` und täglich
+`tests/test_api_seo_proxy.py`, `tests/test_app_crawler_path.py` (die Map
+gegen In-App-Browser und Vorschau-Fetcher) und täglich
 `.github/workflows/bot-serving-check.yml`. → frontend-stack.md §6,
 crawler-richtlinie.md §3
 
@@ -1170,7 +1183,8 @@ sonst aufblähen würde (anyplots Befund: ~40 % zu viel). Ein Event
 API-Middleware, mit den Eigenschaften `assistant` (Anbieter: claude,
 chatgpt, gemini, google …), `kind` (**warum** abgerufen wurde —
 `user_directed` = ein Mensch hat seinen Assistenten gebeten, die Seite
-zu öffnen, also ein Leser; `index`, `search`, `training`, `inspection` =
+zu öffnen, also ein Leser; `index`, `search`, `training`, `inspection`
+und seit 2026-12-10 `seo` (die Crawler der SEO-Werkzeuge) =
 Maschinen bauen einen Korpus), `path` und `status` (der Abruf wird
 aufgezeichnet, nicht der erfolgreiche Lesevorgang — eine 404 ist ein
 Signal, kein Seitenaufruf). Dazu seit 2026-08-28 das Event
@@ -1414,7 +1428,7 @@ Entscheid: fit-erfundene Kreuzungen sind nie richtig (→ Duell-Namen).
 *Technisch:* `tools/pairlab/chain.py` + `chainbench.py`
 → uebergaenge-befund.md §5c · Issue #278
 
-**Tintenfolger** *(ink follower)* — die geplante Verfeinerungsstufe ÜBER
+**Tintenfolger** *(ink follower)* — die Verfeinerungsstufe ÜBER
 dem Kettenfit: der Kettenfit liefert Topologie, Strichfolge und
 Kreuzungsauflösung als Initialisierung, dann wird die Form-Regularisierung
 Richtung Vorlage GELÖST (der Tikhonov-Term wird im Rebuild zum
@@ -1425,8 +1439,9 @@ Tinte, Ordnung ganz aus dem Prior“. Maßstab ist der nachgefahrene
 GPU, kein Fremdmodell; Ausgabe ist eine Wortbahn (Inspektionsschicht),
 nie eine Messung. *Technisch:* `tools/pairlab/follow.py`
 (`follow_word_chain`/`follow_case`, Gewichte PROVISORISCH bis zur
-§14-Arm-Kalibrierung) → proposals/tintenfolger.md ·
-bildsynthese-und-stiftbahn.md §6
+§14-Arm-Kalibrierung) — gebaut, heute die Route Kette; Standard-Folger der
+Kampagne ist seit A45 (2026-09-12) der Tintenpfad (→ Duell-Namen)
+→ proposals/tintenfolger.md · bildsynthese-und-stiftbahn.md §6
 
 **Strang** *(strand)* — eine maximale glatte Kette des Skeletts, ohne
 Prior: die Kanten des Skelettgraphen (`core.skeleton_graph`) nach dem
@@ -2355,8 +2370,10 @@ deren Buchstabengrenzen (`letter_spans`), `chain` ist der Stand davor und
 bleibt byte-gleich. Der Schalter bewegt, was die Ernte ZEIGT, und sonst
 nichts — die Vorkommen, die Mediane und jedes Gate werden weiter am
 Buchstabenfit abgelesen; eine Laufform-Zeile ist ein ANKERSATZ, der
-Tintenpfad dekodiert eine BAHN, und die Anker-Zuordnung dazwischen gibt es
-noch nicht (offener Arm „Vorkommen aus der Tintenpfad-Bahn",
+Tintenpfad dekodiert eine BAHN, und die Anker-Zuordnung dazwischen ist
+bisher nur ein nicht schreibbarer Messarm (→ Saat-Korrespondenz,
+`--occurrences tintenpfad`, A48 `sep13`: ehrliches Negativ an der Deckung;
+offener Arm „Vorkommen aus der Tintenpfad-Bahn",
 proposals/tintenfolger.md §7.11). Das ist dasselbe Muster wie K-A/K-B/A1:
 erst ändern, was die Bahn zeigt, dann, was die Ernte misst. Ein
 `--apply`-Lauf muss seinen Folger ausdrücklich nennen — ein bewegter
@@ -3231,11 +3248,14 @@ Wächter heißt **Kette-frei** und ist ein Diagnose-Arm, nie Duell-
 Kandidat, weil er Tinte deckt, indem er Struktur zerstört) · **InkSight** (Small-p, derender-Prompt; der text-Prompt
 war Diagnose und ist von der Seite genommen) · **Nullprobe** (die
 prior-freie Kontrolle, technisch Route G/`tools/routeg` — die Probe
-ohne Wirkstoff). Geplant: **Zögling** (eigenes Trajektorien-Modell auf
+ohne Wirkstoff) · **Lotse** (Arbeitstitel: Skelett direkt fahren, Duktus
+als Karte an Abzweigungen; `tools/inkpilot`, eigene Seite
+verfahren-lotse.md). Geplant: **Zögling** (eigenes Trajektorien-Modell auf
 Engine-Paaren, Route B2) · **Vier Augen** (Fusion beider Routen) ·
-**Feinschliff** (Natürlichkeitsfilter als zweite Stufe) · **Chor**
-(ordnungs-bewusste Auswahl unter Varianten) · **Lotse** (Arbeitstitel:
-Skelett direkt fahren, Duktus als Karte an Abzweigungen). Was der
+**Chor** (ordnungs-bewusste Auswahl unter Varianten). **Feinschliff**
+(Natürlichkeitsfilter als zweite Stufe) ist als Mess-Arm verworfen (§14
+„Lotse v0.6" `aug16`, als Kandidaten-Knopf `aug20` geschlossen) und nur
+noch der Schalter „Feinschliff (nur Anzeige)" der Duell-Ansicht. Was der
 Tintenpfad als STANDARD-FOLGER mitbringt (A45, `sep12`): seine erklärte
 Acht-Schalter-Konfiguration ist die Vorgabe des Werkzeugs, neue Arme
 werden gegen ihn gemessen, und die Kette wird zum Baustein. Technische
@@ -3262,7 +3282,10 @@ falschen Folger gemessen. *Technisch:*
 
 **Verfahrensseite** — die Register-Seite eines Duell-Verfahrens unter
 `docs/reference/` (`verfahren-kette.md` · `verfahren-lotse.md` ·
-`verfahren-inksight.md` · `verfahren-nullprobe.md`): Steckbrief
+`verfahren-inksight.md` · `verfahren-nullprobe.md` · seit 2026-09-11
+`verfahren-tintenpfad.md`; dazu seit A43 vom 2026-09-09
+`verfahren-uebergaenge.md` für die Route Übergänge, die selbst nicht im
+Duell antritt): Steckbrief
 (Anzeige-Name, Code-Heimat, aktuell adoptierte Konstanten) plus
 Versions-/Arm-Ledger mit Verdikt und §14-Anker. Die Konvention (eine
 Versionsnummer je vorregistriertem Arm; Stand = Menge der adoptierten
@@ -3933,7 +3956,7 @@ und seine Registerzeile bekommt nur den Dateinamen vor das `#`-Fragment.
 CI-Job „Docs-Register“. → messjournal.md · qualitaetsmetrik.md
 
 **Kurzglossar** *(short glossary)* — die Datei
-[`kurzglossar.md`](kurzglossar.md) (seit 2026-09-04): 95 Einträge zu je ein
+[`kurzglossar.md`](kurzglossar.md) (seit 2026-09-04): 122 Einträge zu je ein
 bis zwei Sätzen, je mit dem Sprung in den Themenblock dieses Glossars.
 Ausgewählt in zwei nachvollziehbaren Schritten: **gezählt** — ein
 Eintragstitel wird Kandidat, wenn er mit Wortgrenzen in mindestens zwei von
@@ -3944,9 +3967,9 @@ benannter Klassen: Wortfalle (der Treffer stammt aus gewöhnlicher Prosa),
 schon abgedeckt (der Inhalt steht dort unter einem anderen Eintrag) und
 Ein-Arm-Etikett (ein Messname, den genau ein §14-Abschnitt benutzt). Die
 Klassen mit ihren Titeln stehen im Kopf des Kurzglossars; 77 bleiben. Grund:
-dieses Glossar kostet über 56 000 Token und stand damit als Pflichtlektüre
-in `CLAUDE.md`; die Kurzfassung ist die Pflichtlektüre, das volle Glossar
-bleibt die Nachschlage-Instanz und behält seinen Schnellindex.
+dieses Glossar kostete am 2026-09-04 über 56 000 Token und stand damit als
+Pflichtlektüre in `CLAUDE.md`; die Kurzfassung ist die Pflichtlektüre, das
+volle Glossar bleibt die Nachschlage-Instanz und behält seinen Schnellindex.
 → kurzglossar.md · glossar.md
 
 **Lese-Budget** *(reading budget)* — die Obergrenze dessen, was eine Sitzung
@@ -3961,7 +3984,9 @@ Komposita geteilt, mal einem Kalibrierungsfaktor) — die Budgets stehen in
 Proxy-Einheiten, damit Gleiches mit Gleichem verglichen wird; der Abgleich
 gegen `tiktoken` `o200k_base` steht im Modul-Docstring. Ein Budget wird
 bewusst gehoben, mit Begründung im PR, nie stillschweigend. Dasselbe Gate
-prüft Stand-Blöcke, die eine Zeile je Datei in der Karte und jeden Anker.
+prüft die Form der Stand-Blöcke, die eine Zeile je Datei in der Karte und
+jeden Anker — das **Alter** eines Stand-Blocks seit 2026-12-10 nicht mehr
+(→ Stand-Block).
 *Technisch:* `tools/docs_budget` (`BUDGETS`, `PATHS`, `proxy_tokens`).
 → werkzeuge.md § docs_budget · docs/index.md
 
@@ -3972,7 +3997,23 @@ zusammenfassende Satz mit dem Anker seines Abschnitts. Er ist das, was eine
 KI-Sitzung liest, statt die Datei zu laden; Muster sind
 `proposals/tintenfolger.md` und `reference/qualitaetsmetrik.md`. Nicht zu
 verwechseln mit dem gewöhnlichen Status-Kopf, den jedes Doc trägt.
-→ docs/dokument-status.md · `/write-docs`
+Zwei Pflichten hängen an ihm, und sie werden an zwei Orten geprüft. Die
+**Form** — datiert, 12 bis 40 Zeilen — ist eine Eigenschaft des Diffs und
+bleibt im PR-Gate (→ Lese-Budget). Das **Alter** — bei einem `lebend`-Doc
+höchstens 30 Tage — ist eine Eigenschaft des Kalenders; solange das
+PR-Gate es prüfte, stand dieses nach der Pause ab 2026-09-25 vom
+2026-10-05 an auf jeder PR rot, auch auf denen von Dependabot, über Docs,
+die keine davon berührt hatte. Seit dem Autor-Entscheid vom 2026-12-10
+fragt ein wöchentlicher Lauf das Alter ab
+(`.github/workflows/docs-freshness.yml`, lokal
+`uv run python -m tools.docs_budget fresh`) und führt **ein** Issue mit den
+fälligen Docs, das sich schließt, sobald keines mehr fällig ist. Fällig
+heißt: gegen den Code nachlesen, berichtigen, **dann** neu datieren — ein
+nur hochgesetztes Datum macht die Prüfung wertlos.
+*Technisch:* `tools/docs_budget` (`check_stand_blocks` für die Form,
+`stand_block_dates` · `stale_stand_blocks` für das Alter,
+`STAND_BLOCK_MAX_AGE_DAYS`).
+→ docs/dokument-status.md · werkzeuge.md § docs_budget · `/write-docs`
 
 **Changelog-Fragment** *(`changelog.d/<slug>.md`)* — der Changelog-Beitrag
 einer PR als EIGENE Datei statt als Bullet unter `[Unreleased]` der
@@ -4485,7 +4526,10 @@ auf dem alten Format" eine Listenfrage ist.
 nur noch bei einem Format, das dieses Abbild nicht kennt. Das ist die erste
 Hälfte des Lockstep: die API nimmt die neue Form einen Release VOR dem
 ersten Schreiber an, `PFAD_FORMAT` bleibt derweil die Zahl, die dieses
-Abbild SCHREIBT — die beiden Zahlen sind bewusst nicht dieselbe. Was
+Abbild SCHREIBT — die beiden Zahlen sind bewusst nicht dieselbe. Die zweite
+Hälfte steht seit #641 (ebenfalls 2026-09-20): `PFAD_FORMAT` ist 2, und das
+Werkzeug schreibt Skip-Einträge und die zwei Sensoren Exkursion und AIoU
+mit (`tools/eigenhand/pfad.py::STORED_SENSORS`). Was
 Format 2 trägt, sind drei echte Schema-Änderungen (nicht die Sensoren 4/5:
 `meta` ist ein freier Dict, zwei Zahlen darin sind additiv und
 formatneutral): der → Skip-Eintrag, die → Span-Herkunft und der
@@ -4579,15 +4623,18 @@ echte Folger-Arbeit ist. Die Liste ist GESCHLOSSEN — ein freier String
 verschmölze die vier binnen eines Monats wieder —, und der Eintragstyp
 steht in DERSELBEN Liste statt in einer zweiten daneben, weil ein Kasten
 genau einen Zustand hat und zwei Listen sich irgendwann widersprechen.
-Geschrieben wird er vom Werkzeug, das heute an diesen vier Stellen bloß
-`continue` sagt. Ein Skip darf NIE `verfahren: "authored"` behaupten: diese
+Geschrieben wird er seit PFAD_FORMAT 2 (#641) vom Werkzeug an drei der vier
+Stellen (`no_geometry` · `unauthored` · `gave_up`); `not_selected` schreibt
+es absichtlich nie, weil `--box` nur einen LAUF verengt und der volle Ersatz
+sonst den Rest der Zeile überschriebe. Ein Skip darf NIE
+`verfahren: "authored"` behaupten: diese
 Herkunft heißt „eine Bahn, die der Autor GEZEICHNET hat", und alles
 dahinter setzt eine voraus — der 409 sperrt den Kasten, `pull --pfade`
 archiviert ihn, `--replace-authored` verlangt ihn zuvor archiviert. Ein
 authored Skip wäre eine Phantom-Zeichnung, aus der nie etwas verloren
 gehen kann. *Technisch:* `core/eigenhand/pfad.py` (`STATUS_VALUES` ·
 `SKIP_REASONS` · `MAX_DETAIL`), `api/schemas.py` (`PfadStatus` ·
-`PfadGrund`). → Streifen-Pfad; Nachfahr-Triage;
+`PfadGrund`). → Streifen-Pfad; Nachfahr-Liste;
 proposals/admin-redesign.md §6.3, §6.4
 
 **Span-Herkunft** *(authored-Span)* — woher eine → Buchstabengrenze einer
@@ -4997,8 +5044,10 @@ proposals/freigabe-maschine.md §4
 
 **Rohzahlen-Chip** — die gespeicherten Sensoren eines Wortkastens
 (`ink_unvisited_share`, `paper_lifts`, `jumps`, `hairpins`) als Zahl ohne
-Farbe, Etikett „Zahl, kein Urteil" — Phase 0 des Plans; die
-Tintentreue-Ampel folgt später an derselben Stelle. Eine einzelne fehlende
+Farbe, Etikett „Zahl, kein Urteil" — Phase 0 des Plans; die →
+Tintentreue-Ampel steht seit Phase 2 nicht hier, sondern in der →
+Nachfahr-Liste und auf den Wort-Ausschnitten der Galerie (der ganze
+Streifen trägt keine). Eine einzelne fehlende
 Zahl steht als Strich da, eine Bahn ganz ohne Sensoren als „nicht gemessen"
 — keine von beiden als Null: `ink_unvisited_share: 0` ist die beste Lesung,
 die eine Bahn bekommen kann, und der Folger legt jeden Sensor, den er nicht
@@ -5138,6 +5187,31 @@ PFAD_FORMAT 1 bleiben grau, weil Exkursion und AIoU auf ihnen nie
 gerechnet wurden. → Rohzahlen-Chip; Offen (Streifen-Kasten);
 messjournal.md §14 „Tintentreue `sep20`";
 proposals/admin-redesign.md §6.3
+
+**Tintentreue-Kalibrierung** *(der Streifen-Modus)* — die EINE blinde Runde
+je Hand, die die geborgten, „vorläufig“ etikettierten Schwellen der →
+Tintentreue durch an dieser Hand gemessene ersetzt (Q10 b): 30 Wortkästen,
+je genau EINE Stufe (folgt · folgt teils · folgt nicht) plus beliebig viele
+Merkmale, die die Stufe nicht löschen, sondern den Sensor benennen, der sie
+hätte sehen müssen. Die Abbildung ist nicht interpretativ: die Stufe, die
+der Mensch setzt, IST die, gegen die die Ampel gehalten wird. Gezogen wird
+nach der vorläufigen Stufe geschichtet — die Prävalenz der Runde sagt also
+nichts über die Hand —, ausgewertet in vorregistrierter Reihenfolge, und
+geschnitten nach einer Regel ohne freien Parameter: die grüne Grenze eines
+Sensors ist das 90-%-Quantil seiner Lesungen über die als „folgt“
+beurteilten Kästen, die gelbe dasselbe über „folgt“ und „folgt teils“ (bei
+AIoU, wo größer besser ist, von unten; der Absetzer folgt einer eigenen
+Ganzzahl-Regel), gerundet auf zwei Stellen in die strengere Richtung, weil
+ein falsches Grün die einzige Fehlersorte ist, die Arbeit am falschen Ort
+erzeugt. Die Seite trägt reservierte Pixel und bleibt lokal; die gemessenen
+Schwellen schreibt ein eigener, datierter Commit des Autors, nie das
+Werkzeug. Gebaut ist das Instrument (#649); die Runde ist ein
+Autorenschritt und noch nicht gelaufen (`SCHWELLEN_JE_HAND` leer).
+*Technisch:* `tools/eigenhand/tintentreue_calibration.py` (`build` ·
+`analyse`, liest nur über die Admin-API; Schnitt `GREEN_QUANTILE`, Rundung
+`ROUND_DIGITS`), Kategorien `tools/humanbench/page.py::STRIP_CATEGORIES`.
+→ menschliche-bewertung.md §8b; messjournal.md §14
+„Tintentreue-Kalibrierung `sep20`“
 
 **Offen (Streifen-Kasten)** — ob ein Wortkasten eines Streifens noch
 Nachfahr-Arbeit ist, serverseitig aus der → Tintentreue abgeleitet und
@@ -5385,10 +5459,11 @@ kann" —, die Platte bleibt Maßstab und „so ok". Das Cockpit der Phase 4 und
 die Arbeitslisten ordnen sich nach ihr. *Technisch:* nichts gebaut.
 → proposals/admin-redesign.md §4.5 (Leitsatz 2), §15.1
 
-**Wortkasten (Admin-Redesign, geplant)** — der Name, den der Plan für die
+**Wortkasten (Admin-Redesign)** — der Name, den der Plan für die
 Wortkiste in der Oberfläche vorschlägt („Kasten"): die Ortsangabe eines
-Wortes auf dem Streifen. Bis zur Umsetzung heißt das Feld in
-`eigenhand-erfassung.md` Wortkiste. *Technisch:* `boxes[]` der
+Wortes auf dem Streifen. Umgesetzt seit der → Nachfahr-Liste (#643,
+2026-09-20); in `eigenhand-erfassung.md` heißt das Feld meist weiter
+Wortkiste. *Technisch:* `boxes[]` der
 Streifen-Liste, `rect_px`. → Wort-Ausschnitt (Eigenhand);
 proposals/admin-redesign.md §5.0
 

@@ -9,13 +9,13 @@ for CI, local dev, and break-glass access via the *.run.app direct URL.
 
 from __future__ import annotations
 
-import secrets
 from functools import lru_cache
 
 import jwt as pyjwt
 from fastapi import Header, HTTPException, Response, status
 
 from api.http import NO_STORE
+from api.secret_compare import secret_matches
 from core.config import settings
 
 
@@ -75,8 +75,12 @@ def require_admin(
         # Invalid JWT — fall through to the token path so a misconfigured edge
         # never strands the operator without break-glass access.
 
+    # The 503 has to come first: `secret_matches` is False for an unset secret
+    # too, and would turn the fail-closed answer into an ordinary 401.
     expected = settings.admin_token
     if not expected:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Admin auth not configured")
-    if not secrets.compare_digest(x_admin_token or "", expected):
+    # Byte-wise (api/secret_compare.py): on two `str`, one non-ASCII header
+    # byte would make `compare_digest` raise and turn this 401 into a 500.
+    if not secret_matches(x_admin_token, expected):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin token")

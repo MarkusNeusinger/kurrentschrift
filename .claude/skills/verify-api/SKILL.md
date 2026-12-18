@@ -29,10 +29,16 @@ uv run uvicorn api.main:app --reload --port 8000
 ```
 
 Expected: `{"status":"healthy","database_configured":true}`. If the
-schema is stale: `uv run alembic upgrade head` — but **only after the
-DB-target preflight from the Gotchas below** (alembic is DDL against
-the shared DB). Without `DATABASE_URL` every endpoint except `/` and
-`/health` returns 503.
+schema is stale, this branch carries a revision the deploy job has not
+run yet — **do not migrate.** The read sweep runs against the deployed
+schema; a flow that needs the new schema runs on the throwaway stack
+(`/verify-frontend` §1b), and the shared database gets DDL only from the
+`kurrentschrift-migrate` job. Without `DATABASE_URL` every endpoint
+except `/` and `/health` returns 503 — in a git worktree without its own
+`.env` that is the expected state: `.env` is read only from the checkout
+root. The read sweep then runs from the main checkout, on the throwaway
+stack or after a deliberate `export DATABASE_URL=…` — or the PR body
+says it did not run.
 OpenAPI UI: `http://localhost:8000/docs` (returns 200).
 
 ## 2 · Read-endpoint sweep (agent path, safe)
@@ -157,11 +163,10 @@ that file disagree, the file is right and this skill is stale.
 - **The DB is shared.** A locally "tested" PUT/POST/DELETE lands in
   the same Cloud SQL instance prod reads. The 401 probe is the only
   write-shaped request that is always safe.
-- **Check which DB `.env` points at before ANY alembic/DDL command** —
-  the local `.env` has pointed at the anyplot database before, and a
-  destructive migration against the shared DB once took prod down.
-  Preflight (must print `user=kurrentschrift db=kurrentschrift`,
-  anything else → stop):
+- **Know which DB `.env` points at — and that it is never a DDL
+  target.** The local `.env` has pointed at the anyplot database before,
+  and a destructive migration against the shared DB once took prod down.
+  The preflight prints the target:
 
   ```bash
   python3 -c "
@@ -171,9 +176,15 @@ that file disagree, the file is right and this skill is stale.
   print(f'user={m.group(1)} db={m.group(2)}')"
   ```
 
-  Prod schema changes go through the `kurrentschrift-migrate` Cloud
-  Run job that the deploy pipeline executes (`api/cloudbuild.yaml`),
-  never ad-hoc DDL.
+  `user=kurrentschrift db=kurrentschrift` is the SHARED database: the
+  right one for the read sweep, and a **STOP** for any alembic or other
+  DDL command — DDL runs only on the throwaway stack, behind its own
+  preflight and freshness proof (`/verify-frontend` §1b). Anything else
+  → stop either way. A `FileNotFoundError` means this checkout has no
+  `.env`: the server then has only what is exported, and no database
+  unless `DATABASE_URL` is. Prod schema changes go through the
+  `kurrentschrift-migrate` Cloud Run job that the deploy pipeline
+  executes (`api/cloudbuild.yaml`), never ad-hoc DDL.
 - **`/hands` answers 401, and that is correct** since 2026-08-28 — it is
   the writer registry of the reserved dataset, not a broken endpoint. An
   older reading of this skill expected `[]`; it never will again.
@@ -192,4 +203,5 @@ that file disagree, the file is right and this skill is stale.
 - `uv run uvicorn …` → "address already in use": the server is
   already running (that's why §1 checks first); just use it.
 - Endpoints (except `/`, `/health`) return 503: `DATABASE_URL` not
-  loaded — check `.env` exists in the repo root.
+  loaded — check `.env` exists in the root of THIS checkout. A worktree
+  reads only its own, never the main checkout's (`tests/test_dotenv_path.py`).
