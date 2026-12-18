@@ -21,16 +21,19 @@ export function useFooterLift(): number {
   const [reach, setReach] = useState(0);
 
   useEffect(() => {
-    // The LAST <footer>: PublicLayout renders the page footer after <main>, so
-    // a <footer> inside an article can never shadow it.
-    const footers = document.querySelectorAll('footer');
-    const footer = footers[footers.length - 1];
-    if (!footer) return;
-
     let frame = 0;
     const measure = () => {
       frame = 0;
-      setReach(Math.max(0, Math.round(window.innerHeight - footer.getBoundingClientRect().top)));
+      // Looked up on every measurement, not once on mount: a footer that mounts
+      // after the hook (or is replaced) would otherwise never be seen, and a
+      // detached one reports a rect at 0,0 — a "reach" of the whole viewport
+      // that would fling the button to the top of the screen. The LAST
+      // <footer>: PublicLayout renders the page footer after <main>, so a
+      // <footer> inside an article can never shadow it.
+      const footers = document.querySelectorAll('footer');
+      const footer = footers[footers.length - 1];
+      const top = footer ? footer.getBoundingClientRect().top : window.innerHeight;
+      setReach(Math.max(0, Math.round(window.innerHeight - top)));
     };
     // At most one measurement per frame, however many scroll events arrive.
     const schedule = () => {

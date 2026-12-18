@@ -490,6 +490,9 @@ async function main() {
         // The same screen state once more, at the end of the page (END_SWEEP).
         await settleAtEnd(cdp);
         const atEnd = JSON.parse(await cdp.evaluate(END_SWEEP(TOUCH_TARGET)));
+        // Back to the top, so the route's next screen state starts where it did
+        // before this pass existed — not with the page's floating layers up.
+        await cdp.evaluate("window.scrollTo({ top: 0, behavior: 'instant' })");
         const hidden = atEnd.filter((r) => r.covered.length > 0);
         checkedAtEnd += atEnd.length;
         const end = `${where} · Seitenende`;

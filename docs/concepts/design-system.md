@@ -699,12 +699,11 @@ Kein Gate in der CI: das Skript braucht die laufende Seite samt erreichbarer API
 
 **Am Seitenende ein zweiter Durchgang** (seit 2026-12-10). Der Sweep misst in
 einem synchronen Lauf, und eine schwebende Ebene (`position: fixed`), die erst
-beim Scrollen erscheint, ist dabei noch verborgen: Er meldete alle 45 Ziele von
-`/schriftkunde`, `/lesen/vergleichen` und `/impressum` grün, während `BackToTop`
-bei 390 px 40 der 73 px des Impressum-Links samt Mitte verdeckte. Darum fährt
-er jeden Bildschirmzustand zusätzlich ans Seitenende, wo sich nichts mehr unter
-der Ebene hervorscrollen lässt, und fragt jedes sichtbare Ziel per
-`elementFromPoint` ab — ein 3×3-Raster über die gezeichnete Fläche, dazu die
+beim Scrollen erscheint, ist dabei noch verborgen — so übersah er, dass
+`BackToTop` bei 390 px den Impressum-Link verdeckte (→ Fußzeilen-Lift im
+Glossar). Darum fährt er jeden Bildschirmzustand zusätzlich ans Seitenende, wo
+sich nichts mehr unter der Ebene hervorscrollen lässt, und fragt jedes sichtbare
+Ziel per `elementFromPoint` ab — ein 3×3-Raster über die gezeichnete Fläche, dazu die
 Kanten des 44er-Quadrats, wo das Ziel den Boden schuldet. Antwortet dort eine
 fixierte Ebene, ist es verdeckt. Fließtext-Links zählen mit: §9.2 erlässt ihnen
 die Größe, nicht das Verdecktwerden.

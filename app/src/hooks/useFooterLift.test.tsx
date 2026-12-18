@@ -165,6 +165,17 @@ it('re-measures when content above the footer grows without a scroll', () => {
   expect(lift()).toBe(0);
 });
 
+it('finds a footer that mounts after the hook', () => {
+  render();
+  expect(lift()).toBe(0);
+
+  // The page footer arrives later (a layout that renders it after a lazy page).
+  mountFooter(744);
+  act(() => void window.dispatchEvent(new Event('scroll')));
+  flushFrames();
+  expect(lift()).toBe(100);
+});
+
 it('lets go of the window and the pending frame on unmount', () => {
   mountFooter(900);
   const removed = vi.spyOn(window, 'removeEventListener');
