@@ -4170,7 +4170,8 @@ erscheinende Ebene sichtbar ist; seither prüft er jeden Bildschirmzustand
 zusätzlich am Seitenende auf schwebende Verdeckung.
 *Technisch:* `app/src/hooks/useFooterLift.ts` (gemessen per
 `requestAnimationFrame` auf `scroll`/`resize` und per `ResizeObserver` auf
-`body`), angewandt in `components/BackToTop` als
+`#root`, ersatzweise `body` — nicht auf `body` allein: `index.html` setzt
+ihn auf `height: 100%`, seine Box wächst mit dem Inhalt nicht mit), angewandt in `components/BackToTop` als
 `translateY(min(0px, env(safe-area-inset-bottom) - …px))`; der Durchgang am
 Seitenende ist `END_SWEEP` in `app/scripts/touch-targets.mjs`.
 → concepts/design-system.md §7 · §9.3
