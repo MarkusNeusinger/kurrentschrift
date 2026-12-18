@@ -584,7 +584,7 @@ Je Frage die Empfehlung zuerst.
 
 **E1 — Wo wird eine Teilung gezählt?**
 (A) Am Vorschaubild, das künftig die API je Seite ausliefert
-(`/og/{page}.png`, 5 min Cache) — **empfohlen**: Urteil ohne fälschbare
+(`https://api.kurrentschrift.ink/og/{page}.png`, `no-cache`) — **empfohlen**: Urteil ohne fälschbare
 Kopie, Seite in der URL, anyplot-gleich. (B) Am Seitenabruf des
 Vorschau-Abrufers am `/seo-proxy` — keine neuen Bild-URLs, aber Urteil nur
 über die nginx-Kopie und Neuabrufe ohne Teilung zählen mit. (C) Vorerst gar
