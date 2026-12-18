@@ -12,7 +12,8 @@
 > Zweitmeinung (2026-12-18) eingearbeitet: Herkunft `live`/`synthetic` in
 > jedem Zähler, fälschungsfester Free-Plan-Ersatz und Plan-Prüfung als Tor,
 > absolute API-URL und `no-cache` für das Vorschaubild, `$prerender`
-> ausgegliedert, S3 sofort.
+> ausgegliedert, S3 sofort; dazu ein Sprung-Beweis `X-Prerender-Proof`,
+> ohne den ein `/seo-proxy`-Abruf nie öffentlich zählt.
 > Wird ein PR aus §10 gebaut, wechselt der Status im selben PR auf
 > `teil-umgesetzt` — Kopf hier und Status-Zelle in
 > [`../index.md`](../index.md).
@@ -147,30 +148,59 @@ Ergebnis entscheidet zwischen den beiden Schemata unten.
 2. `infra/cloudflare/kurrentschrift-api-proxy.js` löscht
    `X-Verified-Bot-Category`, `X-Prerender-Bot-Category` und
    `X-Prerender-Source` (Eigner deployt, §9 S2).
-3. `@seo_proxy` in `app/nginx.conf` setzt `X-Prerender-Bot-Category` aus dem
-   eingehenden Urteil und `X-Prerender-Source` = `synthetic`, wenn der
-   eingehende Host auf `.run.app` endet, sonst `live` (anyplots
-   `$machine_source`). Den Host kann am Google-Frontend niemand fälschen.
-4. **Herkunft `source` ∈ `live` · `synthetic` in jedem Zähler-Schlüssel**,
-   öffentlich zählt nur `live`. Ohne sie würden die eigenen Proben zur
+3. `@seo_proxy` in `app/nginx.conf` setzt per `proxy_set_header` (das
+   ersetzt einen gleichnamigen Client-Header) drei Header:
+   `X-Prerender-Bot-Category` aus dem eingehenden Urteil,
+   `X-Prerender-Source` = `synthetic`, wenn der eingehende Host auf
+   `.run.app` endet, sonst `live` (anyplots `$machine_source`; den Host kann
+   am Google-Frontend niemand fälschen), und **`X-Prerender-Proof`** = ein
+   eigenes Sprung-Geheimnis `SEO_HOP_SECRET` (§9 S9), eingesetzt wie
+   `ORIGIN_SECRET` über das envsubst-Template (`app/Dockerfile`
+   `NGINX_ENVSUBST_FILTER`, Muster `app/origin-gate.conf.template`). Nötig,
+   weil `/seo-proxy/*` vom Origin-Gate ausgenommen ist
+   (`api/origin_gate.py` `EXEMPT_PREFIXES`) und die Transform-Rule nur
+   `X-Verified-Bot-Category` anfasst: ohne Beweis könnte jeder
+   `https://api.kurrentschrift.ink/seo-proxy/…` direkt abrufen und beide
+   `X-Prerender-*`-Header selbst mitschicken. Das vorhandene
+   Origin-Geheimnis taugt dafür nicht: die Kante stempelt `X-Origin-Secret`
+   auf JEDE Anfrage an den API-Host, auch auf die eines direkten
+   Aufrufers — es beweist „kam über die Kante", nicht „kam von nginx"
+   (nginx leert es auf dem Sprung ohnehin, `@seo_proxy`).
+4. **Herkunft `source` ∈ `live` · `synthetic` in jedem Schlüssel der beiden
+   Postgres-Zähler** (`machine_reads_daily`, `link_shares`), öffentlich
+   zählt nur `live`. Ohne sie würden die eigenen Proben zur
    größten Leserin: `.github/workflows/bot-serving-check.yml` fragt täglich
    den Roh-Origin `kurrentschrift-app-…run.app` mit rund zwanzig
    Crawler-UAs ab, der Deploy-Smoke in `app/cloudbuild.yaml` je Deploy
    noch einmal — beides läuft über `@seo_proxy` zur API und wäre unter der
    Pfad-Regel aus §4 ein benannter, unverifizierter Leser (rund 600 je 28
    Tage gegen echte Zahlen im Dutzend je Woche).
+   Die Besuchszahlen (§6) kommen aus Plausible und haben keine solche
+   Spalte; sie brauchen sie nicht. Die Proben der Repos sind `curl`-Aufrufe
+   (`bot-serving-check.yml`, Smoke in `app/cloudbuild.yaml`) und führen kein
+   JavaScript aus, also lädt nie `/js/script.js` und es entsteht kein
+   Plausible-Event; und ein automatisierter Browser bleibt draußen, weil
+   Plausibles Skript bei `navigator.webdriver` nichts sendet (gemessen
+   2026-12-18, §8.1). Dazu sendet das Skript nur auf dem Hostnamen
+   `kurrentschrift.ink` (`app/index.html`), nie auf einer `run.app`-URL.
 5. Ein kleines Modul `api/verdict.py` mit `verified_category(headers, path)`
-   und `source_of(headers, host)` (anyplot `api/machine_reads.py`). Es
-   entsteht im ersten PR, der es benutzt (PR 3), nicht vorher. Kein
-   `tools/`-Import (`tests/test_imports.py`).
+   und `source_of(headers, host, path)` (anyplot `api/machine_reads.py`).
+   Auf `/seo-proxy/*` gilt: stimmt `X-Prerender-Proof` mit
+   `SEO_HOP_SECRET` überein (`hmac.compare_digest`), liest die API
+   Kategorie und Herkunft aus den `X-Prerender-*`-Headern; sonst ignoriert
+   sie beide und zählt den Abruf als `synthetic` — auch, solange das
+   Geheimnis nicht gesetzt ist (geschlossen scheitern: die Kachel zeigt dann
+   weniger, nie Gefälschtes). Auf allen anderen Pfaden (`/og/*`, Assets)
+   gilt nur `X-Verified-Bot-Category` von der Kante und die Herkunft aus
+   dem Host. Es entsteht im ersten PR, der es benutzt (PR 3), nicht vorher.
+   Kein `tools/`-Import (`tests/test_imports.py`).
 
-Restrisiko wie anyplot dokumentiert: die Kopie `X-Prerender-Bot-Category`
-kann fälschen, wer `api.kurrentschrift.ink/seo-proxy/*` direkt aufruft —
-und ebenso über die `run.app`-URL der API, denn `/seo-proxy` ist vom
-Origin-Gate ausgenommen (`api/origin_gate.py` `EXEMPT_PREFIXES`). Wer so
-fälscht, verschiebt nur Zählungen zwischen geschlossenen Töpfen; der Weg
-über `run.app` landet obendrein als `synthetic` und damit in keiner
-öffentlichen Zahl.
+Restrisiko, kleiner als bei anyplot (dort ist die Sprung-Kopie ohne Beweis
+fälschbar): wer `/og/*` oder ein Asset über die Kante mit einem Messenger-
+oder Crawler-UA abruft, zählt als `live`, aber **unverifiziert** — das
+Urteil selbst kann er nicht mitbringen, weil die Transform-Rule es auf jeder
+Anfrage setzt oder entfernt. Er bläht also höchstens die Zeile „nicht
+verifiziert" auf, so wie jeder echte Abruf ohne Urteil.
 
 **Getrennt davon, nicht Teil dieses Vorschlags:** anyplots
 `$prerender`-Maps (#13073), die einem verifizierten Inhaltsleser ohne
@@ -532,7 +562,8 @@ verfügbar" oder die neutrale Zeile.
 | S5 | Historie von `bots.kurrentschrift.ink` als CSV exportieren, Site danach löschen (§11 E7) | plausible.io | PR 3 |
 | S6 | Prüfen, ob der Plausible-Tarif die Stats-API enthält; Schlüssel anlegen — er gilt kontoweit, liest also auch anyplots Sites, darum nur als Secret und nie im Repo; Secret `PLAUSIBLE_API_KEY` anlegen (nie mit `echo`), Accessor für den Laufzeit-Account | plausible.io, Secret Manager | PR 6 (Cloud Run verweigert einen Deploy mit fehlendem Secret, `api/cloudbuild.yaml`) |
 | S7 | Migrationen `0033`/`0034` laufen über den `kurrentschrift-migrate`-Job im Deploy | — (automatisch, aber geteilte DB) | PR 3, PR 4 |
-| S8 | Tag-eins-Prüfung: gefälschter Header auf `kurrentschrift.ink/impressum` landet unverifiziert; eine Slack-/LinkedIn-Vorschau landet verifiziert | Prüf-Abruf + Admin-Detail | nach PR 4 |
+| S8 | Tag-eins-Prüfung: gefälschter Header auf `kurrentschrift.ink/impressum` landet unverifiziert; ein direkter Abruf von `api.kurrentschrift.ink/seo-proxy/…` mit selbst gesetzten `X-Prerender-*` landet `synthetic`; eine Slack-/LinkedIn-Vorschau landet verifiziert | Prüf-Abruf + Admin-Detail | nach PR 4 |
+| S9 | Secret `SEO_HOP_SECRET` anlegen (Zufallswert, nie mit `echo`) und an App- UND API-Dienst hängen, Accessor für beide Laufzeit-Accounts — ein neues Geheimnis, nicht das Origin-Geheimnis (§3 Teil 3) | Secret Manager, Cloud Run | PR 2 (App) bzw. PR 3 (API) — Cloud Run verweigert einen Deploy mit fehlendem Secret |
 
 ## 10. Bauplan
 
@@ -546,11 +577,13 @@ Glossar-Nachzug („(geplant)" fällt) und Status-Nachzug hier.
    `/verify-frontend`, Plausible zeigt `stayed_10s` ab Tag 1, `/admin`
    verschwindet aus den Seiten. ZUERST, weil das 28-Tage-Fenster läuft.
 2. **Urteils-Weg** (nach dem Tor S1) — Worker löscht die drei Header,
-   `@seo_proxy` setzt `X-Prerender-Bot-Category` und `X-Prerender-Source`,
-   Doku der Regel in `infra/cloudflare/README.md`. Kein Lesecode, keine
-   `$prerender`-Maps. Prüft: nginx-Test aus dem Konfig-Text
-   (`tests/test_app_crawler_path.py` erweitert: jeder Sprung trägt beide
-   Header, `run.app` → `synthetic`), Worker-Test der Löschungen.
+   `@seo_proxy` setzt `X-Prerender-Bot-Category`, `X-Prerender-Source` und
+   `X-Prerender-Proof` (envsubst-Template, `SEO_HOP_SECRET` am App-Dienst
+   nach S9), Doku der Regel in `infra/cloudflare/README.md`. Kein Lesecode,
+   keine `$prerender`-Maps. Prüft: nginx-Test aus dem Konfig-Text
+   (`tests/test_app_crawler_path.py` erweitert: jeder Sprung trägt die drei
+   Header, `run.app` → `synthetic`, `SEO_HOP_SECRET` steht im
+   Envsubst-Filter), Worker-Test der Löschungen.
 3. **Maschinenleser-Zähler** — `api/verdict.py`, Migration
    `0033_machine_reads_daily` mit `source`, Middleware statt
    `record_bot_fetch`, `hosting`-Satz, Bot-Site stillgelegt,
@@ -558,7 +591,9 @@ Glossar-Nachzug („(geplant)" fällt) und Status-Nachzug hier.
    „Bot-Site" als abgelöst. Prüft: `/verify-migrations`, Middleware-Tests
    (Browser schreibt nichts, kein Text im Schlüssel, nur Produktion, eine
    Probe über `run.app` landet `synthetic`, ein gefälschter Header über
-   Kante und Worker landet unverifiziert).
+   Kante und Worker landet unverifiziert, `/seo-proxy` ohne gültigen
+   `X-Prerender-Proof` landet `synthetic` und seine `X-Prerender-*`
+   werden ignoriert, auch bei leerem Geheimnis).
 4. **Geteilte Links** — `/og/{page}.png` mit `no-cache`, `og.png` im
    API-Image, absolute API-URLs in `prerender.ts`/`index.html`, Migration
    `0034_link_shares` mit `source`,
