@@ -207,6 +207,12 @@ class BodyLimitMiddleware:
         if declared is not None and declared < 0:
             await _refusal(400, "bad Content-Length")(scope, receive, send)
             return
+        if declared is not None and declared > bound:
+            # Above what the route takes from anyone: no credential can change
+            # the answer, so none is checked — verifying an Access JWT can
+            # fetch the team's keys and hold a worker thread for nothing.
+            await _too_large(bound, bound)(scope, receive, send)
+            return
         limit = self.default
         if bound > self.default and (declared is None or declared > self.default) and await self.is_admin(scope):
             limit = bound

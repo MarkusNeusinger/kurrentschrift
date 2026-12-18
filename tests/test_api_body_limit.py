@@ -369,6 +369,18 @@ class TestTheCredential:
         assert declared.pulled == 0
         assert streamed.pulled <= 10 * CAP // CHUNK + 2
 
+    async def test_a_declared_length_above_the_routes_bound_is_refused_without_asking(self, recorder) -> None:
+        """No credential lifts a body past the route's own bound, so the check —
+        possibly a key fetch — is skipped and the refusal names that bound."""
+        admin = Admin(True)
+        body = Pulls(chunks=1)
+        async with client_for(bounded(recorder, admin)) as client:
+            answer = await client.post("/wide/s1", content=body, headers={"Content-Length": str(10 * CAP + 1)})
+        assert answer.status_code == 413
+        assert answer.json() == {"detail": f"request body too large: this route takes at most {10 * CAP} bytes"}
+        assert admin.asked == 0
+        assert (recorder.calls, body.pulled) == (0, 0)
+
     async def test_the_credential_is_checked_only_where_it_can_change_the_answer(self, recorder) -> None:
         """Verifying a Cloudflare Access JWT can mean a key fetch: it is done for
         a body that could exceed the default on a route that takes more, and
