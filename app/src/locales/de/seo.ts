@@ -76,4 +76,13 @@ export const seo = {
     // Soft-404 (nginx answers 200): keep it out of the index, see usePageMeta.
     noindex: true,
   },
+  // The route error page (routes/RouteError), the second surface without a
+  // route of its own. Without it the tab kept the title, description and
+  // canonical of whatever page came before; noindex because an error is not
+  // the content of the address it happened at.
+  routeError: {
+    title: 'Da ist etwas schiefgegangen · kurrentschrift.ink',
+    description: 'Beim Laden dieser Seite ist ein Fehler aufgetreten — meist genügt es, sie neu zu laden.',
+    noindex: true,
+  },
 } as const;
