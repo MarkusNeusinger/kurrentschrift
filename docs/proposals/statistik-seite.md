@@ -8,7 +8,11 @@
 > „Stats-Seite öffentlich wie bei anyplot". Das Doc legt die vier Säulen fest
 > (§4–§7, mit dem gemeinsamen Cloudflare-Unterbau in §3), die
 > Datenschutz-Texte (§8), die Eigner-Schritte (§9), den Bauplan in sieben
-> kleinen PRs (§10) und sieben Weichen, die nur der Eigner stellt (§11).
+> kleinen PRs (§10) und neun Weichen, die nur der Eigner stellt (§11).
+> Zweitmeinung (2026-12-18) eingearbeitet: Herkunft `live`/`synthetic` in
+> jedem Zähler, fälschungsfester Free-Plan-Ersatz und Plan-Prüfung als Tor,
+> absolute API-URL und `no-cache` für das Vorschaubild, `$prerender`
+> ausgegliedert, S3 sofort.
 > Wird ein PR aus §10 gebaut, wechselt der Status im selben PR auf
 > `teil-umgesetzt` — Kopf hier und Status-Zelle in
 > [`../index.md`](../index.md).
@@ -87,7 +91,8 @@ kurrentschrift `97962e6`), gegen `origin/main` = `2b271ae` nachgeprüft.
   und `snapchat` raus, `snap url preview` und sechs SEO-Tokens drin);
   `@seo_proxy` hat die Zeitgrenzen 3 s / 10 s / 10 s. Bewusst NICHT portiert
   sind anyplots `$prerender`-Maps (#13073), weil sie die Transform-Rule
-  voraussetzen — sie werden hier Teil von PR 2 (§10).
+  voraussetzen — sie bleiben eine eigene Auslieferungs-Entscheidung
+  außerhalb dieses Vorschlags (§3, letzter Absatz).
 - Bytespider ist nicht mehr ausgesperrt (robots.txt und Kante, #698).
 - Bot Fight Mode ist seit dem 2026-12-10 AUS (Eigner). Das ändert am
   Cookie-Befund nichts (§8.1): JavaScript Detections und Cloudflares
@@ -117,30 +122,61 @@ API in `X-Prerender-Bot-Category`, die API glaubt die Kopie nur auf
 Sprung-Pfaden; der Apex-Worker löscht beide Header; ein `*.run.app`-Host ist
 `synthetic` und nie verifiziert.
 
-**Empfehlung für hier, dieselben vier Teile:**
+**anyplots Mechanismus ist nie auf einer Free-Zone gelaufen:** die
+Zone `anyplot.ai` wechselte am 2026-11-09 auf Pro, am selben Tag kam die
+Regel (anyplot `infra/cloudflare/README.md`, Abschnitte „Security rules"
+und „Transform rule: verified bot category"). Ob der Free-Plan
+`cf.verified_bot_category` in einer Transform-Rule liefert, ist ungeprüft —
+darum ist diese Prüfung ein **Tor vor PR 2** (§9 S1), kein Detail: ihr
+Ergebnis entscheidet zwischen den beiden Schemata unten.
+
+**Empfehlung für hier, fünf Teile:**
 
 1. Transform-Rule (Eigner, §9 S1), Ausdruck `true`, Set
-   `X-Verified-Bot-Category` ← `cf.verified_bot_category`. Ob der Free-Plan
-   dieses Feld in einer Transform-Rule liefert, ist ungeprüft; der Ersatz,
-   falls nicht: Ausdruck `cf.client.bot`, statischer Wert `verified` — dann
-   gibt es das Urteil ohne Kategorie, und die Kacheln gliedern nur nach der
-   `kind` aus `AI_AGENTS`.
+   `X-Verified-Bot-Category` ← `cf.verified_bot_category`. Weil der Ausdruck
+   jede Anfrage trifft, überschreibt oder entfernt die Regel jeden vom
+   Client mitgebrachten Wert. **Ersatz, falls Free das Feld nicht hat:**
+   zwei Regeln, die zusammen wieder jede Anfrage treffen — `cf.client.bot`
+   → Set statisch `verified`, `not cf.client.bot` → Header entfernen. Eine
+   Regel nur auf `cf.client.bot` ließe einen gefälschten Header bei allen
+   anderen stehen und ist verworfen. Ohne Kategorie gilt dann ein kleineres
+   Schema: `verified_category` speichert nur `verified` oder `''`, die
+   Publikums-Faltung (§4) geht allein über `kind` aus `AI_AGENTS`, und
+   „Vorschau" erkennt der Zähler an den `SHARE_TOKENS` des User-Agents
+   (§5), nicht an der Kategorie `Page Preview`.
 2. `infra/cloudflare/kurrentschrift-api-proxy.js` löscht
-   `X-Verified-Bot-Category` und `X-Prerender-Bot-Category` (Eigner
-   deployt, §9 S2).
+   `X-Verified-Bot-Category`, `X-Prerender-Bot-Category` und
+   `X-Prerender-Source` (Eigner deployt, §9 S2).
 3. `@seo_proxy` in `app/nginx.conf` setzt `X-Prerender-Bot-Category` aus dem
-   eingehenden Urteil; dazu anyplots `$machine_category`, `$prerender_category`
-   und `$prerender` (#13073) im selben Atemzug, damit ein verifizierter
-   Inhaltsleser ohne bekannten UA die vorgerenderte Seite bekommt — und damit
-   gezählt wird.
-4. Ein kleines Modul `api/verdict.py` mit `verified_category(headers, path)`
-   und `source_of(host)` (anyplot `api/machine_reads.py`), das beide Zähler
-   benutzen. Kein `tools/`-Import (`tests/test_imports.py`).
+   eingehenden Urteil und `X-Prerender-Source` = `synthetic`, wenn der
+   eingehende Host auf `.run.app` endet, sonst `live` (anyplots
+   `$machine_source`). Den Host kann am Google-Frontend niemand fälschen.
+4. **Herkunft `source` ∈ `live` · `synthetic` in jedem Zähler-Schlüssel**,
+   öffentlich zählt nur `live`. Ohne sie würden die eigenen Proben zur
+   größten Leserin: `.github/workflows/bot-serving-check.yml` fragt täglich
+   den Roh-Origin `kurrentschrift-app-…run.app` mit rund zwanzig
+   Crawler-UAs ab, der Deploy-Smoke in `app/cloudbuild.yaml` je Deploy
+   noch einmal — beides läuft über `@seo_proxy` zur API und wäre unter der
+   Pfad-Regel aus §4 ein benannter, unverifizierter Leser (rund 600 je 28
+   Tage gegen echte Zahlen im Dutzend je Woche).
+5. Ein kleines Modul `api/verdict.py` mit `verified_category(headers, path)`
+   und `source_of(headers, host)` (anyplot `api/machine_reads.py`). Es
+   entsteht im ersten PR, der es benutzt (PR 3), nicht vorher. Kein
+   `tools/`-Import (`tests/test_imports.py`).
 
-Restrisiko wie anyplot dokumentiert: ein direkter Aufrufer von
-`api.kurrentschrift.ink/seo-proxy/*` kann die Kopie fälschen und seine Zeile
-zwischen geschlossenen Töpfen verschieben — keine Datenschutzfrage, nur
-eine Zählfrage.
+Restrisiko wie anyplot dokumentiert: die Kopie `X-Prerender-Bot-Category`
+kann fälschen, wer `api.kurrentschrift.ink/seo-proxy/*` direkt aufruft —
+und ebenso über die `run.app`-URL der API, denn `/seo-proxy` ist vom
+Origin-Gate ausgenommen (`api/origin_gate.py` `EXEMPT_PREFIXES`). Wer so
+fälscht, verschiebt nur Zählungen zwischen geschlossenen Töpfen; der Weg
+über `run.app` landet obendrein als `synthetic` und damit in keiner
+öffentlichen Zahl.
+
+**Getrennt davon, nicht Teil dieses Vorschlags:** anyplots
+`$prerender`-Maps (#13073), die einem verifizierten Inhaltsleser ohne
+bekannten UA die vorgerenderte Seite geben. Das ist eine
+Auslieferungs-Entscheidung (was Crawler bekommen), keine Zählfrage — sie
+bleibt die Spiegel-Aufgabe aus #698 und braucht nur die Regel aus Teil 1.
 
 **Verworfen:** das Urteil selbst aus dem User-Agent ableiten („bekannte
 Bots") — genau das ist die Behauptung, die bestätigt werden soll.
@@ -163,7 +199,7 @@ angefragten Worttext (freie Eingabe).
 (§11 E2 Option A).
 
 - Tabelle `machine_reads_daily`, Schlüssel `(day, assistant, kind,
-  verified_category, surface, outcome)` + `reads`. `assistant`/`kind` aus
+  verified_category, surface, outcome, source)` + `reads`. `assistant`/`kind` aus
   `AI_AGENTS` (unbekannt → `other`/`unknown`), `verified_category` ist
   Cloudflares Kategorie oder `''`, `surface` ∈ `page` · `asset` · `api` ·
   `og`, `outcome` ∈ `served` · `not_found` · `error`. UTC-Tag. Kein Text,
@@ -179,10 +215,18 @@ angefragten Worttext (freie Eingabe).
   Entwicklung schreibt sonst Prod-Daten. Die Middleware ersetzt
   `record_bot_fetch` an derselben Stelle im Stapel (innerhalb des
   Origin-Gates, `api/main.py`).
-- Öffentlich: verifizierte, bediente Abrufe der Flächen `page` und `asset`,
-  gefaltet nach anyplots `AUDIENCE_SQL` (erst `kind`, dann Kategorie) als
-  Python-Funktion; dazu „nicht verifiziert: N". `og` zählt hier nicht — das
-  sind die geteilten Links (§5).
+- Öffentlich: `live`, verifizierte, bediente Abrufe der Flächen `page` und
+  `asset`, gefaltet nach anyplots `AUDIENCE_SQL` (erst `kind`, dann
+  Kategorie) als Python-Funktion in drei Publika — für eine Person ·
+  KI-Index & Training · Suchmaschinen. **Ausgelassen** sind die Publika
+  `seo`, `preview` und `other` (anyplot `docs/reference/machine-readers.md`,
+  Abschnitt zum öffentlichen Endpunkt). Das ist nötig, weil jede Teilung
+  auch einen Seitenabruf erzeugt: Slackbot, LinkedInBot, WhatsApp & Co.
+  stehen in `$is_bot` und holen die Seite über `/seo-proxy`, bevor sie das
+  Bild holen — dieser Abruf schreibt eine Maschinenleser-Zeile, zählt aber
+  in der Kachel nicht mit. „Nicht verifiziert: N" zählt nur benannte
+  Anbieter aus `AI_AGENTS` ohne Urteil, nie `other`. `og` zählt hier
+  ebenfalls nicht — das sind die geteilten Links (§5).
 - Blinde Flecken, auf der Kachel benannt („Abrufe, die der Server
   beantwortet hat"): was nginx allein beantwortet (`robots.txt`,
   `llms.txt`, `sitemap.xml`, die Hülle für einen nicht vorgerenderten
@@ -190,7 +234,10 @@ angefragten Worttext (freie Eingabe).
 - Die Bot-Site wird im selben PR stillgelegt (`track_bot_fetch`,
   `track_asset_fetch`, `plausible_bots_domain`, `bot_analytics`, der
   XFF-Zweck in `@seo_proxy`), nachdem der Eigner ihre Historie exportiert
-  hat (§9 S5, §11 E7).
+  hat (§9 S5, §11 E7). Damit endet auch ein heutiges Leck: `asset_fetch`
+  schickt den angefragten Worttext als `key` an plausible.io
+  (`api/analytics.py` `classify_asset`, `track_asset_fetch`) — freie
+  Eingabe bei einem Dritten.
 
 **Verworfen:**
 
@@ -229,17 +276,29 @@ gecacht (§2). Freitext-Zustände (`/federprobe?text=…`,
   (`home`, `schriftkunde`, `lesen`, `vergleichen`, `schreiben`,
   `uebungsblatt`, `federprobe`, `tafel`, `quiz`, später `statistik`; ohne
   `impressum` und 404). Jede Seite liefert vorerst dieselben Bytes
-  (`og.png` ins API-Image, `api/Dockerfile`), `Cache-Control: public,
-  max-age=300`; unbekannte Seite → 404, ungezählt.
-- `prerender.ts` schreibt die URL je Seite, `app/index.html` zeigt auf
-  `/og/home.png`; `/og.png` bleibt aus nginx erreichbar (alte Vorschauen).
+  (`og.png` ins API-Image, `api/Dockerfile`), `Cache-Control: no-cache` —
+  NICHT anyplots `max-age=300`: bei einstelligen Teilungen im Monat ist
+  ein zweiter Dienst innerhalb von fünf Minuten der typische Fall (dieselbe
+  Nachricht in zwei Gruppen), und die Kante beantwortete ihn aus dem Cache,
+  ungezählt. `no-cache` lässt die Kante bei jedem Abruf beim Server
+  nachfragen; ein Bild aus dem Prozess-Speicher kostet nichts. Nach dem
+  Deploy mit `cf-cache-status` nachmessen. Unbekannte Seite → 404, ungezählt.
+- Die URL ist **absolut und auf dem API-Host**:
+  `https://api.kurrentschrift.ink/og/{page}.png` in `prerender.ts`
+  (`OG_IMAGE`, je Seite) und in `app/index.html` (`og:image`,
+  `twitter:image` → `home`). Auf dem Apex träfe `/og/*.png` die
+  Regex-Location für statische Endungen in `app/nginx.conf` (404), und
+  jeder Umweg über nginx verlöre das Urteil. `/og.png` bleibt aus nginx
+  erreichbar (alte Vorschauen).
 - Der Bild-Abruf läuft Kante → API direkt: das Urteil kommt ohne nginx-Kopie
   an (§3) — der eine Vorteil gegenüber Option B, der die Wahl entscheidet.
 - `api/shared_links.py` als Port von anyplot: `SHARE_TOKENS`,
   `share_platform` (WhatsApp vs. `whatsapp-lite`, iMessage, `other`),
   `record_share`, Schreibgrenzen; Tabelle `link_shares` mit Schlüssel
-  `(day, platform, verified, page)` + `fetches`, CHECK auf `page`, keine
-  Id-Spalten. „meistgeteilte Specs/Bibliotheken" wird „meistgeteilte Seiten".
+  `(day, platform, verified, page, source)` + `fetches`, CHECK auf `page`,
+  keine Id-Spalten; öffentlich nur `live` (die Probe der neuen URL, die
+  PR 4 in `bot-serving-check.yml` ergänzt, fragt den Roh-Origin mit einem
+  Vorschau-UA und darf keine Teilung sein). „meistgeteilte Specs/Bibliotheken" wird „meistgeteilte Seiten".
 - Erwartung ehrlich: einstellig je Monat (Referrer-Spuren: LinkedIn 3,
   Gmail 1 in 91 Tagen). Auch drei Teilungen im Monat sind eine Auskunft.
 
@@ -285,13 +344,18 @@ Eingabe, §11 E3 Option A).
   Pfad).
 - Die Aktion ist die rohe Eingabe, nicht eine Fachaktion: ein
   Schriftkunde-Leser hat oft nichts zu klicken, und dann bedeuten beide
-  Seiten dasselbe.
+  Seiten dasselbe. Ehrlich benannt: weil schon 4 px Mausweg reichen, heißt
+  „Aktion" praktisch „ein Mensch mit Zeiger oder Finger" — die Kachel sagt
+  das so („…und dabei Maus, Finger oder Tastatur benutzt"), nicht
+  „…und etwas getan".
+- Der Eigner zählt nicht mit: Stummschaltung auf `/admin*` ist gesetzt;
+  ob er auch auf öffentlichen Seiten ausgenommen wird, ist §11 E8.
 - API: `plausible_api_key`, `plausible_site_id`, `plausible_api_url` in
   `core/config.py`; `PLAUSIBLE_TIMEZONE` = Zeitzone der Plausible-Site (die
   Stats-API antwortet am 2026-12-18 mit `+01:00`, den IANA-Namen liest der
   Eigner ab); `ENGAGED_SINCE` setzt der Lese-PR.
 - Zeitplan: der Tracker-PR geht ZUERST (§10 PR 1), weil die Kachel erst 28
-  volle Tage danach umschaltet; bis dahin zeigt sie „Besucher".
+  volle Tage danach umschaltet; was die Kachel bis dahin zeigt, ist §11 E9.
 - Erwartung: ~10 Besucher/Tag, Absprung 60 %, 214 s Besuchsdauer (30 Tage
   bis 2026-12-09) — vermutlich 4–6 engagierte je Tag.
 
@@ -387,8 +451,13 @@ Headless Chrome 131 (Playwright) gegen `https://kurrentschrift.ink/` und
 
 Damit stimmen heute zwei Sätze der Seite nicht: „keine Cookies"
 (`privacy.intro`) und „Dein Browser spricht nur mit uns, nicht mit einem
-fremden Server" (`privacy.analyticsBeforeLink`). Das ist unabhängig von
-diesem Vorschlag und wird im ersten PR mitbehoben (§11 E6).
+fremden Server" (`privacy.analyticsBeforeLink`). Rechtlich ist der
+Unterschied zwischen beiden groß: `cf_clearance` kann sich für EU-Besucher
+auf die Ausnahme „unbedingt erforderlich" berufen (in Deutschland § 25
+Abs. 2 TDDDG, Sicherheit des Dienstes), das RUM-Beacon von einem fremden
+Host als reine Leistungsmessung nicht. Das ist unabhängig von diesem
+Vorschlag; darum steht S3 (§9) **sofort** an, vor jedem PR, und nicht erst
+mit PR 1 (§11 E6).
 
 ### 8.2 Textänderungen in `app/src/locales/de/impressum.ts`
 
@@ -415,8 +484,8 @@ brauchen ihre Zeile in `impressumBody` (`app/src/lib/seo/prerender.ts`).
   stehen." (Letzter Halbsatz je nach §11 E5.)
 - **`analyticsBeforeLink`** (mit PR 1) — „Und gezählt wird, was sich ohne
   Namen zählen lässt: Seitenaufrufe und Besuche — und ob ein Besuch zehn
-  Sekunden lang im Vordergrund war und dabei jemand etwas getan hat, die
-  Maus bewegt, geklickt, getippt, das Mausrad gedreht. Gezählt wird davon
+  Sekunden lang im Vordergrund war und dabei jemand Maus, Finger oder
+  Tastatur benutzt hat. Gezählt wird davon
   nur ja oder nein und welche Art, nie was getippt wurde oder wo. Dafür
   sorgt Plausible — ohne Cookies, ohne Kennung, die dich über fremde Seiten
   oder über den Tag hinaus wiedererkennt, und ohne dass deine IP-Adresse
@@ -429,15 +498,17 @@ brauchen ihre Zeile in `impressumBody` (`app/src/lib/seo/prerender.ts`).
   ich sehe. Aufbereitet, mit den geteilten Links und den lesenden
   Programmen, stehen die Zahlen auf der " + neuer Link-Schlüssel
   `statsLinkText: 'Statistik-Seite'` → `/statistik` + „."
-- **`hosting`** (mit PR 2) — nach dem Cloudflare-Satz einfügen: „Cloudflare
+- **`hosting`** (mit PR 3) — nach dem Cloudflare-Satz einfügen: „Cloudflare
   sagt der Seite bei jeder Anfrage, ob sie von einem Programm kommt, das es
   als bekannten Bot bestätigt hat, und von welcher Art; behalten wird nur
   dieses Urteil."
 - **`basis`** — unverändert. Der Satz ist wörtlich vom Autor; „wie oft sie
   gelesen wird" deckt Lesen durch Programme und Teilen als Lesespur. Will
   er „und geteilt" ergänzen, ist das seine Formulierung.
-- **`rights`** — anhängen: „Zeilen eines Protokolls lassen sich nicht
-  einzeln löschen; sie verfallen nach dreißig Tagen von selbst."
+- **`rights`** — unverändert. anyplots Satz „Zeilen lassen sich nicht
+  einzeln löschen" wird nicht übernommen: direkt nach dem Versprechen,
+  löschen zu lassen, liest er sich als Verweigerung, und die neuen Zähler
+  enthalten nichts, was eine Person betrifft.
 - **`lastUpdated`** — Monat des jeweiligen PRs.
 - **Anker:** die Absätze `data` und `analytics*` bekommen in
   `ImpressumView.tsx` die `id`s `zaehlung` und `geteilte-links`, damit die
@@ -454,12 +525,12 @@ verfügbar" oder die neutrale Zeile.
 
 | # | Schritt | Wo | Vor welchem PR |
 |---|---|---|---|
-| S1 | Transform-Rule `X-Verified-Bot-Category` ← `cf.verified_bot_category`, Ausdruck `true`, Phase `http_request_late_transform`; zuerst prüfen, ob Free das Feld anbietet, sonst Ersatz `cf.client.bot` (§3) | Cloudflare, Zone `kurrentschrift.ink` | PR 2 |
-| S2 | Apex-Worker aus der gespiegelten `.js` neu deployen (zwei Header-Löschungen) | Cloudflare Workers | direkt nach PR 2 |
-| S3 | JavaScript Detections und Web Analytics (RUM) abschalten — bei §11 E6 Option A — und mit dem Probe aus §8.1 nachmessen | Cloudflare | PR 1 |
+| S3 | JavaScript Detections und Web Analytics (RUM) abschalten — bei §11 E6 Option A — und mit dem Probe aus §8.1 nachmessen | Cloudflare | **sofort**, vor allem anderen: `privacy.intro` ist heute falsch |
+| S1 | **Tor:** zuerst prüfen, ob die Free-Zone `cf.verified_bot_category` in einer Transform-Rule anbietet; ja → eine Regel, Ausdruck `true`, Set `X-Verified-Bot-Category` ← Feld, Phase `http_request_late_transform`; nein → das Regelpaar `cf.client.bot` / `not cf.client.bot` aus §3. Das Ergebnis wählt das Schema von PR 3 | Cloudflare, Zone `kurrentschrift.ink` | PR 2 |
+| S2 | Apex-Worker aus der gespiegelten `.js` neu deployen (drei Header-Löschungen) | Cloudflare Workers | direkt nach PR 2 |
 | S4 | Plausible: Ziel `stayed_10s`, Eigenschaften `input`, `actions`; `page_not_found` + `path`/`source` löschen, sobald nichts mehr ankommt; Site-Zeitzone ablesen | plausible.io | nach PR 1 |
 | S5 | Historie von `bots.kurrentschrift.ink` als CSV exportieren, Site danach löschen (§11 E7) | plausible.io | PR 3 |
-| S6 | Secret `PLAUSIBLE_API_KEY` anlegen (nie mit `echo`), Accessor für den Laufzeit-Account | Secret Manager | PR 6 (Cloud Run verweigert einen Deploy mit fehlendem Secret, `api/cloudbuild.yaml`) |
+| S6 | Prüfen, ob der Plausible-Tarif die Stats-API enthält; Schlüssel anlegen — er gilt kontoweit, liest also auch anyplots Sites, darum nur als Secret und nie im Repo; Secret `PLAUSIBLE_API_KEY` anlegen (nie mit `echo`), Accessor für den Laufzeit-Account | plausible.io, Secret Manager | PR 6 (Cloud Run verweigert einen Deploy mit fehlendem Secret, `api/cloudbuild.yaml`) |
 | S7 | Migrationen `0033`/`0034` laufen über den `kurrentschrift-migrate`-Job im Deploy | — (automatisch, aber geteilte DB) | PR 3, PR 4 |
 | S8 | Tag-eins-Prüfung: gefälschter Header auf `kurrentschrift.ink/impressum` landet unverifiziert; eine Slack-/LinkedIn-Vorschau landet verifiziert | Prüf-Abruf + Admin-Detail | nach PR 4 |
 
@@ -474,18 +545,23 @@ Glossar-Nachzug („(geplant)" fällt) und Status-Nachzug hier.
    `intro`/`analyticsBeforeLink`. Prüft: Vitest-Port der anyplot-Tests,
    `/verify-frontend`, Plausible zeigt `stayed_10s` ab Tag 1, `/admin`
    verschwindet aus den Seiten. ZUERST, weil das 28-Tage-Fenster läuft.
-2. **Urteil-Unterbau** — `api/verdict.py`, Worker-Löschungen, nginx-Kopie
-   und `$prerender`-Maps (anyplot-Spiegel), Doku in
-   `infra/cloudflare/README.md`, `hosting`-Satz. Prüft: nginx-Map-Test aus
-   dem Konfig-Text (`tests/test_app_crawler_path.py` erweitert), Proben in
-   `bot-serving-check.yml` und Deploy-Smoke mit Kategorie-Header.
-3. **Maschinenleser-Zähler** — Migration `0033_machine_reads_daily`,
-   Middleware statt `record_bot_fetch`, Bot-Site stillgelegt,
+2. **Urteils-Weg** (nach dem Tor S1) — Worker löscht die drei Header,
+   `@seo_proxy` setzt `X-Prerender-Bot-Category` und `X-Prerender-Source`,
+   Doku der Regel in `infra/cloudflare/README.md`. Kein Lesecode, keine
+   `$prerender`-Maps. Prüft: nginx-Test aus dem Konfig-Text
+   (`tests/test_app_crawler_path.py` erweitert: jeder Sprung trägt beide
+   Header, `run.app` → `synthetic`), Worker-Test der Löschungen.
+3. **Maschinenleser-Zähler** — `api/verdict.py`, Migration
+   `0033_machine_reads_daily` mit `source`, Middleware statt
+   `record_bot_fetch`, `hosting`-Satz, Bot-Site stillgelegt,
    `crawler-richtlinie.md` §3 und `frontend-stack.md` §6 neu, Glossar
    „Bot-Site" als abgelöst. Prüft: `/verify-migrations`, Middleware-Tests
-   (Browser schreibt nichts, kein Text im Schlüssel, nur Produktion).
-4. **Geteilte Links** — `/og/{page}.png`, `og.png` im API-Image,
-   `prerender.ts`/`index.html`, Migration `0034_link_shares`,
+   (Browser schreibt nichts, kein Text im Schlüssel, nur Produktion, eine
+   Probe über `run.app` landet `synthetic`, ein gefälschter Header über
+   Kante und Worker landet unverifiziert).
+4. **Geteilte Links** — `/og/{page}.png` mit `no-cache`, `og.png` im
+   API-Image, absolute API-URLs in `prerender.ts`/`index.html`, Migration
+   `0034_link_shares` mit `source`,
    `api/shared_links.py`, `data`-Absatz. Prüft: `/verify-migrations`,
    Port von anyplots `test_shared_links.py`, `cf-cache-status`/`age` auf
    der neuen URL nach dem Deploy.
@@ -550,11 +626,40 @@ das Fenster der Kachel.
 **E6 — Cloudflares Cookie und Beacon (§8.1)?**
 (A) JavaScript Detections und Web Analytics abschalten; „keine Cookies"
 und „nur mit uns" werden wieder wahr — **empfohlen**: das Urteil
-(`cf.verified_bot_category`) hängt nicht an den JS Detections, und
-Plausible zählt bereits. (B) Beides lassen und im Datenschutz benennen
-(Text in §8.2 `intro`, dazu ein Satz zum Beacon).
+(`cf.verified_bot_category`) hängt nicht an den JS Detections, Plausible
+zählt bereits, und das Beacon von einem fremden Host fällt unter keine
+Ausnahme für unbedingt Erforderliches (§ 25 Abs. 2 TDDDG). Sofort, als
+Schritt S3, unabhängig von jedem PR. (B) Beides lassen und im Datenschutz
+benennen (Text in §8.2 `intro`, dazu ein Satz zum Beacon) — für das Beacon
+dann mit einer Einwilligungsfrage, die die Seite heute nicht kennt.
 
 **E7 — Was wird aus `bots.kurrentschrift.ink`?**
 (A) Im Zähler-PR stilllegen, nach dem CSV-Export — **empfohlen**: 18
-Events in 14 Tagen, und sie schickt Crawler-IPs an einen Dritten. (B) 28
-Tage parallel laufen lassen und vergleichen, dann stilllegen.
+Events in 14 Tagen, und sie schickt Crawler-IPs und mit `asset_fetch.key`
+den frei eingegebenen Worttext an einen Dritten. (B) 28 Tage parallel
+laufen lassen und vergleichen, dann stilllegen.
+
+**E8 — Zählt der Eigner auf den öffentlichen Seiten mit?**
+(A) Ein Schalter auf der Admin-Seite setzt im Browser des Eigners ein
+Merkzeichen im `localStorage` (kein Cookie, nur auf diesem Gerät), und mit
+ihm sendet die Seite nichts an Plausible — **empfohlen**: seine Prüfrunden
+über Tafel und Federprobe sind bei ~10 Besuchern am Tag ein spürbarer
+Anteil; die Datenschutz-Aussage bleibt wahr, weil Besucher das Zeichen nie
+bekommen. (B) Stumm nur auf `/admin*`, öffentliche Seiten zählen ihn mit —
+einfacher, seine Besuche stehen in den Zahlen. (C) Plausibles eigener
+Ausschluss (`plausible_ignore` im `localStorage`, von Hand gesetzt) — gleich
+wirksam wie A, aber ohne Knopf und leicht vergessen.
+
+**E9 — Was zeigt die Besuche-Kachel, bevor `ENGAGED_SINCE` das ganze
+Fenster deckt?**
+(A) Die Seite geht erst live, wenn das Fenster voll ist (PR 7 rund 28 Tage
+nach PR 1), bis dahin bauen PR 2–6 — **empfohlen**: die Seite startet mit
+der Zahl, für die sie gebaut ist, und PR 1 läuft ohnehin zuerst. (B) Sie
+startet sofort mit „Besuche" (eindeutige Besucher) und schaltet von selbst
+um, wie anyplot — früher sichtbar, aber die Hauptzahl wechselt nach vier
+Wochen ihre Bedeutung. (C) Sie zeigt engagierte Besuche über das kürzere
+Fenster seit `ENGAGED_SINCE` („seit 21. Dezember") und wächst auf 28 Tage —
+keine falsche Zahl, aber ein Sonderfall im Code und in der Kopfzeile.
+
+Keine Weiche mehr ist die Herkunft `source`: sie ist übernommen (§3 Teil 4),
+weil ohne sie die eigenen Proben die öffentliche Zahl stellen.

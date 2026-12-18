@@ -1259,8 +1259,10 @@ nur in Produktion. → proposals/statistik-seite.md §4
 Vorschaubild, das ein Messenger oder soziales Netz holt, wenn jemand einen
 Link auf die Seite teilt; gezählt je Tag, Plattform (geschlossene Liste),
 Cloudflare-Urteil und Seite. KI-Abrufer zählen als Maschinenleser, nicht
-als Teilung. *Technisch (geplant):* `GET /og/{page}.png` auf der API mit
-5 min Cache, Tabelle `link_shares`, `api/shared_links.py` (anyplot #13055).
+als Teilung; öffentlich zählen nur `live`-Abrufe, nie die eigenen Proben
+über den Roh-Origin. *Technisch (geplant):*
+`https://api.kurrentschrift.ink/og/{page}.png` mit `Cache-Control:
+no-cache`, Tabelle `link_shares`, `api/shared_links.py` (anyplot #13055).
 → proposals/statistik-seite.md §5
 
 **Engagierter Besuch (geplant)** *(engaged visitor)* — ein Besucher, der
