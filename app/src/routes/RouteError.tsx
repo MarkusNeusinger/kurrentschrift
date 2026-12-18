@@ -1,140 +1,113 @@
-// Router-level error surface. Its main real-world trigger is a failed lazy
-// chunk load (e.g. an old tab requesting hashed chunks that a new deploy
-// replaced) — a full reload fetches the current bundle and recovers.
+// The router's error surface for the public site (the root route's
+// errorElement). Its main real-world trigger is a lazy chunk that a deploy
+// replaced while a tab was open; the recovery from that — one automatic reload
+// per address — lives in staleChunk.ts and is shared with the workbench's own
+// surface, AdminRouteError.
 //
-// Since the audit of 2026-09-02 that recovery is automatic, following the
-// sibling repo's boundary (owner rule "Gute Sachen aufs Schwesterprojekt"):
-// asking a visitor to press "Seite neu laden" for a failure they did not cause
-// and cannot understand is a worse page than one that heals itself. Exactly
-// ONE automatic reload is allowed, guarded by a sessionStorage flag — a stale
-// index.html that keeps pointing at dead chunks would otherwise put the tab in
-// a reload loop. The manual button stays for the second failure and for every
-// other error.
-//
-// A thrown 404 response renders the real 404 page instead of a generic
-// apology, so a bad `?g=`-style deep link ends on the page that offers a way
-// out (and reports itself as a miss).
-import { useEffect, useState } from 'react';
+// What a visitor sees, by case:
+//   * a thrown 404 response → the real 404 page, so a bad deep link ends on the
+//     page that offers a way out (and reports itself as a miss);
+//   * a stale chunk, reload under way → one calm sentence;
+//   * a stale chunk the reload did not cure, or no storage to guard a reload
+//     with → the stale text: a new version is out, reload;
+//   * anything else → the unexpected text: something broke, a reload is only
+//     worth a try.
+// All three keep the public chrome — header, one <main>, the footer with the
+// Impressum link — and the two pages add an h1 and a way home, like the 404: an
+// error page is a dead end, and a dead end is where a visitor needs those most.
+// Until 2026-12-10 it was a bare sheet with an h5, one sentence for both cases
+// and the raw English exception printed under it. The exception now reaches the
+// console only, where React and React Router already log every error a route
+// boundary catches; logging it here too would print it a third time.
+import { Component, type ReactNode } from 'react';
 
 import { Box, Button, Typography } from '@mui/material';
 import { isRouteErrorResponse, useRouteError } from 'react-router-dom';
 
+import { PageContainer } from '@/components/PageContainer';
+import { PageHeader } from '@/components/PageHeader';
 import { PaperBackground } from '@/components/PaperBackground';
+import { usePageMeta } from '@/hooks/usePageMeta';
+import { PublicLayout } from '@/layouts/public/PublicLayout';
 import { de } from '@/locales';
-import { TOUCH_TARGET } from '@/styles/hitArea';
 // Eager, not lazy: the failure this boundary exists for IS a failing lazy
 // import — a code-split fallback could fail the same way.
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { paths } from '@/routes/paths';
+import { ReloadButton, ReloadingNotice } from '@/routes/RouteErrorControls';
+import { useStaleChunkReload } from '@/routes/staleChunk';
+import { TOUCH_TARGET } from '@/styles/hitArea';
+import { paper } from '@/styles/paper';
 
-const RELOAD_ATTEMPT_KEY = 'kurrentschrift:chunk-reload-attempt';
+// If the chrome itself throws (a bug in header or footer), the error page must
+// still be a page: without this the second error escapes the router's last
+// boundary and React empties the whole tab. The fallback is the same message on
+// bare paper; it uses no router API, so it renders whatever broke.
+class ChromeGuard extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
 
-function messageOf(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  if (error && typeof error === 'object') {
-    const maybe = (error as { message?: unknown }).message;
-    if (typeof maybe === 'string') return maybe;
+  static getDerivedStateFromError() {
+    return { failed: true };
   }
-  return '';
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
 }
 
-// The four wordings browsers use for "the module you asked for isn't there":
-// Chrome/Edge, Safari, Firefox, and webpack-era bundles that still surface a
-// named ChunkLoadError.
-function isChunkLoadError(error: unknown): boolean {
-  const message = messageOf(error);
-  if (!message) return false;
+function Message({ stale }: { stale: boolean }) {
+  const t = de.common.routeError;
+  const copy = stale ? t.stale : t.unexpected;
   return (
-    /Failed to fetch dynamically imported module/i.test(message) ||
-    /Importing a module script failed/i.test(message) ||
-    /error loading dynamically imported module/i.test(message) ||
-    /ChunkLoadError/i.test(message)
+    <>
+      {/* An alert, not a focus move: after a client-side navigation the
+          failure replaces the page under the keyboard, and a screen reader
+          would otherwise learn nothing. Announcing title and body leaves focus
+          alone — no programmatic focus on a heading, which would need its own
+          ring rule (design-system §9.1). AdminRouteError does the same. */}
+      <Box role="alert">
+        <PageHeader title={copy.title}>
+          <Typography variant="body1" sx={{ color: paper.inkSoft }}>
+            {copy.body}
+          </Typography>
+        </PageHeader>
+      </Box>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+        <ReloadButton />
+        {/* A document navigation, not a client-side one: after a stale chunk
+            the tab still runs the old bundle, and only a fresh load of the
+            start page replaces it. The plain href also keeps this message free
+            of router APIs, which the bare fallback relies on. */}
+        <Button href={paths.home} sx={{ minHeight: TOUCH_TARGET }}>
+          {t.toHome}
+        </Button>
+      </Box>
+    </>
   );
 }
 
-// sessionStorage throws in some privacy modes. Both accessors swallow — a
-// missing loop guard must not itself become the error — but they fail toward
-// NOT reloading: an automatic reload without a guard is the one case that can
-// spin a tab forever (a stale index.html that keeps naming dead chunks would
-// fail, reload, fail again, with nothing able to remember the first attempt).
-function hasAttemptedReload(): boolean {
-  try {
-    return Boolean(sessionStorage.getItem(RELOAD_ATTEMPT_KEY));
-  } catch {
-    // No storage means no guard: report the attempt as already spent so the
-    // visitor gets the manual button rather than a loop.
-    return true;
-  }
-}
-
-function markReloadAttempted(): void {
-  try {
-    sessionStorage.setItem(RELOAD_ATTEMPT_KEY, String(Date.now()));
-  } catch {
-    // Unreachable in practice — a storage that cannot be written cannot be read
-    // either, so `hasAttemptedReload` has already suppressed the reload.
-  }
+function RouteErrorPage({ stale, reloading }: { stale: boolean; reloading: boolean }) {
+  usePageMeta(de.seo.routeError);
+  // The 55vh floor lets a two-line message read as the page body between
+  // header and footer instead of pulling the footer up under it — the same
+  // floor the boot screens inside PublicLayout use (BootStatus).
+  const content = (
+    <PageContainer sx={{ pt: { xs: 4, md: 6 }, minHeight: '55vh' }}>
+      {reloading ? <ReloadingNotice /> : <Message stale={stale} />}
+    </PageContainer>
+  );
+  return (
+    <ChromeGuard fallback={<PaperBackground>{content}</PaperBackground>}>
+      <PublicLayout>{content}</PublicLayout>
+    </ChromeGuard>
+  );
 }
 
 export function RouteError() {
   const error = useRouteError();
-  const notFound = isRouteErrorResponse(error) && error.status === 404;
-  // Decided from pure reads so the render stays side-effect free; the write and
-  // the reload happen in the effect below. `hasAttemptedReload` is read once at
-  // mount rather than on every render for the same reason.
-  const [autoReloading] = useState(() => isChunkLoadError(error) && !hasAttemptedReload());
-
-  useEffect(() => {
-    if (!autoReloading) return;
-    markReloadAttempted();
-    window.location.reload();
-  }, [autoReloading]);
-
-  if (notFound) return <NotFoundPage source="route_error" />;
-
-  return (
-    <PaperBackground minHeight="100dvh">
-      <Box
-        sx={{
-          minHeight: '100dvh',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 2,
-          px: 3,
-          textAlign: 'center',
-        }}
-      >
-        {autoReloading ? (
-          <Typography color="textSecondary">{de.common.routeError.reloading}</Typography>
-        ) : (
-          <>
-            <Typography variant="h5">{de.common.routeError.title}</Typography>
-            <Typography color="textSecondary" sx={{ maxWidth: 480 }}>
-              {de.common.routeError.body}
-            </Typography>
-            {error instanceof Error && (
-              <Typography variant="body2" color="textDisabled">
-                {error.message}
-              </Typography>
-            )}
-            {/* 112×36.5 until 2026-09-19 — under the §9.3 floor, and the only
-                control on the screen when it appears. Same blind spot as the
-                boot screen's „Erneut versuchen": a route sweep only measures
-                states a route reaches by itself, and no route reaches its own
-                error boundary. Found while sweeping against a stack whose
-                public data was missing. */}
-            <Button
-              variant="outlined"
-              onClick={() => window.location.reload()}
-              sx={{ minHeight: TOUCH_TARGET }}
-            >
-              {de.common.routeError.reload}
-            </Button>
-          </>
-        )}
-      </Box>
-    </PaperBackground>
-  );
+  // Before the 404 branch because hooks run unconditionally; a 404 response is
+  // never a chunk error, so the guard stays inert for it.
+  const { stale, reloading } = useStaleChunkReload(error);
+  if (isRouteErrorResponse(error) && error.status === 404) return <NotFoundPage source="route_error" />;
+  return <RouteErrorPage stale={stale} reloading={reloading} />;
 }

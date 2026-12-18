@@ -1,6 +1,7 @@
 // PublicLayout — shared chrome for the public pages (landing · worksheet · quiz ·
-// impressum · 404): the aged-paper atmosphere, the sticky brand header, a single
-// <main> landmark wrapping the page content, and the optional legal footer.
+// impressum · 404 · the route error page): the aged-paper atmosphere, the sticky
+// brand header, a single <main> landmark wrapping the page content, and the
+// optional legal footer.
 //
 // The <main> landmark is the reason this wrapper exists. Each public page used to
 // render its content straight into <PaperBackground> with no landmark, so
@@ -9,8 +10,9 @@
 // public page at once and keeps header/main/footer composition in one place.
 //
 // Footer policy: the shared <PublicFooter> (a warm one-line sign-off + the
-// Impressum link) renders on every public page by default. A page can opt out
-// with footer={false} (e.g. the 404).
+// Impressum link) renders on every public page by default. A page could opt
+// out with footer={false}; none does — the 404 did until 2026-09, and a dead
+// end is exactly where the Impressum link is needed.
 
 import type { ReactNode } from 'react';
 import { Box } from '@mui/material';

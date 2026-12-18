@@ -265,7 +265,9 @@ indexiert. Regel seitdem (`app/src/locales/de/seo.ts`, gepinnt von
 - **`<title>`: Suchbegriff vorn, Marke hinten, ≤ 80 Zeichen** — „Sütterlin-
   Quiz: alte deutsche Schrift lesen üben · kurrentschrift.ink". Jeder
   indexierbare Titel nennt Sütterlin, Kurrent, „deutsche Schrift" oder
-  „Schreibschrift"; Impressum und die noindex-404 sind ausgenommen.
+  „Schreibschrift"; Impressum und die beiden noindex-Flächen ohne eigene
+  Route (404 und Fehlerseite, `seo.notFound` · `seo.routeError`) sind
+  ausgenommen.
 - **H1 trägt das Suchwort, das Nav-Label bleibt der Kurzname.** Die
   Werkzeug-Seiten haben dafür neben `title` (Kurzname für Nav, Karten,
   Breadcrumbs) ein eigenes `heading` (`quiz.heading`, `tafel.heading`,
@@ -1118,6 +1120,42 @@ typisiertem `ApiError`, Wire-Typen handsynchron zu `api/schemas.py`) · `domain/
 
 - `routes/index.tsx` — Router-Assembly (Suspense-Fallback, errorElement);
   `routes/paths.ts` ist die einzige Quelle der URLs.
+- **Die Fehlerflächen des Routers** (seit 2026-12-10). `routes/RouteError.tsx`
+  ist das `errorElement` der Wurzelroute und steht im öffentlichen Rahmen
+  (`PublicLayout`: Kopfleiste, ein `<main>`, Fußzeile mit Impressum) mit
+  `PageHeader`-H1, Neuladen-Knopf und einem Weg zur Startseite, wie die 404 —
+  vorher ein nacktes Blatt mit h5, einem Satz für jeden Fall und der englischen
+  Rohmeldung darunter. Zwei Texte: **veralteter Chunk** (ein Deploy hat die
+  Dateien ersetzt, die ein offener Tab noch anfragt — Neuladen hilft) und
+  **unerwarteter Fehler** (ein Fehler im Code, den Neuladen selten heilt). Die
+  Rohmeldung steht nur in der Konsole, wo React und React Router jeden
+  gefangenen Fehler ohnehin protokollieren; wirft der Rahmen selbst, fällt die
+  Seite auf dieselbe Meldung auf nacktem Papier zurück, statt den Tab zu
+  leeren. Die Werkbank trägt eine eigene Fehlerfläche, `routes/AdminRouteError.tsx`,
+  als `errorElement` einer pfadlosen Route zwischen `AdminLayout` und den
+  Ansichten (`routes/sections/admin.tsx`): eine scheiternde Ansicht lässt
+  Kopfleiste, Scope-Leiste und die geladenen Daten der Provider stehen. Beide
+  liegen unter `routes/`, weil die Routentabelle im Entry-Chunk ausgeliefert
+  wird — dort darf der Admin-Katalog nicht hin.
+- **Das automatische Neuladen nach einem veralteten Chunk**
+  (`routes/staleChunk.ts`): einmal je ADRESSE, nicht einmal je Tab-Sitzung.
+  `sessionStorage` merkt sich den Pfad, für den neu geladen wurde; scheitert
+  das neu geladene Dokument an derselben Adresse wieder, kommt statt einer
+  Schleife die Seite mit dem Neuladen-Knopf, an jeder anderen Adresse gibt
+  es ein eigenes Neuladen. Sobald eine Route an einer anderen Adresse
+  gerendert hat, ist die Episode vorbei (`routes/ReleaseReloadGuard.tsx`,
+  innerhalb des Suspense-Rands und innerhalb des Elements, das eine
+  Fehlerfläche ersetzt — eine gescheiterte Ansicht gibt nie frei). Öffentlich
+  sitzt diese Freigabe in `RootBoundary`; die Werkbank fängt tiefer, lässt
+  `RootBoundary` also stehen, und gibt deshalb aus ihrer eigenen pfadlosen
+  Schicht frei (`handle: RELEASE_OWNER_HANDLE`, vor dem die Wurzel-Freigabe
+  zurücktritt). Die eigene Adresse gibt der Erfolgsweg bewusst nie frei:
+  das `AdminLayout` committet seinen Boot-Schirm, bevor es den Chunk der
+  Ansicht anfragt — eine Freigabe dort ließe jedes Dokument einer Schleife
+  wieder neu laden. Ohne `sessionStorage`, oder wenn der Eintrag nicht
+  haftet, gibt es kein automatisches Neuladen (fail closed). Bis
+  2026-12-10 war das eine Neuladen nach dem ersten Mal für die ganze
+  Tab-Sitzung verbraucht.
 - `sections/landing/` — `LandingView` + `HeroWritten` (das Markenwort
   engine-first von `WrittenWord` geschrieben, seit 2026-08-27; der
   GLKurrent-Clip-Path-Wisch ist nur noch der Fallback bei echtem Fehler) +

@@ -21,10 +21,13 @@ const pub = (rel: string) => readFileSync(fileURLToPath(new URL(`../../public/${
 const publicPaths = Object.values(paths).filter((v): v is string => typeof v === 'string');
 
 describe('seo coverage', () => {
-  it('has one seo entry per public route plus the 404', () => {
+  it('has one seo entry per public route plus the two surfaces without a route', () => {
     // Not name-matched (path keys and seo keys legitimately differ: scribe →
     // federprobe); the count plus the uniqueness checks below pin the set.
-    expect(Object.keys(seo)).toHaveLength(publicPaths.length + 1);
+    // The two extras render at an address that belongs to something else — the
+    // 404 and the route error page — and both stay out of the index.
+    expect(Object.keys(seo)).toHaveLength(publicPaths.length + 2);
+    expect(seo.notFound.noindex && seo.routeError.noindex).toBe(true);
   });
 
   it('puts a search term into every indexable title, the brand last', () => {
