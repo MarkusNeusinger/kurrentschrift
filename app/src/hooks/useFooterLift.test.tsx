@@ -62,6 +62,8 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
   setViewport(390, 844);
   host = document.createElement('div');
+  // The app's mount node, which the hook observes for content growth.
+  host.id = 'root';
   document.body.appendChild(host);
   root = createRoot(host);
 });
@@ -156,7 +158,9 @@ it('re-measures when content above the footer grows without a scroll', () => {
   );
   const footer = mountFooter(764);
   render();
-  expect(observed).toEqual([document.body]);
+  // #root, not <body>: the body is pinned to the viewport's height
+  // (index.html), so only the mount node grows with the content.
+  expect(observed).toEqual([host]);
 
   // A specimen strip mounted above and pushed the footer below the fold.
   footer.getBoundingClientRect = () => ({ top: 1100 }) as DOMRect;

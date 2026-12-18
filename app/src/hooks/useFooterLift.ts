@@ -46,8 +46,11 @@ export function useFooterLift(): number {
     window.addEventListener('resize', schedule);
     // Content that mounts or grows above the footer moves it without a scroll
     // event — /schriftkunde's specimen strips mount on their way into view.
+    // Watched on #root, not <body>: index.html pins html and body to
+    // `height: 100%`, so the body's box stays viewport-sized while the page
+    // grows past it, and a ResizeObserver on it would never fire.
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
-    observer?.observe(document.body);
+    observer?.observe(document.getElementById('root') ?? document.body);
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
       window.removeEventListener('scroll', schedule);
