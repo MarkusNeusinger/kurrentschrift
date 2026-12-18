@@ -530,6 +530,14 @@ WIDEST = {
 # note) — so two rows, plus the count in the map's own head. The path stood at
 # four tokens of room; the research row was shortened once before this raise.
 #
+# `doku` (8 748 → 9 646) raised 2026-12-18 by the API body bound (PR #709):
+# `dokument-status.md` names, per doc, the code whose change obliges a
+# re-read, and `frontend-stack.md` §5 now owns the body bound and the
+# middleware order — so its row gains `api/body_*.py` and the stack in
+# `api/main.py` (a review finding: without them the limits table goes stale
+# unnoticed). The addition was cut to a glob and three words first; the path
+# stood at 21 tokens over. Re-measured at 8 769 plus the documented 10 %.
+#
 # `komposition` (9 680 → 10 756) raised 2026-09-18 by the path form of the
 # word reads: `write-api.md` is the contract every `/write/*` change updates,
 # and this one adds two routes (`/write/word/{text}` and `…/{text}.svg`) and
@@ -710,7 +718,7 @@ BUDGETS: dict[str, int] = {
     # re-measured once on the MERGED section — Wellen-Basis and Schlange
     # beside the Tintenpfad adoption — at 5581 plus the documented 10 %.
     "werkzeug-abschnitt": 6_139,
-    "doku": 8_748,
+    "doku": 9_646,
 }
 
 # --- Stand blocks ------------------------------------------------------------

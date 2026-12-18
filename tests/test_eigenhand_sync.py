@@ -189,6 +189,19 @@ class TestBookkeeping:
         assert [body for method, url, body in fake.calls if method == "POST"][0]["fassungen"] == []
         assert "held back" in capsys.readouterr().out
 
+    def test_fassungen_that_no_request_could_carry_stop_the_sync_before_its_first_write(self, dataroot, monkeypatch):
+        """The Fassungen go up in one request after the Bögen; a list above the
+        platform's cap would be refused there, halfway through a sync or a
+        restore. The tool measures it first and writes nothing."""
+        import api.body_limit as body_limit  # noqa: PLC0415
+
+        _build(dataroot)
+        monkeypatch.setattr(body_limit, "PLATFORM_MAX_BODY_BYTES", 10)
+        fake = _FakeApi()
+        with pytest.raises(SystemExit, match="nothing written"):
+            _run(monkeypatch, fake)
+        assert fake.calls == []
+
 
 class TestStripUpload:
     def test_the_strip_goes_up_once_and_is_skipped_when_the_hash_is_known(self, dataroot, monkeypatch):

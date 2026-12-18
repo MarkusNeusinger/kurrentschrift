@@ -11,15 +11,19 @@
   `detail`), and a body without a length is counted while it is read and cut
   off at the bound. `GET`, `HEAD` and `OPTIONS` pass untouched. The routes in
   `api/body_bounds.py` take more — the strip upload (an 8 MiB PNG as base64),
-  the dictionary load and the Laufform at their schema caps, and 8 MiB for the
-  routes whose schema leaves the size open — but only from a request that
+  the dictionary load and the Laufform at their schema caps, and Cloud Run's
+  own 32 MiB cap for the routes whose schema leaves the size open, so no admin
+  tool loses a batch it could send before — but only from a request that
   carries the admin credential, checked with the gate's own decision. That is
   where this differs from anyplot, whose large routes are public: here every
   such route is admin-gated, and JSON of the cheapest shape parses into about
   24 times its size, so any megabyte bound granted anonymously would hand one
   request the instance's whole headroom. The audit's memory probe now gets its
   413 after the first chunk with flat memory. A test walks every non-GET route
-  and fails on one without an explicit body decision.
+  and fails on one without an explicit body decision. The Laufform and pair
+  harvests and the own-hand sync measure their one-request batches against
+  that cap before their first write, so a batch that cannot land stops the
+  run instead of half-applying it.
 
 ### Fixed
 

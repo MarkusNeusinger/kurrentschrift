@@ -36,8 +36,9 @@
 > `app/src/routes/paths.ts`, den Cloudbuild-/nginx-Dateien samt Gate-Vorlage,
 > `app/security-headers.conf`, `api/security_headers.py`,
 > `api/routers/csp.py`, `api/auth.py`, `api/origin_gate.py`,
-> `infra/cloudflare/` oder `app/src/lib/seo/prerender.ts`. Für die öffentliche
-> Gestaltung ist [`design-system.md`](../concepts/design-system.md) die
+> `api/body_limit.py`, `api/body_bounds.py`, dem Middleware-Stapel in
+> `api/main.py`, `infra/cloudflare/` oder `app/src/lib/seo/prerender.ts`.
+> Für die öffentliche Gestaltung ist [`design-system.md`](../concepts/design-system.md) die
 > bindende Vorschrift, nicht diese Datei.
 
 Technische Spezifikation des Endnutzer-Frontends aus Vision §1 (Einstieg),
@@ -423,13 +424,20 @@ CORS, Sicherheits-Headern, Origin-Gate und Limiter:
 | Grenze | Routen | Herleitung |
 |---|---|---|
 | ≈ 10,7 MiB | Streifen-Upload | `MAX_STRIP_BYTES` als Base64 + 64 KiB |
-| ≈ 7,6 MiB | Lesart-Wortladung | 20 000 Wörter × `WORD_MAX` Escapes + 64 KiB |
+| ≈ 15 MiB | Lesart-Wortladung | 20 000 Wörter × `WORD_MAX` Zeichen außerhalb der BMP (je zwei `\uXXXX`, 12 Bytes) + 64 KiB |
 | ≈ 280 KiB | `PUT …/laufform` | 4096 Anker, längste Zahlen + 64 KiB |
-| 8 MiB | Ernte-Batches, Bbox, Trace, Eigenhand-Sync/-Bogen/-Pfade/-Übergangsraum | Schema offen: ~12× geparst, ≈ 100 MiB über dem p99 von ~254 MiB |
+| 32 MiB | Ernte-Batches, Bbox, Trace, Eigenhand-Sync/-Bogen/-Pfade/-Übergangsraum | Schema offen: die Grenze von Cloud Run selbst (`PLATFORM_MAX_BODY_BYTES`) |
 
-Gemessen am 2026-12-10 liegen die echten Bodies weit darunter (Wort-Traces
-1,7 MB, Vorkommen 0,63 MB). `tests/test_api_body_limit.py` verlangt für jede
-Nicht-GET-Route eine ausdrückliche Entscheidung. → Glossar „Body-Grenze“.
+Die offenen Routen stehen für den Admin bewusst auf der Plattformgrenze: Die
+Ernten (`replace: true` nach den Drafts) und der Eigenhand-Sync samt
+Archiv-Restore schicken je einen Batch in EINER Anfrage, eine kleinere Grenze
+wäre ein neuer Abbruch mitten im Lauf. Die drei Werkzeuge messen ihre Batches
+deshalb VOR dem ersten Schreiben gegen diese Grenze und brechen sonst ohne
+Schreiben ab. Der Speicher eines großen Admin-Bodys (~12× geparst) ist damit
+so begrenzt wie vor der Body-Grenze; die echten Bodies liegen weit darunter
+(2026-12-10: Wort-Traces 1,7 MB, Vorkommen 0,63 MB).
+`tests/test_api_body_limit.py` verlangt für jede Nicht-GET-Route eine
+ausdrückliche Entscheidung. → Glossar „Body-Grenze“.
 
 ### Weiterleitungen bleiben auf https
 

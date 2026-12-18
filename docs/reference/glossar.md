@@ -1122,12 +1122,14 @@ Die Middleware fragt deshalb dieselbe Entscheidung wie das Gate
 (`api.auth.admin_refusal`), bevor sie mehr als 64 KiB zulässt. Zwei Arten von
 Grenzen: **hergeleitet**, wo das Schema das eine wachsende Feld deckelt
 (Streifen: `MAX_STRIP_BYTES` als Base64; Lesart-Wortladung: 20 000 Wörter ×
-`WORD_MAX` als `\uXXXX`; Laufform: 4096 Anker), je plus 64 KiB für den Rest;
-**offen**, wo es die Größe offen lässt (Ernte-Batches, Bbox, Trace,
-Eigenhand-Sync, -Bogen, -Pfade, Übergangsraum): 8 MiB — was die Instanz neben
-ihrem p99 sicher parst (~12× gemessen). Die echten Bodies lagen am 2026-12-10
-weit darunter (Wort-Traces 1,7 MB); wächst eine Quelle darüber, muss sie in
-Batches geschickt werden, was heute kein Werkzeug tut. Jede Nicht-GET-Route
+`WORD_MAX` Zeichen außerhalb der BMP, je zwei `\uXXXX`; Laufform: 4096
+Anker), je plus 64 KiB für den Rest; **offen**, wo es die Größe offen lässt
+(Ernte-Batches, Bbox, Trace, Eigenhand-Sync, -Bogen, -Pfade, Übergangsraum):
+32 MiB, die Grenze von Cloud Run selbst — eine kleinere wäre für die
+Ernten und den Sync, die ihren Batch in EINER Anfrage nach eigenen Writes
+schicken, ein neuer Abbruch mitten im Lauf; die Werkzeuge messen ihre
+Batches deshalb vor dem ersten Schreiben. Die echten Bodies lagen am
+2026-12-10 weit darunter (Wort-Traces 1,7 MB). Jede Nicht-GET-Route
 braucht eine ausdrückliche Entscheidung (`tests/test_api_body_limit.py`).
 *Technisch:* `api/body_limit.py`, `api/body_bounds.py`,
 `api/auth.py::admin_refusal`.

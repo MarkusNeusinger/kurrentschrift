@@ -65,6 +65,12 @@ from api.http import NO_STORE
 # (`api/body_bounds.py`, held by `tests/test_api_body_limit.py`).
 DEFAULT_MAX_BODY_BYTES = 64 * 1024
 
+# Cloud Run's own cap on an HTTP/1 request: above it the platform answers 413
+# before this process sees a byte. No bound here is larger — it could never be
+# reached — and the admin tools check their batch bodies against it BEFORE their
+# first write, so a batch that cannot land leaves no half-applied run behind.
+PLATFORM_MAX_BODY_BYTES = 32 * 1024 * 1024
+
 _BODYLESS_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # Python refuses to read a number of several thousand digits. A length of more
 # digits than this (leading zeros aside) is above every bound anyway.

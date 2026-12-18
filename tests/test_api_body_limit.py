@@ -44,9 +44,16 @@ from api.body_bounds import (
     MAX_LAUFFORM_BODY_BYTES,
     MAX_OPEN_BODY_BYTES,
     MAX_STRIP_BODY_BYTES,
+    WIDEST_LETTER,
     max_items,
 )
-from api.body_limit import DEFAULT_MAX_BODY_BYTES, BodyCutMidAnswer, BodyLimitMiddleware, rules_for
+from api.body_limit import (
+    DEFAULT_MAX_BODY_BYTES,
+    PLATFORM_MAX_BODY_BYTES,
+    BodyCutMidAnswer,
+    BodyLimitMiddleware,
+    rules_for,
+)
 from api.main import app
 from api.origin_gate import ORIGIN_SECRET_HEADER
 from api.rate_limit import public_limiter
@@ -64,9 +71,6 @@ CAP = 100
 CHUNK = 16
 JSON_BODY = {"Content-Type": "application/json"}
 ADMIN = {"X-Admin-Token": ADMIN_TOKEN}
-# Cloud Run refuses an HTTP/1 request above 32 MiB before it reaches the
-# container; a bound at or above it would bound nothing.
-PLATFORM_LIMIT_BYTES = 32 * 1024 * 1024
 
 
 class Recorder:
@@ -685,9 +689,18 @@ class TestTheTable:
             assert max_bytes > DEFAULT_MAX_BODY_BYTES, key
             assert _gated(operations[key]), f"{key} takes a larger body but is not admin-gated"
 
-    def test_every_bound_stays_below_the_platforms_own_limit(self) -> None:
+    def test_no_bound_exceeds_the_platforms_own_limit(self) -> None:
+        """Cloud Run refuses an HTTP/1 request above 32 MiB before it reaches
+        the container; a bound above it could never be reached."""
+        assert PLATFORM_MAX_BODY_BYTES == 32 * 1024 * 1024
         for key, max_bytes in BODY_BOUNDS.items():
-            assert max_bytes < PLATFORM_LIMIT_BYTES, key
+            assert max_bytes <= PLATFORM_MAX_BODY_BYTES, key
+
+    def test_an_open_route_refuses_the_admin_nothing_the_platform_takes(self) -> None:
+        """The admin tools send each open-schema batch in ONE request, after
+        writes of their own; a bound below the platform's would be a new
+        refusal halfway through a run (Copilot review, PR #709)."""
+        assert MAX_OPEN_BODY_BYTES == PLATFORM_MAX_BODY_BYTES
 
     def test_the_strip_bound_is_the_largest_strip_as_sent(self) -> None:
         envelope = {
@@ -705,12 +718,17 @@ class TestTheTable:
         assert MAX_STRIP_BODY_BYTES - base64_chars == DEFAULT_MAX_BODY_BYTES
 
     async def test_the_largest_dictionary_batch_passes_its_bound(self, api: Harness) -> None:
-        """Every word at `WORD_MAX` letters, each one an escape as
-        `tools.lesarten.sync` writes it — and the route parses it: generation 2
-        is not the open one, so the 409 comes only after the body was read."""
-        words = [["ä" * WORD_MAX, False]] * max_items(LesartFormsIn, "words")
+        """Every word at `WORD_MAX` letters, each one outside the Basic
+        Multilingual Plane — a surrogate pair of two escapes as
+        `tools.lesarten.sync` writes it (Copilot review, PR #709) — and the
+        route parses it: generation 2 is not the open one, so the 409 comes
+        only after the body was read."""
+        word = WIDEST_LETTER * WORD_MAX
+        assert len(word) == WORD_MAX
+        assert len(json.dumps(WIDEST_LETTER)) == len('"\\ud835\\udd1e"')
+        words = [[word, False]] * max_items(LesartFormsIn, "words")
         body = json.dumps({"words": words}).encode()
-        assert LesartFormsIn.model_validate_json(body).words[0][0] == "ä" * WORD_MAX
+        assert LesartFormsIn.model_validate_json(body).words[0][0] == word
         assert len(body) <= MAX_FORMS_BODY_BYTES
         # Little to spare beyond the room left for the envelope.
         assert MAX_FORMS_BODY_BYTES - len(body) <= DEFAULT_MAX_BODY_BYTES

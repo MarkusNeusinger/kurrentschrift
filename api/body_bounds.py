@@ -16,8 +16,9 @@ Two kinds of bound:
   its bound with it or fails there.
 * **Open** — the schema leaves the size open (lists and maps without a cap, or
   a cap so far above the platform's own 32 MiB request limit that it bounds
-  nothing). For those the bound is what the instance can parse safely beside
-  its normal peak, `MAX_OPEN_BODY_BYTES`.
+  nothing). For those the admin's bound IS the platform's own cap,
+  `MAX_OPEN_BODY_BYTES`: the bound refuses the admin nothing Cloud Run would
+  have taken, so no admin tool loses a payload it could send before.
 
 `tests/test_api_body_limit.py` also walks the app's routes and fails on a route
 that takes a body without an explicit decision: named here, or listed there as
@@ -31,7 +32,7 @@ import math
 
 from pydantic import BaseModel
 
-from api.body_limit import DEFAULT_MAX_BODY_BYTES
+from api.body_limit import DEFAULT_MAX_BODY_BYTES, PLATFORM_MAX_BODY_BYTES
 from api.routers.eigenhand import MAX_STRIP_BYTES
 from api.schemas import LaufformUpsert, LesartFormsIn
 from core.lesarten import WORD_MAX
@@ -57,12 +58,16 @@ LONGEST_FLOAT_CHARS = 24
 MAX_STRIP_BODY_BYTES = 4 * math.ceil(MAX_STRIP_BYTES / 3) + DEFAULT_MAX_BODY_BYTES
 
 # One batch of the dictionary load at its cap (`LesartFormsIn.words`, 20 000
-# pairs), every word at the route's `WORD_MAX` and every letter of it one that
-# `tools.lesarten.sync` writes as a six-byte `\uXXXX` escape (its `json.dumps`
-# keeps `ensure_ascii`; umlauts and ß are such letters), each pair followed by
-# the list's `, `. A real batch is ~400 KB (`api/schemas.py`).
+# pairs), every word at the route's `WORD_MAX` and every letter of it the
+# costliest one `tools.lesarten.sync` can write: its `json.dumps` keeps
+# `ensure_ascii`, so a letter outside the Basic Multilingual Plane (`𝔞`, which
+# the route accepts — it counts code points) becomes a surrogate pair of two
+# `\uXXXX` escapes, twelve bytes. Each pair is followed by the list's `, `.
+# ≈ 15 MiB; a real batch is ~400 KB (`api/schemas.py`).
+WIDEST_LETTER = "\U0001d51e"  # 𝔞, MATHEMATICAL FRAKTUR SMALL A
 MAX_FORMS_BODY_BYTES = (
-    max_items(LesartFormsIn, "words") * (len(json.dumps(["ä" * WORD_MAX, False])) + len(", ")) + DEFAULT_MAX_BODY_BYTES
+    max_items(LesartFormsIn, "words") * (len(json.dumps([WIDEST_LETTER * WORD_MAX, False])) + len(", "))
+    + DEFAULT_MAX_BODY_BYTES
 )
 
 # One Laufform at its cap (`LaufformUpsert.anchors`, 4096 points), every
@@ -72,18 +77,20 @@ MAX_LAUFFORM_BODY_BYTES = (
     max_items(LaufformUpsert, "anchors") * (2 * LONGEST_FLOAT_CHARS + len("[, ], ")) + DEFAULT_MAX_BODY_BYTES
 )
 
-# Open schemas: what the instance parses safely beside its normal peak. Parsing
-# and validating a body costs this process about twelve times its size
-# (measured 2026-12-10: a 9.2 MiB word-trace push through the real app lifted it
-# by 112 MiB), so a real push at 8 MiB costs ~100 MiB on top of the ~254 MiB p99
-# the one 512 MiB instance runs at (`api/cloudbuild.yaml`), with room left for
-# the requests beside it — and even JSON of the most expensive shape (~26x,
-# measured) stays below the limit. The largest real bodies are well inside it:
-# the stored word traces of the Sütterlin plate are 1.7 MB as the harvest sends
-# them, their occurrences 0.63 MB, the joins 0.11 MB, the Übergangsraum 24 KB,
-# one Fassung of the Bestand sync ~2.5 KB. A source that outgrows it has to be
-# pushed in batches, not given a larger bound.
-MAX_OPEN_BODY_BYTES = 8 * 1024 * 1024
+# Open schemas: the platform's own cap. A smaller number would be a new refusal
+# for an admin tool that sends one batch — the harvests with `replace: true`
+# after their drafts, the Bestand sync and its archive restore — and none of
+# them splits its batch, so it would break the run halfway (Copilot review,
+# PR #709). What the bound is for — the anonymous body — stays at 64 KiB on
+# these routes as on every other. The cost of a large ADMIN body is unchanged
+# from before the bound: parsing costs this process about twelve times a body's
+# size (measured 2026-12-10: a 9.2 MiB word-trace push lifted it by 112 MiB),
+# so a body much past 8 MiB would crowd the one 512 MiB instance (~254 MiB p99,
+# `api/cloudbuild.yaml`). The real bodies are far inside that: the word traces
+# of the Sütterlin plate are 1.7 MB as the harvest sends them, their
+# occurrences 0.63 MB, the joins 0.11 MB, the Übergangsraum 24 KB, one Fassung
+# of the Bestand sync ~2.5 KB.
+MAX_OPEN_BODY_BYTES = PLATFORM_MAX_BODY_BYTES
 
 BODY_BOUNDS: dict[tuple[str, str], int] = {
     # Derived.
