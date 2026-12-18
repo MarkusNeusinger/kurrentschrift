@@ -36,8 +36,9 @@
 > `app/src/routes/paths.ts`, den Cloudbuild-/nginx-Dateien samt Gate-Vorlage,
 > `app/security-headers.conf`, `api/security_headers.py`,
 > `api/routers/csp.py`, `api/auth.py`, `api/origin_gate.py`,
-> `infra/cloudflare/` oder `app/src/lib/seo/prerender.ts`. Für die öffentliche
-> Gestaltung ist [`design-system.md`](../concepts/design-system.md) die
+> `api/body_limit.py`, `api/body_bounds.py`, dem Middleware-Stapel in
+> `api/main.py`, `infra/cloudflare/` oder `app/src/lib/seo/prerender.ts`.
+> Für die öffentliche Gestaltung ist [`design-system.md`](../concepts/design-system.md) die
 > bindende Vorschrift, nicht diese Datei.
 
 Technische Spezifikation des Endnutzer-Frontends aus Vision §1 (Einstieg),
@@ -392,6 +393,62 @@ CI / Break-Glass): `ADMIN_TOKEN` im API-Env, das passende
 `VITE_ADMIN_TOKEN` im SPA-Env. Ist keiner der beiden Pfade konfiguriert,
 beantwortet das Gate jeden geschützten Request mit **503** — ein
 fehlkonfiguriertes Prod-Deploy schlägt geschlossen fehl statt offen.
+
+Die Entscheidung selbst (`api.auth.admin_refusal`) hat seit 2026-12-10 zwei
+Aufrufer: das Gate und die Body-Grenze (`api/body_limit.py`), die einer Anfrage
+nur mit diesem Credential mehr als 64 KiB Body zugesteht — FastAPI liest einen
+Body, bevor das Gate antwortet (nächster Abschnitt).
+
+### Body-Grenze — jeder Body, bevor ihn jemand liest
+
+Die Grenze gilt der ganzen API, steht aber hier und nicht in `write-api.md`:
+Jede Route mit größerer Grenze ist eine Admin-Route, die Grenze fragt das
+Credential dieses Gates, und `write-api.md` liegt ganz im Lesepfad der
+Komposition, den sie nicht betrifft.
+
+FastAPI liest und parst den Body einer Route mit Body-Modell, BEVOR eine
+Dependency läuft, `require_admin` eingeschlossen: ein anonymer 30-MB-Body hob
+den Prozess vor der 401 von 168 auf 413 MB (Audit 2026-12-10). Seitdem steht
+`api/body_limit.py` (nach anyplot #13172/#13178) vor dem Router, innerhalb von
+CORS, Sicherheits-Headern, Origin-Gate und Limiter:
+
+- **Jeder Body: höchstens 64 KiB** (`DEFAULT_MAX_BODY_BYTES`).
+- **Mehr nur mit Admin-Credential.** Die Routen in `api/body_bounds.py` nehmen
+  mehr, aber nur von einer Anfrage, die das Gate selbst durchließe
+  (`api.auth.admin_refusal`). Anders als bei anyplot, dessen große Routen
+  öffentlich sind: JSON billigster Form kostet geparst ~24-mal seine Größe,
+  eine anonym gewährte Megabyte-Grenze gäbe einer einzigen Anfrage den ganzen
+  Speicherspielraum.
+- Ein erklärtes `Content-Length` darüber → **413 ungelesen**; ohne Länge wird
+  mitgezählt und beim Überschreiten abgebrochen. Die 413 nennt die Zahl
+  (`{"detail": …}`, `private, no-store`); `GET`/`HEAD`/`OPTIONS` passieren.
+
+| Grenze | Routen | Herleitung |
+|---|---|---|
+| ≈ 10,7 MiB | Streifen-Upload | `MAX_STRIP_BYTES` als Base64 + 64 KiB |
+| ≈ 15 MiB | Lesart-Wortladung | 20 000 Wörter × `WORD_MAX` Zeichen außerhalb der BMP (je zwei `\uXXXX`, 12 Bytes) + 64 KiB |
+| ≈ 280 KiB | `PUT …/laufform` | 4096 Anker, längste Zahlen + 64 KiB |
+| 32 MiB | Ernte-Batches, Bbox, Trace, Eigenhand-Sync/-Bogen/-Pfade/-Übergangsraum | Schema offen: die Grenze von Cloud Run selbst (`PLATFORM_MAX_BODY_BYTES`) |
+
+Die offenen Routen stehen für den Admin bewusst auf der Plattformgrenze: Die
+Ernten (`replace: true` nach den Drafts) und der Eigenhand-Sync samt
+Archiv-Restore schicken je einen Batch in EINER Anfrage, eine kleinere Grenze
+wäre ein neuer Abbruch mitten im Lauf. Die drei Werkzeuge messen ihre Batches
+deshalb VOR dem ersten Schreiben gegen diese Grenze und brechen sonst ohne
+Schreiben ab. Der Speicher eines großen Admin-Bodys (~12× geparst) ist damit
+so begrenzt wie vor der Body-Grenze; die echten Bodies liegen weit darunter
+(2026-12-10: Wort-Traces 1,7 MB, Vorkommen 0,63 MB).
+`tests/test_api_body_limit.py` verlangt für jede Nicht-GET-Route eine
+ausdrückliche Entscheidung. → Glossar „Body-Grenze“.
+
+### Weiterleitungen bleiben auf https
+
+TLS endet am Front-End von Cloud Run. `ForwardedProtoMiddleware`
+(`api/main.py`, nach anyplot #12227) übernimmt aus `X-Forwarded-Proto: https`
+NUR das Schema — vorher schickte der Slash-Redirect `/styles/` auf
+`http://…/styles`, und ein 307 wiederholt Methode, Body und `X-Admin-Token`.
+Nie `--forwarded-allow-ips=*`: das setzte auch den linken, clientgesteuerten
+`X-Forwarded-For`-Eintrag als Peer ein.
 
 ### Davor: das Origin-Geheimnis (seit 2026-09-02)
 
@@ -1064,8 +1121,8 @@ stehen als Kommentar daneben.
 **Der API-Host hat seine eigenen drei.** `api.kurrentschrift.ink` ist ein
 zweiter öffentlicher Host mit eigenen Antworten; `api/security_headers.py`
 hängt `nosniff`, `Referrer-Policy` und HSTS an jede von ihnen — auch an die 403
-des Origin-Gates und die 429 des Limiters, denn die Middleware sitzt außerhalb
-beider. **HSTS muss hier wiederholt werden, gerade WEIL der Apex bewusst ohne
+des Origin-Gates, die 429 des Limiters und die 413 der Body-Grenze, denn die
+Middleware sitzt außerhalb aller drei. **HSTS muss hier wiederholt werden, gerade WEIL der Apex bewusst ohne
 `includeSubDomains` fährt:** Der Header gilt im Browser für den Hostnamen der
 Antwort, die ihn trug — der Apex sagt über diesen Host nichts aus, auch nicht
 als Geschwister, und dass Cloudflare für beide Namen TLS terminiert, ändert

@@ -26,6 +26,8 @@ from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 
 from api.analytics import classify_asset, track_asset_fetch, track_bot_fetch  # noqa: E402
+from api.body_bounds import BODY_BOUNDS  # noqa: E402
+from api.body_limit import BodyLimitMiddleware, rules_for  # noqa: E402
 from api.http import NO_STORE, no_query_string_body  # noqa: E402
 from api.origin_gate import OriginSecretMiddleware  # noqa: E402
 from api.rate_limit import RateLimitMiddleware  # noqa: E402
@@ -100,6 +102,37 @@ class HeadAsGetMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_without_body)
+
+
+class ForwardedProtoMiddleware:
+    """Take the scheme from Cloud Run's front end, so redirects stay on https.
+
+    Taken from the sister project anyplot (`api/main.py`, PR #12227). TLS ends
+    at Cloud Run's front end, which forwards plain HTTP and says so in
+    `X-Forwarded-Proto: https`. uvicorn trusts that header only from
+    127.0.0.1 (`--forwarded-allow-ips`), so the app saw every request as http,
+    and Starlette's trailing-slash redirect sent
+    `https://api.kurrentschrift.ink/styles/` to `http://api.kurrentschrift.ink/styles`
+    (live, 2026-12-10) — one plain-HTTP hop for every client that followed it,
+    and for a 307 that repeats method, body and headers, an `X-Admin-Token`
+    sent in the clear once.
+
+    Only the scheme is taken from the header. Trusting every proxy in uvicorn
+    instead would also replace the socket peer with the leftmost
+    `X-Forwarded-For` entry, which the client controls and which
+    `api/request_context.py` deliberately never trusts. The header is
+    client-writable on the direct `run.app` URL, where all it can change is the
+    scheme of a URL this app builds — and the origin gate refuses those callers
+    anyway.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and (b"x-forwarded-proto", b"https") in scope["headers"]:
+            scope = {**scope, "scheme": "https"}
+        await self.app(scope, receive, send)
 
 
 @asynccontextmanager
@@ -177,18 +210,22 @@ async def validation_error(request: Request, exc: RequestValidationError) -> Res
 # PREPENDS — the last one added is the outermost. Reading the calls below from
 # the bottom up gives the order a request actually travels:
 #
-#   CORS → security headers → origin gate → bot counter → gzip → rate limit →
-#   HEAD-as-GET → router
+#   forwarded scheme → CORS → security headers → origin gate → bot counter →
+#   gzip → rate limit → body bound → HEAD-as-GET → router
 #
 # Every position in it is load-bearing:
 #
-# * CORS outermost, so a refusal from either gate still carries the headers a
-#   browser needs to READ it as a 403/429 rather than as an opaque network
-#   error — and so a preflight, which can never carry a custom header, is
-#   answered before the origin gate sees it.
-# * The security headers directly inside CORS and OUTSIDE both gates, so a 403
-#   from the origin gate and a 429 from the limiter carry `nosniff` too — those
-#   are JSON bodies handed to a browser like any other (api/security_headers.py).
+# * The forwarded scheme outermost: it only rewrites the scope, and every
+#   layer inside — the router's trailing-slash redirect above all — has to see
+#   the https the client actually used.
+# * CORS outermost of the rest, so a refusal from either gate or the body bound
+#   still carries the headers a browser needs to READ it as a 403/413/429
+#   rather than as an opaque network error — and so a preflight, which can
+#   never carry a custom header, is answered before the origin gate sees it.
+# * The security headers directly inside CORS and OUTSIDE both gates and the
+#   body bound, so a 403 from the origin gate, a 429 from the limiter and a 413
+#   from the bound carry `nosniff` too — those are JSON bodies handed to a
+#   browser like any other (api/security_headers.py).
 # * The origin gate directly inside CORS: a caller that never came through the
 #   edge is refused before ANY of the work below runs. That includes the bot
 #   counter — otherwise a direct caller with a crawler User-Agent would turn
@@ -196,7 +233,16 @@ async def validation_error(request: Request, exc: RequestValidationError) -> Res
 #   because the rate limiter sits further in (Copilot review, PR #493).
 # * The rate limiter outside HeadAsGet, so a HEAD probe spends a token exactly
 #   like the GET it stands for.
+# * The body bound directly inside the rate limiter, with only the HEAD rewrite
+#   between it and the router: an oversized body is refused after every gate
+#   above and before the router reads a byte of it, and a flood of them spends
+#   tokens like any request. No layer outside it reads a body. It sends its 413
+#   itself, so the answer does not depend on how a route treats a body that
+#   ended early.
 app.add_middleware(HeadAsGetMiddleware)
+# Every body takes 64 KiB; the routes in `api/body_bounds.py` take more, and
+# only from a request that carries the admin credential (api/body_limit.py).
+app.add_middleware(BodyLimitMiddleware, rules=rules_for(BODY_BOUNDS))
 app.add_middleware(RateLimitMiddleware)
 # Geometry payloads (diagnostic ~15–22 KB, write batches) compress ~4–8×.
 # GZip has no content-type filter, so admin chart/crop images get a useless
@@ -239,10 +285,11 @@ async def record_bot_fetch(request: Request, call_next):
     return response
 
 
-# The three outermost layers, registered AFTER the decorator above so they end
+# The four outermost layers, registered AFTER the decorator above so they end
 # up outside it — see the stack comment where the inner ones are added. The
 # origin gate is dormant until ORIGIN_SECRET is set; the security headers apply
-# always; CORS wraps everything so every refusal stays readable in a browser.
+# always; CORS wraps everything so every refusal stays readable in a browser;
+# the forwarded scheme wraps even that.
 app.add_middleware(OriginSecretMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
@@ -264,6 +311,7 @@ app.add_middleware(
     # the 429 but not the wait.
     expose_headers=["ETag", "Retry-After"],
 )
+app.add_middleware(ForwardedProtoMiddleware)
 
 
 app.include_router(health_router)

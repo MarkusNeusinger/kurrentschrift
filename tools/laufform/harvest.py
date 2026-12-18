@@ -1724,16 +1724,39 @@ def apply_drafts(
         raise SystemExit(f"{len(failed)} letters failed: {', '.join(failed)} — re-run --apply to retry")
 
 
-def apply_batch(
-    endpoint: str, items: list[dict], base_url: str, source_id: str, token: str, hand_id: str, hand_label: str
-) -> None:
-    """One replace-batch: the harvest walks ALL specimen words, so the stored
-    rows are exactly this run's clean fits. (`word-instances` spares authored
-    rows on replace and reports them as skipped — manual traces survive.)"""
-    body = {"hand": {"id": hand_id, "label": hand_label, "era": "1922"}, "replace": True, "items": items}
+def batch_body(items: list[dict], hand_id: str, hand_label: str) -> bytes:
+    """One replace-batch as it goes on the wire: the harvest walks ALL specimen
+    words, so the stored rows are exactly this run's clean fits."""
+    return json.dumps(
+        {"hand": {"id": hand_id, "label": hand_label, "era": "1922"}, "replace": True, "items": items}
+    ).encode()
+
+
+def refuse_oversized_batches(batches: dict[str, bytes]) -> None:
+    """Stop BEFORE the first write when a batch cannot land.
+
+    Each batch goes up in one request after the drafts are written, and Cloud
+    Run refuses a request above its cap (`api/body_limit.py`) — so finding out
+    at that request would leave a half-applied harvest: new drafts over the old
+    occurrences. Deferred import: the API package is a dependency of `--apply`
+    only, not of the many tools that import this module.
+    """
+    from api.body_limit import PLATFORM_MAX_BODY_BYTES  # noqa: PLC0415
+
+    over = {endpoint: len(body) for endpoint, body in batches.items() if len(body) > PLATFORM_MAX_BODY_BYTES}
+    if over:
+        sizes = ", ".join(f"{endpoint} {size / 2**20:.1f} MiB" for endpoint, size in over.items())
+        raise SystemExit(
+            f"nothing written: {sizes} — above the {PLATFORM_MAX_BODY_BYTES // 2**20} MiB a request may carry"
+        )
+
+
+def apply_batch(endpoint: str, body: bytes, base_url: str, source_id: str, token: str) -> None:
+    """PUT one replace-batch. (`word-instances` spares authored rows on replace
+    and reports them as skipped — manual traces survive.)"""
     req = urllib.request.Request(
         f"{base_url}/sources/{source_id}/{endpoint}",
-        data=json.dumps(body).encode(),
+        data=body,
         method="PUT",
         headers={"Content-Type": "application/json", "X-Admin-Token": token},
     )
@@ -1885,9 +1908,14 @@ def main() -> None:
         if not token or not args.source_id:
             raise SystemExit("--apply needs --source-id and the ADMIN_TOKEN env var")
         base = args.base_url.rstrip("/")
+        batches = {
+            "instances": batch_body(occurrences, args.hand_id, args.hand_label),
+            "word-instances": batch_body(word_records, args.hand_id, args.hand_label),
+        }
+        refuse_oversized_batches(batches)
         apply_drafts(drafts, base, args.source_id, token, min_occurrences=args.min_occurrences)
-        apply_batch("instances", occurrences, base, args.source_id, token, args.hand_id, args.hand_label)
-        apply_batch("word-instances", word_records, base, args.source_id, token, args.hand_id, args.hand_label)
+        for endpoint, body in batches.items():
+            apply_batch(endpoint, body, base, args.source_id, token)
 
 
 if __name__ == "__main__":

@@ -68,7 +68,7 @@ Die Ziffer nennt den Themenblock unten: **§1** Schrift & Paläografie ·
 **§6** Extern/Forschung · **§7** Öffentliche Seiten.
 
 - **A** — `add_header`-Vererbungsfalle §2 · Alltagswelle (Eigenhand) §5 · Anker · Sample · Schritt §4 · Abdeckungsmatrix §4 · abgeschnittener Anstrich §4 · Absetzen §1 · Absprung (Lotse) §4 · Arm-Datei (humanbench) §4 · Abstandsprofil (Werkbank) §5 · Abzugs-Linse §5 · Abzugsstelle §5 · Abzugs-Token §5 · Aggregat §2 · AIoU §6 · Allograph §1 · Analysis-by-Synthesis §2 · Änderungsprotokoll der Applies (→ Laufform-Stand) §5 · Anker §2 · Anker im leeren Papier §4 · Anheftung (Eigenhand) §5 · Anstrich/Auslauf §1 · Apex-Übergabe (`apex_handover`) §2 · Apply-Guard (Eigner-Regel) §2 · Arbeitslinie (→ Laufform-Stand) §5 · Arbeitsliste §5 · Auftragskorb §5 · Auftragskorb-Protokoll §5 · Ausbau-Quote (→ Bestandsbericht) §5 · Ausgangsschrift §1 · Auslieferung (→ Auslieferungs-Zeiger) §5 · Auslieferungs-Nummer (→ Auslieferungs-Zeiger) §5 · Auslieferungs-Zeiger (geplant) §5 · Ausreißer §4 · Austritts-Trim (`exit_trim`) §2 · authored-Span (→ Span-Herkunft) §5
-- **B** — Bahn §5 · Bahn-Archivkette §5 · Bahn-Arm (humanbench) §4 · Bahn-Deckung (geplant) §5 · Bahn-Marke §5 · Bahn-Unstetigkeit (vorregistriert) §4 · Band-Basis (→ Varianten-Band) §5 · Band-Regel (→ Varianten-Band) §5 · Bandzugfeder §1 · Bbox §2 · Beleg (Eigenhand) §5 · Belegleiste (geplant) §5 · bench_loss §4 · Bereich daneben §4 · Berührung (Struktur-Zähler) §4 · Beschriftungszonen (→ Eingabestufen) §5 · Bestandsbericht §5 · Bestätigung A/B (→ Referenzsatz) §4 · Bewertungsdurchgang §4 · Bézier-Handle-Floor §3 · Biasing §6 · Bibliothekseinheit §2 · bindend §5 · Binnenflächen-Bedingung §3 · blinde Wiederholung §4 · Bogen (Eigenhand) §5 · Bogen-Kappe §4 · bogengleich §3 · Bot-Site (`bot_fetch`) §2 · Bowl-Exit-Tuck §2 · Buchstabengrenzen einer Bahn §5
+- **B** — Bahn §5 · Bahn-Archivkette §5 · Bahn-Arm (humanbench) §4 · Bahn-Deckung (geplant) §5 · Bahn-Marke §5 · Bahn-Unstetigkeit (vorregistriert) §4 · Band-Basis (→ Varianten-Band) §5 · Band-Regel (→ Varianten-Band) §5 · Bandzugfeder §1 · Bbox §2 · Beleg (Eigenhand) §5 · Belegleiste (geplant) §5 · bench_loss §4 · Bereich daneben §4 · Berührung (Struktur-Zähler) §4 · Beschriftungszonen (→ Eingabestufen) §5 · Bestandsbericht §5 · Bestätigung A/B (→ Referenzsatz) §4 · Bewertungsdurchgang §4 · Bézier-Handle-Floor §3 · Biasing §6 · Bibliothekseinheit §2 · bindend §5 · Binnenflächen-Bedingung §3 · blinde Wiederholung §4 · Body-Grenze (`body_limit`) §2 · Bogen (Eigenhand) §5 · Bogen-Kappe §4 · bogengleich §3 · Bot-Site (`bot_fetch`) §2 · Bowl-Exit-Tuck §2 · Buchstabengrenzen einer Bahn §5
 - **C** — CER §6 · Chamfer-Distanz §4 · Changelog-Fragment §5 · Chart §2 · Chart-Saat §4 · Chor (geplant) §4 · Chronik (tracebench) §4 · Cusp-Connector §3
 - **D** — dconn §4 · Deckung §3 · Deckungslücke §3 · Doppel-X-Duplikat §4 · Doppelstrich-Evidenz (→ Strang-Dekodierung) §3 · Drei Rollen (Tafel · Platte · Eigenhand) §2 · Duell-Ansicht §4 · Duell-Namen §4 · degenerierte Solves §3 · Degeneriewächter §3 · d_end (verworfen) §4 · Dice §4 · Dissektion §2 · doff §4 · dspan §4 · DTW §6 · dtw_xh §4 · Duktus §1 · Duktus-Prior §1 · Durchstoß-Kriterium §4
 - **E** — Ebenen-Token §5 · Echtheitsfrage §4 · Ecke statt Bogen (→ Strang-Dekodierung) §3 · EDT §3 · Eigenhand-Buchführung §5 · Eigenhand-Erfassung §5 · Eigner-Regel (→ Apply-Guard) §2 · Eingabestufen (Streifen-Folger) §5 · Einrichtungs-Wizard §5 · Endblende (Laufform) §2 · Entdrillung §4 · Entwurfsnetz des Wizards §5 · Ernte §2 · Ernte-Fixpunkt §4 · Erstbeleg-Quote (→ Bestandsbericht) §5 · extrapoliertes Landmark-Ziel §3
@@ -1103,6 +1103,37 @@ braucht dort nichts, weil er jeden Pfad an den API-Host schickt.
 `infra/cloudflare/kurrentschrift-api-proxy.js`,
 `app/origin-gate.conf.template`, `tests/test_app_origin_gate.py`.
 → frontend-stack.md §5, quellen-und-rechte.md §5, infra/cloudflare/README.md
+
+**Body-Grenze (`body_limit`)** — die Schranke für jeden Request-Body, VOR dem
+Router (seit 2026-12-10, nach anyplots `api/body_limit.py`, #13172/#13178).
+FastAPI liest und parst den Body einer Route mit Body-Modell, bevor eine
+Dependency läuft — `require_admin` eingeschlossen —, jede Größenprüfung in
+Route oder Gate kam also zu spät: Ein anonymer 30-MB-Body hob den Prozess vor
+der 401 von 168 auf 413 MB, auf EINER Instanz mit 512 MiB. Jeder Body darf
+**64 KiB**; ein erklärtes `Content-Length` darüber bekommt **413 ungelesen**,
+ein Body ohne Länge wird beim Lesen gezählt und an der Grenze abgebrochen (die
+App erfährt „Client weg", ihr eigener 400 geht nirgendwohin). **Mehr nur mit
+Admin-Credential** — die bewusste Abweichung von anyplot, dessen große Routen
+öffentlich sind und deshalb nur wenige große Bodies zugleich nehmen: Hier ist
+jede Route mit größerer Grenze admin-gegatet, und JSON billigster Form
+(`[[],[],…]`) kostet geparst ~24-mal seine Größe, eine anonym gewährte
+Megabyte-Grenze gäbe also einer einzigen Anfrage den ganzen Speicherspielraum.
+Die Middleware fragt deshalb dieselbe Entscheidung wie das Gate
+(`api.auth.admin_refusal`), bevor sie mehr als 64 KiB zulässt. Zwei Arten von
+Grenzen: **hergeleitet**, wo das Schema das eine wachsende Feld deckelt
+(Streifen: `MAX_STRIP_BYTES` als Base64; Lesart-Wortladung: 20 000 Wörter ×
+`WORD_MAX` Zeichen außerhalb der BMP, je zwei `\uXXXX`; Laufform: 4096
+Anker), je plus 64 KiB für den Rest; **offen**, wo es die Größe offen lässt
+(Ernte-Batches, Bbox, Trace, Eigenhand-Sync, -Bogen, -Pfade, Übergangsraum):
+32 MiB, die Grenze von Cloud Run selbst — eine kleinere wäre für die
+Ernten und den Sync, die ihren Batch in EINER Anfrage nach eigenen Writes
+schicken, ein neuer Abbruch mitten im Lauf; die Werkzeuge messen ihre
+Batches deshalb vor dem ersten Schreiben. Die echten Bodies lagen am
+2026-12-10 weit darunter (Wort-Traces 1,7 MB). Jede Nicht-GET-Route
+braucht eine ausdrückliche Entscheidung (`tests/test_api_body_limit.py`).
+*Technisch:* `api/body_limit.py`, `api/body_bounds.py`,
+`api/auth.py::admin_refusal`.
+→ frontend-stack.md §5 „Body-Grenze“
 
 **Report-Only-Woche** — die Woche, in der eine neue
 Content-Security-Policy als `Content-Security-Policy-Report-Only`

@@ -197,6 +197,11 @@ that file disagree, the file is right and this skill is stale.
   `/sources/{source_id}/…`, not top-level. Seeded sources:
   `loth-1866` + `petzendorfer-1889` (Kurrent), `suetterlin-1922`
   (the public default), `koch-1928` (Offenbacher).
+- **A probe body above 64 KiB answers 413, not 401** (since 2026-12-10).
+  The body bound (`api/body_limit.py`) refuses it before the gate, unread,
+  unless the request carries the admin credential — keep the 401 probe's
+  body small (`-d '{}'`). A 413 naming „without the admin credential" means
+  the token is wrong or missing, not that the payload is too big.
 
 ## Troubleshooting
 

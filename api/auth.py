@@ -45,6 +45,36 @@ def _verify_cf_access_jwt(token: str) -> str | None:
     return email.lower() if isinstance(email, str) else None
 
 
+def admin_refusal(x_admin_token: str | None, cf_access_jwt: str | None) -> HTTPException | None:
+    """`None` when the two headers carry an admin's credential, else the refusal `require_admin` raises.
+
+    One decision with two callers: the gate itself, and the body bound
+    (`api/body_limit.py`), which grants a route's larger body only to a request
+    this function lets through — so the two can never disagree about who the
+    admin is. Synchronous like the gate: verifying a JWT can fetch the team's
+    keys over the network, so an async caller runs it in a thread.
+    """
+    if cf_access_jwt:
+        email = _verify_cf_access_jwt(cf_access_jwt)
+        if email and email in settings.admin_allowed_emails:
+            return None
+        if email:
+            return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"User {email} not authorized")
+        # Invalid JWT — fall through to the token path so a misconfigured edge
+        # never strands the operator without break-glass access.
+
+    # The 503 has to come first: `secret_matches` is False for an unset secret
+    # too, and would turn the fail-closed answer into an ordinary 401.
+    expected = settings.admin_token
+    if not expected:
+        return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Admin auth not configured")
+    # Byte-wise (api/secret_compare.py): on two `str`, one non-ASCII header
+    # byte would make `compare_digest` raise and turn this 401 into a 500.
+    if not secret_matches(x_admin_token, expected):
+        return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin token")
+    return None
+
+
 def require_admin(
     response: Response,
     x_admin_token: str | None = Header(default=None),
@@ -64,23 +94,12 @@ def require_admin(
     already carries, not in each handler. (FastAPI merges the headers set here
     into the handler's response; a handler that returns a `Response` object
     directly bypasses that merge and sets its own — the eigenhand binaries do.)
+
+    It answers only AFTER FastAPI has read and parsed a route's body — a body
+    model is resolved before any dependency runs — which is why the body is
+    bounded in front of the router (`api/body_limit.py`), not here.
     """
     response.headers["Cache-Control"] = NO_STORE
-    if cf_access_jwt:
-        email = _verify_cf_access_jwt(cf_access_jwt)
-        if email and email in settings.admin_allowed_emails:
-            return
-        if email:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"User {email} not authorized")
-        # Invalid JWT — fall through to the token path so a misconfigured edge
-        # never strands the operator without break-glass access.
-
-    # The 503 has to come first: `secret_matches` is False for an unset secret
-    # too, and would turn the fail-closed answer into an ordinary 401.
-    expected = settings.admin_token
-    if not expected:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Admin auth not configured")
-    # Byte-wise (api/secret_compare.py): on two `str`, one non-ASCII header
-    # byte would make `compare_digest` raise and turn this 401 into a 500.
-    if not secret_matches(x_admin_token, expected):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin token")
+    refusal = admin_refusal(x_admin_token, cf_access_jwt)
+    if refusal is not None:
+        raise refusal
