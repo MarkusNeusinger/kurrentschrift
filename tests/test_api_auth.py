@@ -92,6 +92,21 @@ async def test_a_non_ascii_admin_token_is_a_401_not_a_500(api: Harness):
     assert body["detail"] == "Invalid admin token"
 
 
+def test_admin_refusal_is_the_gates_own_decision(monkeypatch, cf):
+    """The body bound asks `admin_refusal` before it grants a route's larger
+    body (`api/body_limit.py`); it has to say exactly what `require_admin` would."""
+    monkeypatch.setattr(settings, "admin_token", ADMIN_TOKEN)
+    assert api_auth.admin_refusal(ADMIN_TOKEN, None) is None
+    assert api_auth.admin_refusal("wrong", None).status_code == 401
+    cf(ALLOWED)
+    assert api_auth.admin_refusal(None, "jwt") is None
+    cf("stranger@example.com")
+    assert api_auth.admin_refusal(ADMIN_TOKEN, "jwt").status_code == 403
+    monkeypatch.setattr(settings, "admin_token", None)
+    cf(None)
+    assert api_auth.admin_refusal(None, None).status_code == 503
+
+
 # ------------------------------------------------ _verify_cf_access_jwt unit
 
 

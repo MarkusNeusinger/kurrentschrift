@@ -391,6 +391,55 @@ CI / Break-Glass): `ADMIN_TOKEN` im API-Env, das passende
 beantwortet das Gate jeden geschützten Request mit **503** — ein
 fehlkonfiguriertes Prod-Deploy schlägt geschlossen fehl statt offen.
 
+Die Entscheidung selbst (`api.auth.admin_refusal`) hat seit 2026-12-10 zwei
+Aufrufer: das Gate und die Body-Grenze (`api/body_limit.py`), die einer Anfrage
+nur mit diesem Credential mehr als 64 KiB Body zugesteht — FastAPI liest einen
+Body, bevor das Gate antwortet (nächster Abschnitt).
+
+### Body-Grenze — jeder Body, bevor ihn jemand liest
+
+Die Grenze gilt der ganzen API, steht aber hier und nicht in `write-api.md`:
+Jede Route mit größerer Grenze ist eine Admin-Route, die Grenze fragt das
+Credential dieses Gates, und `write-api.md` liegt ganz im Lesepfad der
+Komposition, den sie nicht betrifft.
+
+FastAPI liest und parst den Body einer Route mit Body-Modell, BEVOR eine
+Dependency läuft, `require_admin` eingeschlossen: ein anonymer 30-MB-Body hob
+den Prozess vor der 401 von 168 auf 413 MB (Audit 2026-12-10). Seitdem steht
+`api/body_limit.py` (nach anyplot #13172/#13178) vor dem Router, innerhalb von
+CORS, Sicherheits-Headern, Origin-Gate und Limiter:
+
+- **Jeder Body: höchstens 64 KiB** (`DEFAULT_MAX_BODY_BYTES`).
+- **Mehr nur mit Admin-Credential.** Die Routen in `api/body_bounds.py` nehmen
+  mehr, aber nur von einer Anfrage, die das Gate selbst durchließe
+  (`api.auth.admin_refusal`). Anders als bei anyplot, dessen große Routen
+  öffentlich sind: JSON billigster Form kostet geparst ~24-mal seine Größe,
+  eine anonym gewährte Megabyte-Grenze gäbe einer einzigen Anfrage den ganzen
+  Speicherspielraum.
+- Ein erklärtes `Content-Length` darüber → **413 ungelesen**; ohne Länge wird
+  mitgezählt und beim Überschreiten abgebrochen. Die 413 nennt die Zahl
+  (`{"detail": …}`, `private, no-store`); `GET`/`HEAD`/`OPTIONS` passieren.
+
+| Grenze | Routen | Herleitung |
+|---|---|---|
+| ≈ 10,7 MiB | Streifen-Upload | `MAX_STRIP_BYTES` als Base64 + 64 KiB |
+| ≈ 7,6 MiB | Lesart-Wortladung | 20 000 Wörter × `WORD_MAX` Escapes + 64 KiB |
+| ≈ 280 KiB | `PUT …/laufform` | 4096 Anker, längste Zahlen + 64 KiB |
+| 8 MiB | Ernte-Batches, Bbox, Trace, Eigenhand-Sync/-Bogen/-Pfade/-Übergangsraum | Schema offen: ~12× geparst, ≈ 100 MiB über dem p99 von ~254 MiB |
+
+Gemessen am 2026-12-10 liegen die echten Bodies weit darunter (Wort-Traces
+1,7 MB, Vorkommen 0,63 MB). `tests/test_api_body_limit.py` verlangt für jede
+Nicht-GET-Route eine ausdrückliche Entscheidung. → Glossar „Body-Grenze“.
+
+### Weiterleitungen bleiben auf https
+
+TLS endet am Front-End von Cloud Run. `ForwardedProtoMiddleware`
+(`api/main.py`, nach anyplot #12227) übernimmt aus `X-Forwarded-Proto: https`
+NUR das Schema — vorher schickte der Slash-Redirect `/styles/` auf
+`http://…/styles`, und ein 307 wiederholt Methode, Body und `X-Admin-Token`.
+Nie `--forwarded-allow-ips=*`: das setzte auch den linken, clientgesteuerten
+`X-Forwarded-For`-Eintrag als Peer ein.
+
 ### Davor: das Origin-Geheimnis (seit 2026-09-02)
 
 Beide Cloud-Run-Dienste stehen mit `ingress=all` im Netz — es gibt keinen
@@ -1062,8 +1111,8 @@ stehen als Kommentar daneben.
 **Der API-Host hat seine eigenen drei.** `api.kurrentschrift.ink` ist ein
 zweiter öffentlicher Host mit eigenen Antworten; `api/security_headers.py`
 hängt `nosniff`, `Referrer-Policy` und HSTS an jede von ihnen — auch an die 403
-des Origin-Gates und die 429 des Limiters, denn die Middleware sitzt außerhalb
-beider. **HSTS muss hier wiederholt werden, gerade WEIL der Apex bewusst ohne
+des Origin-Gates, die 429 des Limiters und die 413 der Body-Grenze, denn die
+Middleware sitzt außerhalb aller drei. **HSTS muss hier wiederholt werden, gerade WEIL der Apex bewusst ohne
 `includeSubDomains` fährt:** Der Header gilt im Browser für den Hostnamen der
 Antwort, die ihn trug — der Apex sagt über diesen Host nichts aus, auch nicht
 als Geschwister, und dass Cloudflare für beide Namen TLS terminiert, ändert

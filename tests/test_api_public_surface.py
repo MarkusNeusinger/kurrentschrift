@@ -226,7 +226,11 @@ async def test_every_write_operation_is_gated(api: Harness):
     a new POST/PUT/PATCH/DELETE that forgot `require_admin` fell through no net
     at all. This walks the router table instead, so the pin cannot go stale:
     every operation answers 401 (or 403 on a CF-Access identity outside the
-    allow-list) before it ever looks at the body.
+    allow-list) before it ACTS on the body. Not before it reads it — FastAPI
+    reads and parses a body model before any dependency runs, the gate
+    included; what bounds that read is `api/body_limit.py`, which holds a
+    caller without the credential to 64 KiB on every route
+    (`tests/test_api_body_limit.py`).
     """
     _, source_id = await api.seed_style_and_source()
     operations = _write_operations()

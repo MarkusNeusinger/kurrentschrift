@@ -8,7 +8,8 @@
 > Der Abschnitt [„Ratenbegrenzung“](#ratenbegrenzung--zwei-buckets-eng-vor-weit)
 > beschreibt seit dem 2026-09-02 die Buckets der GANZEN API, nicht nur die des
 > Kompositionspfads — er ist die eine Stelle, an der das Limit dokumentiert
-> ist, und gehört zu `api/rate_limit.py`.
+> ist, und gehört zu `api/rate_limit.py`. Body-Grenze und https-Redirects:
+> [frontend-stack.md §5](frontend-stack.md#body-grenze--jeder-body-bevor-ihn-jemand-liest).
 
 Dieses Dokument beschreibt den ausgelieferten Stand; die Design-Geschichte
 und verworfenen Alternativen stehen im Proposal
