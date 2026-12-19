@@ -936,7 +936,10 @@ die Zeilen über `X-Hop-Id` dieselbe `line_id`, und die View behält nginx'.
 Die API schreibt nicht im Event-Loop: eine begrenzte Warteschlange
 (`LINE_QUEUE`, 10 000) und ein Schreib-Thread aus dem Lifespan; volle
 Schlange heißt Zeile verworfen und gezählt, `X-Machine-Read` heißt
-„eingereiht".
+„eingereiht" (ohne laufenden Thread: nichts eingereiht, nichts gemeldet).
+Unter `--cpu-throttling` können eingereihte Zeilen sich bis zur nächsten
+Anfrage verspäten, ein SIGKILL/OOM verliert sie; das Herunterfahren wartet
+höchstens 2 s.
 
 **Wohin.** Senke `machine-reads` (Filter
 `resource.type="cloud_run_revision" AND

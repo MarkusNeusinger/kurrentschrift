@@ -27,12 +27,12 @@ the file carries no provenance header of its own: a comment there would make
 every `diff` between the repo and the running script read "different" forever,
 and that diff is the point of keeping a mirror.
 
-> **After merging this PR the Worker needs a redeploy.** The four header deletes
-> of the statistics plan (`X-Verified-Bot-Category` and the three `X-Prerender-*`
-> hop headers, see "Why it deletes the verdict and the hop headers") are newer
-> than the running script, so repo and deployment are out of step until it is
-> pushed ([Deploying](#deploying); plan step S4 in
-> [`statistik-seite.md`](../../docs/proposals/statistik-seite.md) §9).
+> **The Worker needs a redeploy, not urgently.** The four deletes of plan step
+> S4 are live since 2026-12-19 (version `ff445c81`). The fifth,
+> `X-Hop-Id`, is newer than the running script; it can ride along with the next
+> deploy for another reason, because until then it is harmless: the API reads
+> `X-Hop-Id` only beside a valid `X-Prerender-Proof`, which the running script
+> already deletes ([Deploying](#deploying)).
 
 ## The Worker
 
@@ -77,8 +77,10 @@ a verdict or as a hop. All four are therefore deleted before the fetch, and the
 apex path (`kurrentschrift.ink/api/*`) reads as unverified and `synthetic` by
 construction. Deleting the proof is one more than the plan names: without the
 secret a forged proof is worthless anyway, but with it deleted the apex path is
-never a hop, whoever calls it. `tests/test_app_crawler_path.py` runs the module
-with a stub `fetch` and pins all four.
+never a hop, whoever calls it. `X-Hop-Id` (nginx's request id, which the API
+takes as a line id on a proven hop) is deleted too, for the same symmetry.
+`tests/test_app_crawler_path.py` runs the module with a stub `fetch` and pins
+all five.
 
 **Why the binding is guarded by `if (env.ORIGIN_SECRET)`.** A missing binding
 stamps nothing rather than sending an empty header, which makes the Worker

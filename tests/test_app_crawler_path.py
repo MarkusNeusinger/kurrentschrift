@@ -395,7 +395,7 @@ def test_the_worker_deletes_every_hop_header_before_it_forwards() -> None:
     verdict as is; it must read as unverified and never as a hop (statistics plan §3 part 2)."""
     worker = _code(WORKER.read_text(encoding="utf-8"))
     fetch_at = worker.index("return fetch(")
-    for header in ("X-Verified-Bot-Category", *HOP_HEADERS):
+    for header in ("X-Verified-Bot-Category", *HOP_HEADERS, "X-Hop-Id"):
         delete = f"headers.delete('{header}');"
         assert delete in worker, f"the apex Worker does not delete {header}"
         assert worker.index(delete) < fetch_at, f"the apex Worker deletes {header} only after it forwards"
@@ -417,7 +417,12 @@ def test_the_worker_forwards_none_of_a_forged_hop(tmp_path: Path) -> None:
     """The same, run: the mirrored module itself with a stub `fetch`, a forged header of each kind in."""
     module = tmp_path / "worker.mjs"
     module.write_text(WORKER.read_text(encoding="utf-8"), encoding="utf-8")
-    forged = {"X-Verified-Bot-Category": "Search Engine Crawler", **dict.fromkeys(HOP_HEADERS, "live"), "X-Keep": "1"}
+    forged = {
+        "X-Verified-Bot-Category": "Search Engine Crawler",
+        **dict.fromkeys(HOP_HEADERS, "live"),
+        "X-Hop-Id": "0123456789abcdef0123456789abcdef",
+        "X-Keep": "1",
+    }
     result = subprocess.run(
         ["node", "--input-type=module", "-e", _WORKER_HARNESS, module.as_uri(), json.dumps(forged)],
         capture_output=True,

@@ -18,6 +18,7 @@ export default {
     headers.delete('X-Prerender-Bot-Category');
     headers.delete('X-Prerender-Source');
     headers.delete('X-Prerender-Proof');
+    headers.delete('X-Hop-Id');
     // The API's origin gate (api/origin_gate.py) admits only requests that
     // carry the secret Cloudflare stamps at the edge. A Worker subrequest to
     // the same zone skips the zone's Transform Rules, so the Worker stamps the

@@ -462,8 +462,29 @@ class TestOneLinePerHop:
         assert line["line_id"] != self.NGINX_ID
 
     def test_the_base_view_keeps_nginxs_row_of_a_shared_id(self) -> None:
+        """The view's QUALIFY, read out of the file and applied to the case it exists for: the API's 200 logged
+        before or after nginx's 504 of the same hop — nginx's row survives either way, and a second delivery of
+        one line (same writer) still keeps the earliest copy."""
         reads = (ROOT / "api" / "telemetry" / "views" / "01_reads.sql").read_text(encoding="utf-8")
-        assert "ORDER BY IF(JSON_VALUE(json_payload.writer) = 'nginx', 0, 1), timestamp" in reads
+        clause = re.search(r"QUALIFY ROW_NUMBER\(\) OVER \((.*?)\) = 1;", reads, re.DOTALL)
+        assert clause, "01_reads.sql has no QUALIFY ROW_NUMBER() … = 1"
+        partition = re.search(r"PARTITION BY (.*?)\s+ORDER BY", clause.group(1), re.DOTALL)
+        order = re.search(r"ORDER BY (.*)$", clause.group(1).strip(), re.DOTALL)
+        assert partition and partition.group(1).strip() == "JSON_VALUE(json_payload.line_id)"
+        assert order
+        # Split on the commas outside parentheses only.
+        terms = [term.strip() for term in re.split(r",(?![^()]*\))", order.group(1))]
+        assert terms == ["IF(JSON_VALUE(json_payload.writer) = 'nginx', 0, 1)", "timestamp"]
+
+        def kept(rows: list[dict[str, Any]]) -> dict[str, Any]:
+            # The two ORDER BY terms above, ascending: nginx first, then the earliest.
+            return min(rows, key=lambda row: (0 if row["writer"] == "nginx" else 1, row["timestamp"]))
+
+        api_row = {"writer": "api", "status": 200}
+        nginx_row = {"writer": "nginx", "status": 504}
+        assert kept([{**api_row, "timestamp": 1}, {**nginx_row, "timestamp": 2}])["status"] == 504
+        assert kept([{**nginx_row, "timestamp": 1}, {**api_row, "timestamp": 2}])["status"] == 504
+        assert kept([{**api_row, "timestamp": 2}, {**api_row, "timestamp": 1, "status": 201}])["status"] == 201
 
     def test_an_unknown_site_host_is_other(self) -> None:
         line = _line("/seo-proxy/impressum", _hop(**{"X-Forwarded-Host": "evil.example"}))
@@ -674,7 +695,7 @@ class TestTheMiddleware:
         baseline = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
         with caplog.at_level(logging.WARNING, logger="api.machine_reads"):
             res = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
-            machine_reads.drain()
+            assert machine_reads.flush()
         assert (res.status, res.body) == (baseline.status, baseline.body)
         # The ack means "queued": the request is answered before any write is tried.
         assert res.headers.get("x-machine-read") == "1"
@@ -688,29 +709,81 @@ class TestTheMiddleware:
         """Never block: with no room the line is dropped and counted, and without the ack nginx writes the hop."""
         import queue
 
-        full: queue.Queue = queue.Queue(maxsize=1)
-        full.put_nowait("occupied")
-        monkeypatch.setattr(machine_reads, "LINE_QUEUE", full)
+        class AlwaysFull(queue.Queue):
+            def put_nowait(self, item):  # noqa: ANN001, ANN201 — the stdlib's signature
+                raise queue.Full
+
+        monkeypatch.setattr(machine_reads, "LINE_QUEUE", AlwaysFull())
         monkeypatch.setattr(machine_reads, "DROPPED", 0)
         res = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
         assert res.status == 200
         assert "x-machine-read" not in res.headers
         assert machine_reads.DROPPED == 1
 
+    async def test_without_a_writer_thread_nothing_is_queued_or_acked(self, api, machine_lines, production):
+        """An ack nobody honours would make nginx skip the hop and neither side write it."""
+        machine_reads.stop_writer()
+        assert not machine_reads.writer_running()
+        res = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
+        assert res.status == 200
+        assert "x-machine-read" not in res.headers
+        assert machine_reads.LINE_QUEUE.empty()
+
     def test_the_writer_thread_writes_the_queue_and_stops_cleanly(self, machine_lines, production) -> None:
+        assert machine_reads.writer_running()
+        machine_reads.start_writer()  # idempotent
+        assert record(_request("/seo-proxy/quiz", _hop()), 200) is True
+        assert machine_reads.stop_writer() is True
+        assert [line["route"] for line in machine_lines.lines] == ["quiz"]
+        assert not machine_reads.writer_running()
+
+    def test_a_raising_handler_never_ends_the_thread(self, machine_lines, production, monkeypatch) -> None:
+        class Raises(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                raise RuntimeError("handler-marker")
+
+        monkeypatch.setattr(machine_reads, "WRITE_FAILURES", 0)
+        bad = Raises()
+        machine_reads.logger.handlers.insert(0, bad)
+        try:
+            assert record(_request("/seo-proxy/quiz", _hop()), 200) is True
+            assert machine_reads.flush()
+        finally:
+            machine_reads.logger.removeHandler(bad)
+        assert machine_reads.WRITE_FAILURES == 1
+        assert machine_reads.writer_running()
+        assert record(_request("/seo-proxy/tafel", _hop()), 200) is True
+        assert [line["route"] for line in machine_lines.lines] == ["tafel"]
+
+    def test_a_blocked_stdout_cannot_hang_the_shutdown(self, machine_lines, production, monkeypatch) -> None:
+        """The thread sits in a write that never returns; the stop gives up after its timeout instead of joining
+        forever, so the lifespan still reaches the DB close."""
+        import threading
         import time
 
-        machine_reads.start_writer()
+        release = threading.Event()
+        entered = threading.Event()
+
+        class Blocked:
+            def write(self, _text: str) -> int:
+                entered.set()
+                release.wait(10)
+                return 0
+
+            def flush(self) -> None:
+                pass
+
+        line_handler = next(h for h in machine_reads.logger.handlers if isinstance(h, machine_reads._LineHandler))
+        monkeypatch.setattr(line_handler, "stream", Blocked())
         try:
-            machine_reads.start_writer()  # idempotent
             assert record(_request("/seo-proxy/quiz", _hop()), 200) is True
-            deadline = time.monotonic() + 5
-            while not machine_lines._raw and time.monotonic() < deadline:
-                time.sleep(0.01)
+            assert entered.wait(5)
+            started = time.monotonic()
+            assert machine_reads.stop_writer(timeout=0.3) is False
+            assert time.monotonic() - started < 2
         finally:
-            machine_reads.stop_writer()
-        assert [line["route"] for line in machine_lines.lines] == ["quiz"]
-        assert machine_reads._listener is None
+            release.set()
+            assert machine_reads.stop_writer(timeout=5) is True
 
     async def test_a_classification_failure_never_changes_the_response(self, api, machine_lines, production):
         with patch.object(machine_reads, "route_of", side_effect=RuntimeError("boom")):

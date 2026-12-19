@@ -43,8 +43,9 @@ import queue
 import re
 import secrets
 import sys
+import threading
+import time
 from collections.abc import Mapping
-from logging.handlers import QueueListener
 from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
@@ -78,8 +79,8 @@ QUEUE_SIZE = 10_000
 """How many lines may wait for the writer thread: ~4 MB at ~400 bytes a line. Past that a line is dropped and
 counted, never waited for."""
 LINE_QUEUE: queue.Queue[logging.LogRecord] = queue.Queue(maxsize=QUEUE_SIZE)
-"""The lines between the request and stdout. A request only ever does a non-blocking put here; the one thread of
-`QueueListener` (started in the app's lifespan, `start_writer`) does the write and the flush. A slow or blocked
+"""The lines between the request and stdout. A request only ever does a non-blocking put here; the writer thread
+(started in the app's lifespan, `start_writer`) does the write and the flush. A slow or blocked
 stdout pipe therefore stalls that thread, never the event loop that serves every other request — which matters
 because `/seo-proxy/*` is exempt from the rate limiter and a caller can produce lines as fast as it likes."""
 
@@ -461,61 +462,135 @@ def write(record: MachineRead) -> bool:
     null — and say whether it was queued. Never blocks: a full queue drops the line and counts it (`DROPPED`),
     warning on the 1st, 2nd, 4th … drop."""
     global DROPPED
+    if not writer_running():
+        # Nothing would ever write it: no ack, so nginx writes the hop's line itself instead of neither side.
+        _count_drop("no writer thread")
+        return False
     message = json.dumps(record.model_dump(mode="json", by_alias=True, exclude_none=True), sort_keys=True)
     entry = logger.makeRecord(LOGGER_NAME, logging.INFO, __file__, 0, message, None, None)
     try:
         LINE_QUEUE.put_nowait(entry)
     except queue.Full:
-        DROPPED += 1
-        if _is_power_of_two(DROPPED):
-            warn.warning("machine read line dropped, queue full, %d so far", DROPPED)
+        _count_drop("queue full")
         return False
     return True
 
 
-class _ToLogger(logging.Handler):
-    """The listener's one handler: hands each queued line to the dedicated logger, whose handlers do the write
-    (stdout in production, and whatever a test hangs on it)."""
+def _count_drop(reason: str) -> None:
+    global DROPPED
+    DROPPED += 1
+    if _is_power_of_two(DROPPED):
+        warn.warning("machine read line dropped (%s), %d so far", reason, DROPPED)
 
-    def emit(self, record: logging.LogRecord) -> None:
-        logger.handle(record)
+
+# --- The writer thread --------------------------------------------------------------------
+#
+# Our own small thread rather than `logging.handlers.QueueListener`: its `stop()` joins without a timeout, so a
+# blocked stdout would hang the shutdown (and the DB close after it), and an exception from its handler ends the
+# thread silently — after which every ack would promise a line nobody writes.
+
+STOP_TIMEOUT_S = 2.0
+"""How long a shutdown waits for the queue to be written before it gives up on the rest."""
+_POLL_S = 0.2
+
+_writer: threading.Thread | None = None
+_stop = threading.Event()
 
 
-_listener: QueueListener | None = None
+def writer_running() -> bool:
+    """Whether a writer thread is alive to take the next line."""
+    return _writer is not None and _writer.is_alive()
+
+
+def _hand_over(entry: logging.LogRecord) -> None:
+    """One line to the dedicated logger's handlers; an exception from any of them is counted, never fatal."""
+    try:
+        logger.handle(entry)
+    except Exception as exc:  # noqa: BLE001 — the thread must outlive a bad handler
+        global WRITE_FAILURES
+        WRITE_FAILURES += 1
+        if _is_power_of_two(WRITE_FAILURES):
+            warn.warning("machine read line not written (%s), %d so far", type(exc).__name__, WRITE_FAILURES)
+
+
+def _run() -> None:
+    """Write queued lines until stopped; once stopped, write what is still queued and end."""
+    while True:
+        line_queue = LINE_QUEUE
+        try:
+            entry = line_queue.get(timeout=_POLL_S)
+        except queue.Empty:
+            if _stop.is_set():
+                return
+            continue
+        try:
+            if isinstance(entry, logging.LogRecord):
+                _hand_over(entry)
+        finally:
+            line_queue.task_done()
+        if _stop.is_set() and line_queue.empty():
+            return
 
 
 def start_writer() -> None:
     """Start the thread that writes the queued lines to stdout (idempotent). Called by the app's lifespan."""
-    global _listener
-    if _listener is None:
-        _listener = QueueListener(LINE_QUEUE, _ToLogger())
-        _listener.start()
+    global _writer
+    if writer_running():
+        return
+    _stop.clear()
+    _writer = threading.Thread(target=_run, name="machine-read-writer", daemon=True)
+    _writer.start()
 
 
-def stop_writer() -> None:
-    """Write what is still queued and stop the thread. A shutdown with a full queue writes the rest here."""
-    global _listener
-    if _listener is not None:
-        try:
-            _listener.stop()
-        except queue.Full:
-            pass  # no room for the stop signal; the thread is a daemon and the drain below writes the rest
-        _listener = None
+def stop_writer(timeout: float = STOP_TIMEOUT_S) -> bool:
+    """Stop the thread after it wrote what is queued, waiting at most `timeout`; whether it ended.
+
+    Bounded on purpose: with stdout blocked the thread cannot finish, and a shutdown that waited for it would
+    never reach the DB close. A thread still alive is left behind (it is a daemon) and nothing is written here
+    on the calling thread, which would block the same way.
+    """
+    global _writer
+    thread = _writer
+    if thread is None:
+        return True
+    _stop.set()
+    try:
+        LINE_QUEUE.put_nowait(None)  # type: ignore[arg-type] — a wake-up, skipped by the thread
+    except queue.Full:
+        pass  # the thread is busy anyway and sees the stop after the next line
+    thread.join(timeout)
+    if thread.is_alive():
+        warn.warning("machine read writer still busy after %.1f s; queued lines may be lost", timeout)
+        return False
+    _writer = None
     drain()
+    return True
+
+
+def flush(timeout: float = 5.0) -> bool:
+    """Wait until every queued line was handed over; whether that happened in time. For tests and checks."""
+    deadline = time.monotonic() + timeout
+    while LINE_QUEUE.unfinished_tasks:
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.005)
+    return True
 
 
 def drain() -> int:
-    """Write every queued line now, on the calling thread; how many. The tests' way to read the queue, and the
-    last step of `stop_writer`."""
+    """Write every queued line on the calling thread; how many. Only where no writer thread runs."""
     count = 0
     while True:
         try:
             entry = LINE_QUEUE.get_nowait()
         except queue.Empty:
             return count
-        if isinstance(entry, logging.LogRecord):
-            logger.handle(entry)
-            count += 1
+        try:
+            if isinstance(entry, logging.LogRecord):
+                _hand_over(entry)
+                count += 1
+        finally:
+            LINE_QUEUE.task_done()
 
 
 WRITTEN_HEADER = "X-Machine-Read"

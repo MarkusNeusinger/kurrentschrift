@@ -2,11 +2,14 @@
 
 - **A machine-read line never blocks a request.** The API no longer writes
   and flushes the line to stdout on the event loop: `api/machine_reads.py`
-  puts it into a bounded queue (10 000 lines, non-blocking) and a
-  `QueueListener` thread started in the app's lifespan writes it. A full
-  queue drops the line and counts it; a failing stdout is counted and warned
-  about instead of vanishing in `StreamHandler`. `X-Machine-Read: 1` now
-  means the line was queued.
+  puts it into a bounded queue (10 000 lines, non-blocking) and a writer
+  thread started in the app's lifespan writes it. A full queue drops the line
+  and counts it; a failing stdout or a raising handler is counted and warned
+  about, and the thread survives it. `X-Machine-Read: 1` now means the line
+  was queued, and it is never sent while no writer thread runs (nginx writes
+  the hop then). Shutdown waits at most 2 s for the queue and closes the DB
+  whatever happens. The apex Worker also deletes `X-Hop-Id` (takes effect
+  with its next deploy; harmless until then, the proof is already deleted).
 - **A proven hop on the raw origin is `synthetic`.** `source_of` checks the
   `*.run.app` host before it believes the hop's `X-Prerender-Source`.
 - **A hop both writers wrote is one row.** nginx sends its `$request_id` as

@@ -151,8 +151,11 @@ async def lifespan(_app: FastAPI):
     # (api/machine_reads.py `LINE_QUEUE`), and the stop writes what is still queued.
     machine_reads.start_writer()
     yield
-    machine_reads.stop_writer()
-    await close_db()
+    try:
+        # Bounded (api/machine_reads.py STOP_TIMEOUT_S): a blocked stdout must not keep the DB open.
+        machine_reads.stop_writer()
+    finally:
+        await close_db()
     logger.info("kurrentschrift API stopped")
 
 

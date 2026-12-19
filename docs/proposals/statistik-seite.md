@@ -347,7 +347,15 @@ stockendes stdout nie den Event-Loop aufhält: ist die Schlange voll, fällt
 die Zeile weg und wird gezählt (`DROPPED`), ohne `X-Machine-Read` — einen
 Sprung schreibt dann nginx; ein anderer Abruf ist verloren. Scheitert das
 Schreiben selbst, zählt `WRITE_FAILURES`; `X-Machine-Read: 1` heißt darum
-„eingereiht", nicht „geschrieben".
+„eingereiht", nicht „geschrieben"; läuft kein Schreib-Thread, reiht die API
+nichts ein und meldet nichts, und nginx schreibt den Sprung. Der Thread
+läuft unter Cloud Runs `--cpu-throttling`: nach der Antwort hat die Instanz
+kaum CPU, eingereihte Zeilen können sich darum bis zur nächsten Anfrage
+verspäten (der Zeitstempel in Cloud Logging ist der des Schreibens; über
+einen Tageswechsel kann ein Abruf so im Folgetag landen), und
+ein SIGKILL oder OOM verliert, was noch in der Schlange liegt — auch
+gemeldete Zeilen. Ein normales Herunterfahren schreibt den Rest, wartet
+aber höchstens 2 s, damit ein blockiertes stdout die DB nicht offen hält.
 
 **Kosten.** anyplot rechnet für rund 30 000 Zeilen je Woche (≈ 80 MB im
 Monat) unter 1 $ im Monat (`machine-readers.md` §Cost). Hier ist es ein
