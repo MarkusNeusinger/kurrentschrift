@@ -736,6 +736,18 @@ ist in diesem Pfad aufgegangen.
   Dateiendungen) — sonst ginge das `og:image` einer Link-Vorschau an den
   Proxy. Trailing Slashes werden relativ auf die kanonische Form
   umgeleitet (`absolute_redirect off`).
+- **Sprung-Header** (seit 2026-12-19, [`statistik-seite.md`](../proposals/statistik-seite.md)
+  §3 Teil 3, §10 PR 2): `@seo_proxy` setzt per `proxy_set_header` — das
+  ersetzt eine mitgebrachte Kopie des Clients — `X-Prerender-Bot-Category`
+  (das Cloudflare-Urteil, auf dem Sprung sonst verloren),
+  `X-Prerender-Source` (`live` nur mit `$origin_gate_match` = 1 und einem
+  Host, der nicht auf `.run.app` endet, sonst `synthetic`; Map
+  `$machine_source`) und `X-Prerender-Proof` (Sprung-Beweis aus
+  `SEO_HOP_SECRET`, gerendert aus `app/seo-hop.conf.template`; ohne
+  Geheimnis leer, dann geht kein Header mit). Gelesen wird noch nichts —
+  das kommt mit PR 3. `tests/test_app_crawler_path.py` hält Map, Header,
+  Envsubst-Filter, Deploy und die Löschungen des Apex-Workers fest, der
+  `app-image`-Job bootet das Image ohne und mit dem Geheimnis.
 - **Inhalt**: `app/src/lib/seo/prerender.ts` rendert aus dem
   Locale-Katalog je öffentliche Route ein vollständiges Dokument — Head
   (Title/Description aus `seo.ts`, Canonical, OG/Twitter, JSON-LD:

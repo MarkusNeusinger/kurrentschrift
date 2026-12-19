@@ -2,9 +2,11 @@
 
 > **Status (2026-12-19): teil-umgesetzt.** Gebaut ist PR 1, der
 > Besucher-Tracker (§6, §10): Seitenaufruf von Hand an einer Stelle,
-> `stayed_10s`, nichts auf `/admin*`, `page_not_found` entfernt. Alles
-> andere fehlt noch: keine Route, keine Tabelle, keine Log-Senke, keine
-> Cloudflare-Regel. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
+> `stayed_10s`, nichts auf `/admin*`, `page_not_found` entfernt. Gebaut
+> ist auch PR 2, der Sprung-Weg (§3, §10): nginx schickt Urteils-Kopie,
+> `live`/`synthetic` und Sprung-Beweis mit, der Apex-Worker löscht die
+> Client-Kopien (wirksam nach S4) — gelesen wird davon noch nichts. Alles
+> andere fehlt noch: keine Route, keine Tabelle, kein Lesecode. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
 > kann … gesichert / nicht gesichert über Cloudflare … und das mit den aktiv
@@ -153,10 +155,13 @@ kommt das Regelpaar aus Teil 1.
    endet, sonst `synthetic`. Der Host allein reicht nicht:
    `kurrentschrift.ink` ist ein Cloud-Run-Domain-Mapping
    (`infra/cloudflare/README.md`), also auch ohne Cloudflare erreichbar —
-   heute schließt das scharfe Site-Gate diesen Weg, nach seinem Rückbau
-   (`ORIGIN_GATE=off`) wäre er offen, und dann wird eben nichts `live`
-   gezählt statt Gefälschtes. Diese Abhängigkeit gehört in den
-   Rückbau-Block des README. Dazu **`X-Prerender-Proof`** = das
+   heute schließt das scharfe Site-Gate diesen Weg. Nach seinem Rückbau
+   (`ORIGIN_GATE=off`, das Geheimnis bleibt am Dienst) wäre er offen,
+   zählte aber weiter `synthetic`: `$origin_gate_match` wird in jedem
+   Modus berechnet (präzisiert beim Bau von PR 2). Fehlt `ORIGIN_SECRET`
+   am Dienst, oder halten Kante und Dienst während einer Rotation
+   verschiedene Werte, wird eben nichts `live` gezählt statt Gefälschtes.
+   Diese Abhängigkeit steht im Rückbau-Block des README. Dazu **`X-Prerender-Proof`** = das
    Sprung-Geheimnis `SEO_HOP_SECRET` (§9 S3), eingesetzt wie
    `ORIGIN_SECRET` über das envsubst-Template: in `app/Dockerfile` ein
    eigenes `ENV SEO_HOP_SECRET=""` (envsubst ersetzt nur Namen, die in der
@@ -696,6 +701,17 @@ Status-Nachzug hier.
    drei Header, `run.app` oder kein Gate-Treffer → `synthetic`,
    `SEO_HOP_SECRET` im Filter), der App-Image-Job in `.github/workflows/ci.yml`
    bootet ohne das Geheimnis, Worker-Test der Löschungen.
+   **Gebaut (2026-12-19).** Das Geheimnis steht nicht in `app/nginx.conf`
+   (das kopiert das Image wörtlich, envsubst rendert nur Templates), sondern
+   in einem eigenen `app/seo-hop.conf.template` als `$seo_hop_proof`; die
+   Herkunft ist die Map `$machine_source` (Name wie anyplot, damit PR 3 sie
+   für nginx' eigene Zeilen weiterverwendet). Das Urteil geht als roher Wert
+   von `X-Verified-Bot-Category` mit; die geschlossene Kategorie-Liste kommt
+   mit PR 3. Der Worker löscht zusätzlich `X-Prerender-Proof`, damit der
+   Apex-Pfad nie ein Sprung ist. Der App-Image-Job bootet das Image ohne
+   und mit Geheimnis (`nginx -t`, gerenderter Wert, saubere Logs); der
+   Worker-Test führt das Modul mit einem Stub-`fetch` aus. Offen: S2 (falls
+   noch nicht angelegt), S4 nach dem Merge.
 3. **Maschinenlese-Zeilen** (nach S5–S7) — `api/verdict.py` (mit
    `secret_matches()`), `--update-secrets=SEO_HOP_SECRET=…` in
    `api/cloudbuild.yaml`,

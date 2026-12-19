@@ -570,10 +570,48 @@ jobs:
           want "armed, no secret: empty header too"   "$(code -H 'X-Origin-Secret;' localhost:8083/)" 403
           want "armed, no secret: /_health exempt"    "$(code localhost:8083/_health)"   200
 
+      # The crawler hop's proof (app/seo-hop.conf.template), the second secret
+      # this image renders. The hop itself goes to the real API host, so what a
+      # runner can check is the half a text test cannot: that the image boots
+      # WITHOUT the secret (every container above did, none of them set it) and
+      # renders it as nothing, and that with it the rendered config validates
+      # and carries the value while no log line does.
+      - name: Hop proof (absent / present)
+        run: |
+          set -euo pipefail
+          # A throwaway value of a real one's length (`openssl rand -hex 32`).
+          HOP="fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+          RENDERED=/etc/nginx/conf.d/01-seo-hop.conf
+
+          # Absent: the gate-off container from the step above set no
+          # SEO_HOP_SECRET, so the image default rendered an empty proof, which
+          # proxy_set_header turns into no header at all.
+          docker exec gate-off grep -qF 'default  "";' "$RENDERED" \
+            || { echo "::error::without SEO_HOP_SECRET the proof did not render as the empty string"; exit 1; }
+          docker exec gate-off nginx -t
+          echo "OK: no secret, an empty proof, a valid config"
+
+          docker run -d --name hop-on -p 8084:8080 -e SEO_HOP_SECRET="$HOP" kurrentschrift-app:ci >/dev/null
+          for _ in $(seq 30); do
+            if curl -fsS localhost:8084/_health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS localhost:8084/ -o /dev/null \
+            || { echo "::error::the container with SEO_HOP_SECRET never served the shell"; exit 1; }
+          # `grep -q`, `nginx -t`: the value is checked without being printed —
+          # `nginx -T` or a plain grep would write it into this log.
+          docker exec hop-on grep -qF "\"$HOP\"" "$RENDERED" \
+            || { echo "::error::SEO_HOP_SECRET did not reach the rendered config — is it in NGINX_ENVSUBST_FILTER?"; exit 1; }
+          docker exec hop-on nginx -t
+          if docker logs hop-on 2>&1 | grep -qF "$HOP"; then
+            echo "::error::the container logged the hop secret"; exit 1
+          fi
+          echo "OK: the proof is rendered, the config validates, the logs are clean"
+
       - name: Container logs on failure
         if: failure()
         run: |
-          for c in gate-off gate-on gate-shut; do
+          for c in gate-off gate-on gate-shut hop-on; do
             echo "=== $c ==="
             docker logs "$c" 2>&1 || true
           done

@@ -1,0 +1,34 @@
+# The hop proof for the crawler path: the one place `SEO_HOP_SECRET` is
+# written. `app/nginx.conf` sends `$seo_hop_proof` as `X-Prerender-Proof` on
+# its `@seo_proxy` hop to `https://api.kurrentschrift.ink/seo-proxy/…`, so the
+# API can tell nginx's relay from anyone else calling that path
+# (docs/proposals/statistik-seite.md §3 parts 3 and 5).
+#
+# WHY A SECRET OF ITS OWN. `/seo-proxy/*` is exempt from the API's origin gate
+# (`api/origin_gate.py` `EXEMPT_PREFIXES`), so a direct caller reaches it and
+# could bring the hop's `X-Prerender-Bot-Category` and `X-Prerender-Source`
+# along. The origin secret cannot tell the two apart: the edge stamps
+# `X-Origin-Secret` on EVERY request to the API host, a direct caller's
+# included — it proves "came through the edge", not "came from this nginx".
+#
+# WHY A TEMPLATE. nginx cannot read the environment, and only files under
+# `/etc/nginx/templates/` are rendered by the base image's envsubst entrypoint
+# — `nginx.conf` itself is copied verbatim. `app/Dockerfile` defaults
+# `SEO_HOP_SECRET` to the empty string and widens `NGINX_ENVSUBST_FILTER` to
+# exactly this name. Unset, the value renders as `""`, and `proxy_set_header`
+# with an empty value sends no header: the hop arrives without a proof and the
+# API counts it `synthetic` — closed, never open. The real value reaches the
+# service through `--update-secrets` in `app/cloudbuild.yaml`.
+#
+# THE SECRET LANDS ON DISK HERE, as the origin secret does in
+# `origin-gate.conf.template`, with the same two consequences: `nginx -T` must
+# never run where its output is published (CI runs `nginx -t`), and no
+# `log_format`, `add_header` or `return` in `nginx.conf` may name
+# `$seo_hop_proof` — `tests/test_app_crawler_path.py` pins that.
+#
+# A `map` with nothing but a default, keyed on `$host` because a map needs a
+# source: the only way to hand nginx a string from the environment as a
+# variable. No key is hashed, so the secret's length meets no bucket limit.
+map $host $seo_hop_proof {
+    default  "${SEO_HOP_SECRET}";
+}
