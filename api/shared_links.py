@@ -108,8 +108,8 @@ SHARE_TOKENS: tuple[tuple[str, str], ...] = (
     # Link preview services
     ("embedly", "embedly"),
     ("quora link preview", "quora"),
-    ("outbrain", "outbrain"),
-    ("rogerbot", "rogerbot"),
+    # Not anyplot's "outbrain" and "rogerbot": Outbrain crawls for recommendation indexing and Rogerbot runs Moz
+    # site audits — neither fetch is a person sharing a link, so both fall to `other` (Copilot review, PR #717).
     # Not anyplot's ("showyoubot", "showyoubot"): `detect_ai_agent` reads its `youbot` as You.com's crawler and
     # takes the fetch first, so the row could never be reached (a test runs every token through it).
 )
@@ -250,9 +250,15 @@ async def settle(timeout: float = SETTLE_TIMEOUT_S) -> int:
     pending = set(_WRITES)
     if not pending:
         return 0
-    _done, unfinished = await asyncio.wait(pending, timeout=timeout)
-    for write in unfinished:
-        write.cancel()
+    unfinished = pending
+    try:
+        _done, unfinished = await asyncio.wait(pending, timeout=timeout)
+    finally:
+        # Also when the shutdown itself is cancelled mid-wait: the lifespan's cleanup still closes the DB, and a
+        # write left running would reopen the engine behind it (Copilot review, PR #717).
+        for write in unfinished:
+            if not write.done():
+                write.cancel()
     if unfinished:
         # Let the cancellations run their cleanup (the session's rollback) before the engine goes away.
         await asyncio.wait(unfinished, timeout=0.5)

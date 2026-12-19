@@ -15,7 +15,8 @@
   Cloudflare's verdict, page and source (`live` through the edge or
   `synthetic`); no address, no user agent. AI fetchers and HEAD probes count
   nothing (anyplot's `showyoubot` row is left out: the AI table reads it as
-  You.com's crawler first), only production writes (the database is
+  You.com's crawler first, and its `outbrain` and `rogerbot` rows too: those
+  are indexing and audit crawlers, not shares), only production writes (the database is
   shared), at most two pool connections and 256 pending writes, and a
   failure is logged by its type and never touches the image. The day is
   fixed at the fetch; at shutdown the lifespan waits at most 2 s for the

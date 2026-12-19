@@ -390,6 +390,22 @@ class TestTheShutdown:
         await asyncio.sleep(0)
         assert not shared_links._WRITES
 
+    async def test_a_cancelled_shutdown_still_cancels_the_writes(self, counted: AsyncMock, production) -> None:
+        """The lifespan's cleanup closes the DB even when the settle is cancelled; no write may outlive it."""
+
+        async def stalled(*_key: object) -> None:
+            await asyncio.Event().wait()
+
+        counted.side_effect = stalled
+        record_share(_request(SLACK), page="home")
+        waiting = asyncio.create_task(shared_links.settle(timeout=10))
+        await asyncio.sleep(0.05)
+        waiting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiting
+        await asyncio.sleep(0)
+        assert not shared_links._WRITES
+
     async def test_nothing_starts_after_the_settle(self, counted: AsyncMock, production) -> None:
         """A late write would reach `get_db_context()` after `close_db()` and open a new engine."""
         assert await shared_links.settle() == 0
@@ -457,7 +473,8 @@ class TestTheRoute:
 
     @pytest.fixture(autouse=True)
     def _card(self, tmp_path, monkeypatch) -> Iterator[bytes]:
-        card = b"\x89PNG\r\n\x1a\nnot-really-a-card"
+        # Past GZipMiddleware's 1024-byte minimum, so the gzip test fails on PNG exclusion, not on size.
+        card = b"\x89PNG\r\n\x1a\nnot-really-a-card" + b"\0" * 2048
         (tmp_path / "og.png").write_bytes(card)
         monkeypatch.setattr(settings, "og_image_path", tmp_path / "og.png")
         og.clear_card()
