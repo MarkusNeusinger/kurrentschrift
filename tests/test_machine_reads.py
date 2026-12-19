@@ -131,6 +131,13 @@ class TestRouteTable:
             ("/lesarten/dictionary", "api", "lesarten_dictionary"),
             ("/openapi.json", "api", "openapi"),
             ("/docs", "api", "docs"),
+            ("/og/home.png", "og", "home"),
+            ("/og/vergleichen.png", "og", "vergleichen"),
+            ("/og/statistik.png", "og", "statistik"),
+            ("/og/impressum.png", "og", "other"),
+            ("/og/gibt-es-nicht.png", "og", "other"),
+            ("/og/home", "other", "other"),
+            ("/og/lesen/vergleichen.png", "other", "other"),
             ("/", "other", "other"),
             ("/health", "other", "other"),
             ("/hands", "other", "other"),
@@ -154,6 +161,7 @@ class TestRouteTable:
             "text": "lesen",
             "sample_id": "7",
             "route": "schriftkunde",
+            "page": "lesen",
         }
         # `_get_routes` flattens the included routers that recent FastAPI keeps as lazy wrappers in `app.routes`;
         # a plain walk over `app.routes` would skip them and check almost nothing.
@@ -738,6 +746,36 @@ class TestTheMiddleware:
         assert machine_reads.stop_writer() is True
         assert [line["route"] for line in machine_lines.lines] == ["quiz"]
         assert not machine_reads.writer_running()
+
+    def test_a_line_left_after_the_thread_ended_is_counted_never_written_on_shutdown(
+        self, machine_lines, production, monkeypatch
+    ) -> None:
+        """The shutdown does no I/O of its own: a write there would block on the very stdout the timeout guards
+        against, and the DB close waits behind it (Copilot review, PR #716)."""
+        monkeypatch.setattr(machine_reads, "DROPPED", 0)
+        assert machine_reads.stop_writer() is True
+        entry = machine_reads.logger.makeRecord(machine_reads.LOGGER_NAME, logging.INFO, __file__, 0, "{}", None, None)
+        machine_reads.LINE_QUEUE.put_nowait(entry)
+        machine_reads.start_writer()
+        # Stop at once: the thread writes what is queued before it ends, so a fresh line still lands …
+        assert machine_reads.stop_writer() is True
+        assert machine_lines.raw == ["{}"]
+        # … and only what is left behind a dead thread is discarded and counted.
+        machine_reads.LINE_QUEUE.put_nowait(entry)
+        assert machine_reads.stop_writer() is True  # no thread: nothing to join
+        assert machine_reads.discard() == 1
+        assert machine_reads.DROPPED == 1
+        assert machine_lines.raw == ["{}"]
+        machine_reads.start_writer()
+
+    def test_a_raising_drop_report_never_ends_the_thread(self, machine_lines, production, monkeypatch) -> None:
+        monkeypatch.setattr(machine_reads, "_report_drops", lambda: (_ for _ in ()).throw(RuntimeError("report")))
+        machine_reads.stop_writer()
+        machine_reads.start_writer()
+        assert record(_request("/seo-proxy/quiz", _hop()), 200) is True
+        assert machine_reads.flush()
+        assert machine_reads.writer_running()
+        assert [line["route"] for line in machine_lines.lines] == ["quiz"]
 
     def test_a_raising_handler_never_ends_the_thread(self, machine_lines, production, monkeypatch) -> None:
         class Raises(logging.Handler):

@@ -41,6 +41,7 @@ from api.routers import (  # noqa: E402
     health_router,
     instances_router,
     lesarten_router,
+    og_router,
     pair_aggregates_router,
     pairs_router,
     quiz_words_router,
@@ -54,6 +55,7 @@ from api.routers import (  # noqa: E402
     write_router,
 )
 from api.security_headers import SECURITY_HEADERS_STR, SecurityHeadersMiddleware  # noqa: E402
+from api.shared_links import HEAD_SCOPE_KEY  # noqa: E402
 from api.version import APP_VERSION  # noqa: E402
 from core.config import settings  # noqa: E402
 from core.database import close_db, init_db, is_db_configured  # noqa: E402
@@ -82,6 +84,9 @@ class HeadAsGetMiddleware:
     INNERMOST user middleware, so the machine-read middleware above it still
     sees the real `HEAD` and writes no line for a probe (api/machine_reads.py).
     anyplot wraps outermost, so its lines record a HEAD as the GET it becomes.
+    The rewritten scope carries `HEAD_SCOPE_KEY`, so a route that counts a
+    fetch itself (the preview images, api/shared_links.py) can tell the probe
+    from the GET it now looks like.
     """
 
     def __init__(self, app):
@@ -91,7 +96,7 @@ class HeadAsGetMiddleware:
         if scope["type"] != "http" or scope["method"] != "HEAD":
             await self.app(scope, receive, send)
             return
-        scope = {**scope, "method": "GET"}
+        scope = {**scope, "method": "GET", HEAD_SCOPE_KEY: True}
 
         # Body chunks are emptied but their `more_body` sequencing is kept —
         # forcing an early end while a streaming response keeps sending would
@@ -334,6 +339,7 @@ app.add_middleware(ForwardedProtoMiddleware)
 app.include_router(health_router)
 app.include_router(csp_router)
 app.include_router(seo_router)
+app.include_router(og_router)
 app.include_router(styles_router)
 app.include_router(hands_router)
 app.include_router(aggregates_router)
