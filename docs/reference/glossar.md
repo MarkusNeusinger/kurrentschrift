@@ -1277,7 +1277,7 @@ Cloudflare-Urteil und Seite. KI-Abrufer zählen als Maschinenleser, nicht
 als Teilung; öffentlich zählen nur `live`-Abrufe, nie die eigenen Proben
 über den Roh-Origin. *Technisch (geplant):*
 `https://api.kurrentschrift.ink/og/{page}.png` mit `Cache-Control:
-no-cache`, Tabelle `link_shares`, `api/shared_links.py` (anyplot #13055).
+private, no-store`, Tabelle `link_shares`, `api/shared_links.py` (anyplot #13055).
 → proposals/statistik-seite.md §5
 
 **Engagierter Besuch (geplant)** *(engaged visitor)* — ein Besucher, der

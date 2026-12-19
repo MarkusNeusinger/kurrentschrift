@@ -4,7 +4,7 @@
   `/stats` (`docs/proposals/statistik-seite.md`, status `offen`, no code,
   all nine decisions taken by the owner on 2026-12-19).** Shared links are
   counted from a per-page preview image the API serves
-  (`https://api.kurrentschrift.ink/og/{page}.png`, `no-cache`) into a
+  (`https://api.kurrentschrift.ink/og/{page}.png`, `private, no-store`) into a
   Postgres table, as in anyplot. Machine readers follow anyplot's chain at
   full parity: content-free log lines from the API and nginx, a Cloud
   Logging sink and bucket kept for ten years, a linked BigQuery dataset the
@@ -17,6 +17,11 @@
   seconds plus any real input, only `/admin` is muted, and the page launches
   in its final form from day one. The plan records the live measurement that
   the site still sets Cloudflare's `cf_clearance` cookie and loads its RUM
-  beacon (the owner turns both off now), the privacy-text changes, thirteen
-  owner steps, a seven-PR build order and the decided record; the glossary
-  gets the five terms it coins.
+  beacon (the owner turns both off now), the privacy-text changes, the
+  owner's production steps, a seven-PR build order and the decided record;
+  the glossary gets the five terms it coins. A second review is folded in:
+  the hop proof is compared with `secret_matches()`, a crawler hop counts
+  as live only when the site's origin gate saw the edge, the Free-plan
+  verdict is settled by a day-one check instead of blocking a PR, and the
+  tiles say what they count (daily unique visitors summed, preview
+  fetches).

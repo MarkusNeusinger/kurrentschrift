@@ -13,7 +13,7 @@
 > in ihrer endgültigen Form vom ersten Tag an (§7). Drei Verbesserungen
 > gegenüber anyplot sind übernommen: ein Sprung-Beweis
 > `X-Prerender-Proof`, ohne den kein Crawler-Sprung öffentlich zählt, ein
-> fälschungsfester Free-Plan-Ersatz für das Urteil und `no-cache` statt
+> fälschungsfester Free-Plan-Ersatz für das Urteil und `private, no-store` statt
 > fünf Minuten auf dem Vorschaubild (§3, §5). Wird ein PR aus §10 gebaut,
 > wechselt der Status im selben PR auf `teil-umgesetzt` — Kopf hier und
 > Status-Zelle in [`../index.md`](../index.md).
@@ -119,8 +119,12 @@ Sprung-Pfaden; der Apex-Worker löscht beide Header; ein `*.run.app`-Host ist
 `anyplot.ai` wechselte am 2026-11-09 auf Pro, am selben Tag kam die Regel
 (anyplot `infra/cloudflare/README.md`). Ob der Free-Plan
 `cf.verified_bot_category` in einer Transform-Rule liefert, ist ungeprüft —
-darum ist diese Prüfung ein **Tor vor PR 2** (§9 S2): ihr Ergebnis wählt
-zwischen den beiden Schemata unten.
+und im Dashboard nicht entscheidbar: dass der Editor das Feld annimmt,
+beweist nicht, dass Free es füllt. Darum hängt **kein PR an der Antwort**:
+`verified_category` ist eine Obermenge (Cloudflares Kategorie-Strings
+plus `verified`), und entschieden wird am ersten Tag (§9 S13): tragen die
+`page`-Zeilen von Googlebot ein Urteil, bleibt die eine Regel, sonst
+kommt das Regelpaar aus Teil 1.
 
 **So wird es gebaut, fünf Teile:**
 
@@ -129,11 +133,11 @@ zwischen den beiden Schemata unten.
    jede Anfrage trifft, überschreibt oder entfernt die Regel jeden vom
    Client mitgebrachten Wert. **Ersatz, falls Free das Feld nicht hat:**
    zwei Regeln, die zusammen wieder jede Anfrage treffen — `cf.client.bot`
-   → Set statisch `verified`, `not cf.client.bot` → Header entfernen. Ohne
-   Kategorie gilt ein kleineres Schema: `verified_category` trägt nur
-   `verified` oder bleibt leer, die Publikums-Faltung (§4) geht allein über
-   `kind` aus `AI_AGENTS`, und „Vorschau" erkennt man an den `SHARE_TOKENS`
-   des User-Agents (§5), nicht an der Kategorie `Page Preview`.
+   → Set statisch `verified`, `not cf.client.bot` → Header entfernen. Mit
+   dem Wert `verified` fällt die Publikums-Faltung (§4) auf `kind` aus
+   `AI_AGENTS` zurück, und „Vorschau" erkennt man an den `SHARE_TOKENS`
+   des User-Agents (§5), nicht an der Kategorie `Page Preview` — derselbe
+   Code trägt beide Fälle.
 2. **Apex-Worker** `infra/cloudflare/kurrentschrift-api-proxy.js` löscht
    `X-Verified-Bot-Category`, `X-Prerender-Bot-Category` und
    `X-Prerender-Source` (Eigner deployt, §9 S4) — ein Worker-Unterabruf
@@ -141,12 +145,27 @@ zwischen den beiden Schemata unten.
 3. **`@seo_proxy`** in `app/nginx.conf` setzt per `proxy_set_header` (das
    ersetzt einen gleichnamigen Client-Header) drei Header:
    `X-Prerender-Bot-Category` aus dem eingehenden Urteil,
-   `X-Prerender-Source` = `synthetic`, wenn der eingehende Host auf
-   `.run.app` endet, sonst `live` (anyplots `$machine_source`; den Host kann
-   am Google-Frontend niemand fälschen), und **`X-Prerender-Proof`** = das
+   `X-Prerender-Source` = `live` nur, wenn das Site-Gate die Anfrage als
+   von der Kante kommend erkannt hat (`$origin_gate_match` = 1 aus
+   `app/origin-gate.conf.template`) UND der Host nicht auf `.run.app`
+   endet, sonst `synthetic`. Der Host allein reicht nicht:
+   `kurrentschrift.ink` ist ein Cloud-Run-Domain-Mapping
+   (`infra/cloudflare/README.md`), also auch ohne Cloudflare erreichbar —
+   heute schließt das scharfe Site-Gate diesen Weg, nach seinem Rückbau
+   (`ORIGIN_GATE=off`) wäre er offen, und dann wird eben nichts `live`
+   gezählt statt Gefälschtes. Diese Abhängigkeit gehört in den
+   Rückbau-Block des README. Dazu **`X-Prerender-Proof`** = das
    Sprung-Geheimnis `SEO_HOP_SECRET` (§9 S3), eingesetzt wie
-   `ORIGIN_SECRET` über das envsubst-Template (`app/Dockerfile`
-   `NGINX_ENVSUBST_FILTER`, Muster `app/origin-gate.conf.template`). Nötig,
+   `ORIGIN_SECRET` über das envsubst-Template: in `app/Dockerfile` ein
+   eigenes `ENV SEO_HOP_SECRET=""` (envsubst ersetzt nur Namen, die in der
+   Umgebung stehen; ohne Vorgabe startete nginx nicht) und der Filter
+   `NGINX_ENVSUBST_FILTER` um genau diesen Namen erweitert; der
+   App-Image-Job in `.github/workflows/ci.yml` bootet ohne das Geheimnis.
+   Ans Laufen kommt es über `--update-secrets=SEO_HOP_SECRET=…` in
+   `app/cloudbuild.yaml` (PR 2) und `api/cloudbuild.yaml` (PR 3) — nie per
+   `gcloud run services update`, das die jüngste, noch nicht beförderte
+   Kandidaten-Revision klont (`infra/cloudflare/README.md`, „Arming, in
+   full"). Nötig,
    weil `/seo-proxy/*` vom Origin-Gate ausgenommen ist
    (`api/origin_gate.py` `EXEMPT_PREFIXES`) und die Transform-Rule nur
    `X-Verified-Bot-Category` anfasst: ohne Beweis könnte jeder
@@ -172,14 +191,19 @@ zwischen den beiden Schemata unten.
 5. **`api/verdict.py`** mit `verified_category(headers, path)` und
    `source_of(headers, host, path)` (anyplot `api/machine_reads.py`). Auf
    `/seo-proxy/*` gilt: stimmt `X-Prerender-Proof` mit `SEO_HOP_SECRET`
-   überein (`hmac.compare_digest`), liest die API Kategorie und Herkunft aus
+   überein — über `secret_matches()` aus `api/secret_compare.py`, nicht
+   `hmac.compare_digest` auf zwei `str`, das bei einem Byte ≥ 0x80 im
+   Header einen `TypeError` wirft; `/seo-proxy` ist gate-frei, jeder könnte
+   so eine Crawler-Seite in eine 500 verwandeln —, liest die API Kategorie und Herkunft aus
    den `X-Prerender-*`-Headern; sonst ignoriert sie beide und schreibt den
    Abruf als `synthetic` — auch, solange das Geheimnis nicht gesetzt ist
    (geschlossen scheitern: die Kachel zeigt dann weniger, nie Gefälschtes).
    Auf allen anderen Pfaden (`/og/*`, Assets) gilt nur
    `X-Verified-Bot-Category` von der Kante und die Herkunft aus dem Host. Es
    entsteht im ersten PR, der es liest (PR 3). Kein `tools/`-Import
-   (`tests/test_imports.py`).
+   (`tests/test_imports.py`). Der Zähl-Teil der Middleware ist ganz in
+   `try/except` gefasst: ein Fehler beim Urteil, bei der Zeile oder beim
+   Teilungs-Zähler wird geloggt und ändert die ausgelieferte Antwort nie.
 
 Restrisiko, kleiner als bei anyplot: wer `/og/*` oder ein Asset über die
 Kante mit einem Messenger- oder Crawler-UA abruft, zählt als `live`, aber
@@ -254,7 +278,7 @@ keine Rolle):
 | Senke | `machine-reads` | Filter: `resource.type="cloud_run_revision" AND resource.labels.service_name=("kurrentschrift-api" OR "kurrentschrift-app") AND jsonPayload.log_type="machine_read"` |
 | Ausschluss | auf `_Default`, gleicher Filter | dieselben Bytes nur einmal |
 | Verknüpftes Dataset | `kurrentschrift.machine_reads_logs` | `_AllLogs`, nur lesend |
-| Views-Dataset | `kurrentschrift.machine_reads` | `api/telemetry/views/01_reads.sql`, `02_daily.sql` aus anyplot, Projektname getauscht, `AUDIENCE_SQL` wortgleich (ein Test hält es gleich) |
+| Views-Dataset | `kurrentschrift.machine_reads` | `api/telemetry/views/01_reads.sql`, `02_daily.sql` aus anyplot, Projektname getauscht; `AUDIENCE_SQL` aus anyplot, um den Ersatz-Wert `verified` ergänzt (fällt auf `kind` zurück), und ein Test hält Python-Faltung und View gleich |
 
 **Lesen.** `api/machine_reads_query.py` fragt `_AllLogs` direkt mit
 `timestamp >= @since` (Partitionen werden beschnitten), nicht über die Views.
@@ -262,10 +286,13 @@ Der BigQuery-Client ist anyplots kleiner REST-Weg (`jobs.query` über
 google-auths `AuthorizedSession`, `decode_rows`, `DATASET_PATTERN`) — keine
 BigQuery-Bibliothek, kein gRPC im Image; `google-auth` steht schon transitiv
 im Venv und wird ausdrücklich gepinnt. `MACHINE_READS_DATASET` kommt über
-die Substitution `_MACHINE_READS_DATASET` des Triggers `deploy-api` in die
-`--set-env-vars`-Zeile von `api/cloudbuild.yaml` (die ersetzt bei jedem
-Deploy alle einfachen Variablen; von Hand gesetzt wäre es beim nächsten
-Deploy fort). Ungesetzt → `not_configured`.
+die Substitution `_MACHINE_READS_DATASET` in die `--set-env-vars`-Zeile von
+`api/cloudbuild.yaml` (die ersetzt bei jedem Deploy alle einfachen
+Variablen; von Hand gesetzt wäre es beim nächsten Deploy fort). Anders als
+anyplot steht der Wert `kurrentschrift.machine_reads` als Vorgabe in den
+Substitutionen der Datei selbst — er ist kein Geheimnis, also braucht es
+keinen Trigger-Eingriff. Leer → `not_configured`; gesetzt, aber noch ohne
+Dataset oder Rechte → `unavailable`.
 
 **Öffentlich** (Kachel, §7): je Tag die `live`-, verifizierten, bedienten
 (2xx/304) Abrufe der Flächen `page`, `shell` und `asset`, gefaltet nach
@@ -337,10 +364,13 @@ Bild-Abruf schreibt zusätzlich seine Maschinenlese-Zeile (`surface=og`,
   `uebungsblatt`, `federprobe`, `tafel`, `quiz`, `statistik`; ohne
   `impressum` und 404). Jede Seite liefert vorerst dieselben Bytes
   (`og.png` ins API-Image, `api/Dockerfile`), mit `Cache-Control:
-  no-cache` — nicht anyplots `max-age=300`: bei einstelligen Teilungen im
-  Monat ist ein zweiter Dienst binnen Minuten der typische Fall, und die
-  Kante beantwortete ihn ungezählt. Nach dem Deploy mit `cf-cache-status`
-  nachmessen. Unbekannte Seite → 404, ungezählt.
+  private, no-store` wie `/seo-proxy` — nicht anyplots `max-age=300`, und
+  auch nicht `no-cache`: Cloudflare cacht den API-Host per Regel
+  (`docs/reference/frontend-stack.md`, Abschnitt zum Edge-Cache), und bei
+  einstelligen Teilungen im Monat ist ein zweiter Dienst binnen Minuten der
+  typische Fall, den die Kante sonst ungezählt beantwortete. Eine Antwort
+  304 zählt als bedient. Nach dem Deploy mit `cf-cache-status` nachmessen.
+  Unbekannte Seite → 404, ungezählt.
 - Die URL ist **absolut und auf dem API-Host**:
   `https://api.kurrentschrift.ink/og/{page}.png` in `prerender.ts`
   (`OG_IMAGE`, je Seite) und in `app/index.html` (`og:image`,
@@ -445,8 +475,14 @@ Leser verträgt die ältere und die neuere API-Form.
   Teilungen je Seite) — ohne eigene Oberfläche. Neue Konstante
   `STATS_CACHE = "public, max-age=300, stale-while-revalidate=3600"` in
   `api/http.py` — nicht `CACHE_CONTROL`, dessen `s-maxage=86400` die Zahlen
-  einen Tag einfröre. Prozess-Cache 1 h mit Hintergrund-Erneuerung; Fehler
-  werden nie gecacht.
+  einen Tag einfröre. `STATS_CACHE` nur auf einer `ok`-Antwort; jeder andere
+  Status (`not_configured`, `unavailable`) trägt `NO_STORE` — anyplot
+  stempelt den Header nach dem Pfad, egal welcher Status (`api/main.py`
+  dort), das wird nicht übernommen. Den Prozess-Cache (1 h mit
+  Hintergrund-Erneuerung und Stampede-Sperre) gibt es hier noch nicht
+  (kein `api/cache.py`): er ist ein Port aus anyplot. Ein Fehler wird nicht
+  als Wert gecacht, aber 30–60 s lang negativ, damit ein Ausfall von
+  BigQuery oder Plausible nicht jeden Aufruf erneut an den Dienst schickt.
 - Gestaltung nach `docs/concepts/design-system.md`, NICHT als Kopie:
   `PageContainer width="text"`, `PageHeader` „Die Seite in Zahlen", Intro in
   `Prose` (was gezählt wird, nichts Persönliches, Link aufs öffentliche
@@ -456,9 +492,18 @@ Leser verträgt die ältere und die neuere API-Form.
   44-px-Ziele, keine Zahl nur im Tooltip); Balken mit ≥ 3:1 gegen das
   Papier (`styles/paper.test.ts`); Hinweise als `InfoHint`; Zahlen `de-DE`;
   Reihenfolge Besuche · Maschinenleser · Geteilte Links.
-- Kopfzeile der Besuche-Kachel: „Besuche, die zehn Sekunden blieben und
-  dabei Maus, Finger oder Tastatur benutzten · letzte 28 Tage · N", darunter
-  „alle Besucher: N" mit `InfoHint`.
+- **Was die Zahlen genau sind, so benannt:** Die Besuche-Kachel summiert
+  wie anyplot die täglichen eindeutigen Besucher
+  (`api/routers/insights.py` dort) — dieselbe Person an zwei Tagen zählt
+  zweimal. Kopfzeile darum: „Besucher je Tag, die zehn Sekunden blieben und
+  dabei Maus, Finger oder Tastatur benutzten · Summe der letzten 28 Tage ·
+  N", darunter „alle Besucher je Tag, summiert: N" mit `InfoHint`. Die
+  Teilungs-Kachel zählt Vorschau-Abrufe, nicht Teilungen (ein Dienst cacht
+  die Vorschau, ein anderer holt sie mehrfach): Titel „Geteilte Links",
+  Kopfzeile „Vorschau-Abrufe in Messengern und sozialen Netzen". **Tage:**
+  die Maschinenleser- und Teilungs-Kacheln zählen UTC-Tage, die
+  Besuche-Kachel die Tage der Plausible-Site-Zeitzone; die
+  Tageswerte-Tabelle jeder Kachel sagt, welche.
 - Keine Seiten-Sperre: Kopf und Intro stehen sofort, jede Kachel lädt und
   scheitert für sich.
 
@@ -472,7 +517,7 @@ Leser verträgt die ältere und die neuere API-Form.
 | Besuche | Tage vor `ENGAGED_SINCE` oder die zweite Abfrage scheitert für einen Tag | Boden-Balken, „nicht gezählt" in der Tabelle, aus beiden Summen heraus; Kopfzeile bleibt |
 | Besuche | erste Tage, kaum Werte | dieselbe Kachel mit kleinen Zahlen — kein Sonderfall |
 | Maschinenleser | `MACHINE_READS_DATASET` ungesetzt (`not_configured`) | Satz oben |
-| Maschinenleser | BigQuery antwortet nicht, Rechte fehlen (`unavailable`, nie gecacht) | Satz oben; der nächste Aufruf fragt neu |
+| Maschinenleser | BigQuery antwortet nicht, Rechte fehlen (`unavailable`, `NO_STORE`, 30–60 s negativ gecacht) | Satz oben; danach fragt der nächste Aufruf neu |
 | Maschinenleser | Dataset da, aber noch leer (Senke frisch) | Streifen aus Böden, „Noch keine Abrufe gezählt." |
 | Maschinenleser | noch kein Urteil verdrahtet (alles unverifiziert) | EINE neutrale Zeile „nach Anbieter: …", nichts wird „nicht verifiziert" genannt |
 | Geteilte Links | Tabelle fehlt (`unavailable`) | Satz oben |
@@ -508,7 +553,15 @@ fremden Server" (`privacy.analyticsBeforeLink`). **Entschieden (§11 E6):
 beides abschalten, sofort** (§9 S1) — dann sind beide Sätze wieder wahr,
 und `intro` bleibt unverändert. Das Urteil (`cf.verified_bot_category`)
 hängt nicht an den JS Detections. anyplot hat das RUM-Beacon schon aus,
-die JS Detections aber noch an.
+die JS Detections aber noch an. „Keine Cookies" setzt außerdem voraus, dass
+keine WAF-Regel und keine Sicherheitsstufe einem Besucher eine Challenge
+stellt — auch die legt `cf_clearance` ab; das prüft der Eigner mit S1. Die
+CSP muss dafür nicht geändert werden: sie nennt
+`static.cloudflareinsights.com` nicht (das Beacon lief über das Nonce der
+Kante). Für den Zehn-Sekunden-Tracker (§6) gilt dieselbe Lage wie für
+Plausible: er legt nichts auf dem Gerät ab und liest nichts von dort, nur
+Speicher während des Besuchs — die Abwägung unter § 25 TDDDG ist dieselbe
+wie für das bestehende Plausible (Einschätzung, keine Rechtsauskunft).
 
 ### 8.2 Textänderungen in `app/src/locales/de/impressum.ts`
 
@@ -521,8 +574,9 @@ prerender` im selben Push. Neue Schlüssel brauchen ihre Zeile in
 - **`data`** — „Zweierlei" wird „Einiges", und am Ende kommt hinzu (mit
   PR 3 bzw. PR 4): „Liest ein Programm eine Seite — eine Suchmaschine, ein
   KI-Assistent, ein anderer Crawler —, schreibt der Server dazu eine
-  Zeile ohne IP-Adresse, ohne Browser-Kennung und ohne das, was angefragt
-  wurde: nur Tag, Anbieter, Art, Seite und ob Cloudflare den Abrufer als
+  Zeile ohne IP-Adresse, ohne Browser-Kennung und nie mit eingegebenen
+  Wörtern: nur Zeitpunkt, Anbieter, Art, welche Seite oder welcher
+  Buchstabe abgerufen wurde, die Antwort und ob Cloudflare den Abrufer als
   den bestätigt hat, der er zu sein behauptet. Diese Zeilen liegen bei
   Google Cloud in den Niederlanden und werden nach zehn Jahren gelöscht.
   Teilt jemand einen Link auf diese Seite in einem Messenger oder sozialen
@@ -574,28 +628,29 @@ Laufzeit-Account `kurrentschrift-runtime@kurrentschrift.iam.gserviceaccount.com`
 
 | # | Schritt | Wo | Wann |
 |---|---|---|---|
-| S1 | JavaScript Detections und Web Analytics (RUM) abschalten, mit dem Probe aus §8.1 nachmessen | Cloudflare | **sofort**, vor allem anderen — `privacy.intro` ist heute falsch |
-| S2 | **Tor:** prüfen, ob die Free-Zone `cf.verified_bot_category` in einer Transform-Rule anbietet; ja → eine Regel, Ausdruck `true`, Set `X-Verified-Bot-Category` ← Feld, Phase `http_request_late_transform`; nein → das Regelpaar aus §3 Teil 1. Das Ergebnis wählt das Schema von PR 3 | Cloudflare | vor PR 2 |
-| S3 | Secret `SEO_HOP_SECRET` (Zufallswert, nie mit `echo`) anlegen und an App- UND API-Dienst hängen, Accessor für den Laufzeit-Account — nicht das Origin-Geheimnis (§3 Teil 3) | Secret Manager, Cloud Run | vor PR 2 (App) bzw. PR 3 (API) — Cloud Run verweigert einen Deploy mit fehlendem Secret |
+| S1 | JavaScript Detections und Web Analytics (RUM) abschalten; prüfen, dass keine WAF-Regel und keine Sicherheitsstufe Besucher herausfordert (auch das setzt `cf_clearance`); mit dem Probe aus §8.1 nachmessen. Die CSP braucht keine Änderung (§8.1) | Cloudflare | **sofort**, vor allem anderen — `privacy.intro` ist heute falsch |
+| S2 | Transform-Rule anlegen: eine Regel, Ausdruck `true`, Set `X-Verified-Bot-Category` ← `cf.verified_bot_category`, Phase `http_request_late_transform`. Ob Free das Feld füllt, entscheidet erst S13 (Googlebot-Zeilen); fehlt das Urteil dort, das Regelpaar aus §3 Teil 1 nachziehen. Kein PR hängt an der Antwort | Cloudflare | vor PR 2 |
+| S3 | Secret `SEO_HOP_SECRET` (Zufallswert, nie mit `echo`) in Secret Manager anlegen und dem Laufzeit-Account `secretAccessor` geben — mehr nicht: an die Dienste hängen ihn `--update-secrets` in `app/cloudbuild.yaml` (PR 2) und `api/cloudbuild.yaml` (PR 3), nie ein manuelles `gcloud run services update` (klont den unbeförderten Kandidaten). Nicht das Origin-Geheimnis (§3 Teil 3) | Secret Manager, IAM | vor PR 2 — ein Deploy mit fehlendem Secret scheitert |
 | S4 | Apex-Worker aus der gespiegelten `.js` neu deployen (drei Header-Löschungen) | Cloudflare Workers | direkt nach PR 2 |
 | S5 | Historie von `bots.kurrentschrift.ink` als CSV exportieren | plausible.io | vor PR 3 |
 | S6 | BigQuery-API im Projekt aktivieren; `roles/bigquery.jobUser` für den Laufzeit-Account (anyplots Account hatte die Rolle schon, dieser vermutlich nicht) | GCP | vor PR 3 |
-| S7 | Log-Bucket `machine-reads` (`europe-west4`, `--retention-days=3650`, `--enable-analytics`), Senke `machine-reads` mit dem Filter aus §4, Ausschluss auf `_Default` | Cloud Logging | **vor dem Merge von PR 3** — eine Zeile vor der Senke landet 30 Tage in `_Default` und nie in BigQuery |
-| S8 | Bucket verknüpfen (`kurrentschrift.machine_reads_logs`), Views-Dataset `kurrentschrift:machine_reads` anlegen, `api/telemetry/views/0*.sql` ausführen, `READER` für den Laufzeit-Account auf beiden Datasets (Zugriffsliste per `bq show` → bearbeiten → `bq update --source`; vorher sichern) | BigQuery | nach dem Merge von PR 3, vor PR 5 |
-| S9 | `_MACHINE_READS_DATASET=kurrentschrift.machine_reads` auf dem Trigger `deploy-api` (exportieren, bearbeiten, importieren — nie `gcloud run services update`) | Cloud Build | direkt nach S8, vor dem Merge von PR 5 |
-| S10 | Bot-Site `bots.kurrentschrift.ink` löschen | plausible.io | nach dem Deploy von PR 3 |
+| S7 | Log-Bucket `machine-reads` (`europe-west4`, `--retention-days=3650`, `--enable-analytics`, ohne `--locked`, damit die Aufbewahrung änderbar bleibt), Senke `machine-reads` mit dem Filter aus §4, Ausschluss auf `_Default` | Cloud Logging | **vor dem Merge von PR 3** — eine Zeile vor der Senke landet 30 Tage in `_Default` und nie in BigQuery |
+| S8 | Bucket verknüpfen (`gcloud logging links create machine_reads_logs --bucket=machine-reads --location=europe-west4 --project=kurrentschrift` → `kurrentschrift.machine_reads_logs`), Views-Dataset `kurrentschrift:machine_reads` anlegen, `api/telemetry/views/0*.sql` ausführen, `READER` für den Laufzeit-Account auf beiden Datasets (Zugriffsliste per `bq show` → bearbeiten → `bq update --source`; vorher sichern) | BigQuery | nach dem Merge von PR 3, vor PR 5 |
+| S9 | **entfällt** — der Dataset-Name ist kein Geheimnis: PR 5 setzt `_MACHINE_READS_DATASET: kurrentschrift.machine_reads` als Vorgabe in die Substitutionen von `api/cloudbuild.yaml`, kein Trigger-Eingriff. Die Nummer bleibt frei, damit S10–S13 ihre Namen behalten | — | — |
+| S10 | Bot-Site löschen — unumkehrbar, darum vorher prüfen, dass es wirklich `bots.kurrentschrift.ink` ist und nicht `kurrentschrift.ink`, und dass der CSV-Export aus S5 vorliegt | plausible.io | nach dem Deploy von PR 3 |
 | S11 | Plausible: Ziel `stayed_10s`, Eigenschaften `input`, `actions`; `page_not_found` + `path`/`source` löschen, sobald nichts mehr ankommt; Site-Zeitzone ablesen | plausible.io | nach PR 1 |
 | S12 | Prüfen, ob der Plausible-Tarif die Stats-API enthält; Schlüssel anlegen — er gilt kontoweit, liest also auch anyplots Sites, darum nur als Secret; `PLAUSIBLE_API_KEY` in Secret Manager (nie mit `echo`), Accessor für den Laufzeit-Account | plausible.io, Secret Manager | vor PR 6 |
-| S13 | Tag-eins-Prüfung: gefälschter Urteils-Header auf `kurrentschrift.ink/impressum` landet unverifiziert; ein direkter Abruf von `api.kurrentschrift.ink/seo-proxy/…` mit selbst gesetzten `X-Prerender-*` landet `synthetic`; die Zeilen sind `jsonPayload` und stehen im Bucket, nicht in `_Default`; eine Slack-/LinkedIn-Vorschau landet verifiziert | `gcloud logging read`, `bq query`, Admin-Route | nach PR 3 bzw. PR 4 |
+| S13 | Tag-eins-Prüfung, nach anyplots Liste: (a) die `page`-Zeilen von Googlebot tragen ein Urteil — sonst füllt Free das Feld nicht, und S2 bekommt das Regelpaar; (b) ein gefälschter Urteils-Header mit einem Nicht-Google-UA (AhrefsBot) auf `kurrentschrift.ink/impressum` landet unverifiziert; (c) ein direkter Abruf von `api.kurrentschrift.ink/seo-proxy/…` mit selbst gesetzten `X-Prerender-*` landet `synthetic`; (d) die Zeilen sind `jsonPayload`, kein `textPayload`, und stehen im Bucket, nicht in `_Default`; (e) eine Slack-/LinkedIn-Vorschau landet verifiziert | `gcloud logging read`, `bq query`, Admin-Route | nach PR 3 bzw. PR 4 |
 
 Die Migration `0033_link_shares` läuft über den `kurrentschrift-migrate`-Job
-im Deploy von PR 4 (automatisch, aber gegen die geteilte DB; vorher
+im Deploy von PR 4a (automatisch, aber gegen die geteilte DB; vorher
 `/verify-migrations`).
 
 ## 10. Bauplan
 
-Sieben PRs, jeder für sich auslieferbar; jeder mit Changelog-Fragment,
-Glossar-Nachzug („(geplant)" fällt) und Status-Nachzug hier.
+Sieben PRs (PR 4 in zwei Schritten), jeder für sich auslieferbar; jeder
+mit Changelog-Fragment, Glossar-Nachzug („(geplant)" fällt) und
+Status-Nachzug hier.
 
 1. **Besucher-Tracker** — manueller Seitenaufruf, geschlossene Events,
    Stummschaltung auf `/admin*`, `formSubmissions: false`,
@@ -604,13 +659,20 @@ Glossar-Nachzug („(geplant)" fällt) und Status-Nachzug hier.
    `/verify-frontend`, Plausible zeigt `stayed_10s` ab Tag 1, `/admin`
    verschwindet aus den Seiten. ZUERST, damit `ENGAGED_SINCE` früh liegt.
 2. **Sprung-Weg** (nach S2, S3) — Worker löscht die drei Header,
-   `@seo_proxy` setzt `X-Prerender-Bot-Category`, `X-Prerender-Source` und
-   `X-Prerender-Proof`, Doku der Regel in `infra/cloudflare/README.md`.
-   Kein Lesecode. Prüft: nginx-Test aus dem Konfig-Text
-   (`tests/test_app_crawler_path.py`: jeder Sprung trägt die drei Header,
-   `run.app` → `synthetic`, `SEO_HOP_SECRET` steht im Envsubst-Filter),
-   Worker-Test der Löschungen.
-3. **Maschinenlese-Zeilen** (nach S5–S7) — `api/verdict.py`,
+   `@seo_proxy` setzt `X-Prerender-Bot-Category`, `X-Prerender-Source`
+   (`live` nur mit `$origin_gate_match` und ohne `run.app`) und
+   `X-Prerender-Proof`; `app/Dockerfile` bekommt `ENV SEO_HOP_SECRET=""`
+   und den erweiterten Envsubst-Filter, `app/cloudbuild.yaml`
+   `--update-secrets=SEO_HOP_SECRET=SEO_HOP_SECRET:latest`; Doku der Regel
+   und der Gate-Abhängigkeit (Rückbau-Block) in
+   `infra/cloudflare/README.md`. Kein Lesecode. Prüft: nginx-Test aus dem
+   Konfig-Text (`tests/test_app_crawler_path.py`: jeder Sprung trägt die
+   drei Header, `run.app` oder kein Gate-Treffer → `synthetic`,
+   `SEO_HOP_SECRET` im Filter), der App-Image-Job in `.github/workflows/ci.yml`
+   bootet ohne das Geheimnis, Worker-Test der Löschungen.
+3. **Maschinenlese-Zeilen** (nach S5–S7) — `api/verdict.py` (mit
+   `secret_matches()`), `--update-secrets=SEO_HOP_SECRET=…` in
+   `api/cloudbuild.yaml`,
    `api/machine_reads.py` (Modell, Logger, `AUDIENCE_SQL`), Middleware statt
    `record_bot_fetch`, nginx-`log_format`/Maps/`access_log`,
    `api/telemetry/views/`, `hosting`- und `data`-Satz, Bot-Site
@@ -622,17 +684,24 @@ Glossar-Nachzug („(geplant)" fällt) und Status-Nachzug hier.
    im App-Image-Job von `.github/workflows/ci.yml` (Browser schreibt keine
    Zeile, ein Crawler auf `robots.txt` genau eine), Middleware-Tests (nur
    Produktion, Sprung ohne gültigen Beweis → `synthetic`, auch bei leerem
-   Geheimnis, gefälschtes Urteil über Kante und Worker → unverifiziert).
-4. **Geteilte Links** — `/og/{page}.png` mit `no-cache`, `og.png` im
-   API-Image, absolute API-URLs in `prerender.ts`/`index.html`, Migration
-   `0033_link_shares` mit `source`, `api/shared_links.py`, der
-   Teilungs-Satz im `data`-Absatz. Prüft: `/verify-migrations`, Port von
-   anyplots `test_shared_links.py`, `cf-cache-status` auf der neuen URL
-   nach dem Deploy.
-5. **Lese-API für Maschinen und Teilungen** (nach S8, S9) —
+   Geheimnis, ein Proof-Header mit Byte ≥ 0x80 → `synthetic` und keine
+   500, gefälschtes Urteil über Kante und Worker → unverifiziert, ein
+   Fehler im Zähl-Teil ändert die Antwort nicht).
+4. **Geteilte Links** — braucht PR 3 (`api/verdict.py`). In zwei Schritten,
+   weil App und API getrennt deployen und eine Vorschau sonst kurz auf eine
+   404 zeigte: **4a** (API) `/og/{page}.png` mit `private, no-store`,
+   `og.png` im API-Image, Migration `0033_link_shares` mit `source`,
+   `api/shared_links.py`, der Teilungs-Satz im `data`-Absatz; **4b** (App),
+   erst wenn 4a live ist, die absoluten API-URLs in
+   `prerender.ts`/`index.html`. Prüft: `/verify-migrations`, Port von
+   anyplots `test_shared_links.py` (304 zählt als bedient),
+   `cf-cache-status` auf der neuen URL nach dem Deploy.
+5. **Lese-API für Maschinen und Teilungen** (nach S8) —
    `api/machine_reads_query.py` + REST-Client, `/stats/machine-readers`,
-   `/stats/shared-links`, `/stats/detail` (Admin), `STATS_CACHE`,
-   Prozess-Cache, `_MACHINE_READS_DATASET` in `api/cloudbuild.yaml`.
+   `/stats/shared-links`, `/stats/detail` (Admin), `STATS_CACHE` nur auf
+   `ok`, sonst `NO_STORE`, der portierte Prozess-Cache mit negativer
+   Kurz-Speicherung, `_MACHINE_READS_DATASET` als Vorgabe in
+   `api/cloudbuild.yaml`.
    Prüft: Port von anyplots `test_machine_reads_query.py`, `/verify-api`,
    `test_api_public_surface.py`.
 6. **Lese-API für Besuche** (nach S12) — `/stats/visitors` über die
@@ -651,7 +720,8 @@ Alle neun Weichen sind gestellt. Die verworfenen Optionen bleiben mit einer
 Zeile Begründung stehen.
 
 **E1 — Wo wird eine Teilung gezählt? → A: am Vorschaubild der API**
-(`https://api.kurrentschrift.ink/og/{page}.png`, `no-cache`, §5).
+(`https://api.kurrentschrift.ink/og/{page}.png`, `private, no-store`, §5;
+die Form des Cache-Headers ist eine Bau-Einzelheit, keine neue Weiche).
 Verworfen: B, der Seitenabruf am `/seo-proxy` — Urteil nur über die
 Sprung-Kopie, Neuabrufe ohne Teilung zählten mit. C, vorerst gar nicht —
 der Eigner will die Zahl.
@@ -680,7 +750,10 @@ Logging kennt (3650 Tage; anyplot: 180). Die Views halten keine Daten,
 also läuft dort nichts ab, und das verknüpfte Dataset folgt dem Bucket.
 Eine Zeile enthält nichts Persönliches (keine IP, kein UA, keine Query,
 kein Rumpf, §4); das Server-Protokoll mit IP und UA bleibt davon getrennt
-bei seinen 30 Tagen. Verworfen: B, 13 Monate — kein Grund, Zahlen ohne
+bei seinen 30 Tagen. Ehrlich dazu: eine Zeile trägt einen vollen
+Zeitstempel und ließe sich in diesen 30 Tagen mit dem Server-Protokoll
+zusammenführen; danach gibt es nichts mehr, womit sie zusammenginge.
+Verworfen: B, 13 Monate — kein Grund, Zahlen ohne
 Person zu verlieren. C, 30 Tage — nur das Fenster der Kachel.
 
 **E6 — Cloudflares Cookie und Beacon? → A: JavaScript Detections und Web
@@ -710,3 +783,15 @@ Kopfzeile.
 
 Keine Weiche war die Herkunft `source`: sie ist übernommen (§3 Teil 4),
 weil ohne sie die eigenen Proben die öffentliche Zahl stellen.
+
+## 12. Nachzieh-Funde (eigener kleiner PR)
+
+Beim Prüfen gesehen, nicht Teil dieses Plans und hier nicht korrigiert:
+
+- `docs/reference/frontend-stack.md` nennt Bot Fight Mode an drei Stellen
+  als aktiv (Abschnitte zum CLS auf `/tafel` und zur CSP); seit dem
+  2026-12-10 ist er aus.
+- `infra/cloudflare/README.md` sagt im Kopf, das Site-Gate werde
+  ausgeschaltet ausgeliefert, ohne dazuzusagen, dass es in Produktion
+  scharf ist (`docs/reference/frontend-stack.md`, gemessen 2026-12-10) —
+  und §3 Teil 3 hängt jetzt daran.
