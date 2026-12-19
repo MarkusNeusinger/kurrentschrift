@@ -65,8 +65,15 @@ export const impressum = {
     // proxy changes the request's origin, not the script's provenance — so the
     // sentence names the property that is actually true, which is the one that
     // matters for privacy anyway (Copilot review, #507).
+    //
+    // The ten-second sentence (2026-12, statistik-seite.md §8.2) describes
+    // src/lib/analytics/: the event `stayed_10s` carries only `input` (yes/no)
+    // and `actions` (the kinds: move, press, click, touch, key, wheel), never
+    // a key or a position, and nothing is stored on the device. „nicht
+    // Personen" went because the stats tile counts visitors; „über den Tag
+    // hinaus" is Plausible's daily salt rotation.
     analyticsBeforeLink:
-      'Und gezählt wird, was sich ohne Namen zählen lässt: Seitenaufrufe, nicht Personen. Dafür sorgt Plausible — ohne Cookies, ohne Kennung, die dich über fremde Seiten hinweg wiedererkennt, und ohne dass deine IP-Adresse dort gespeichert würde. Eingebunden ist es über einen eigenen Weg auf dieser Domain: Dein Browser spricht nur mit uns, nicht mit einem fremden Server. Die Zählung steht ',
+      'Und gezählt wird, was sich ohne Namen zählen lässt: Seitenaufrufe und Besuche — und ob ein Besuch zehn Sekunden lang im Vordergrund war und dabei jemand Maus, Finger oder Tastatur benutzt hat. Gezählt wird davon nur ja oder nein und welche Art, nie was getippt wurde oder wo. Dafür sorgt Plausible — ohne Cookies, ohne Kennung, die dich über fremde Seiten oder über den Tag hinaus wiedererkennt, und ohne dass deine IP-Adresse dort gespeichert würde. Eingebunden ist es über einen eigenen Weg auf dieser Domain: Dein Browser spricht nur mit uns, nicht mit einem fremden Server. Die Zählung steht ',
     analyticsLinkText: 'jedermann offen',
     analyticsUrl: 'https://plausible.io/kurrentschrift.ink',
     analyticsAfterLink: ' — wer mag, sieht genau das, was ich sehe.',
@@ -118,5 +125,5 @@ export const impressum = {
     text:
       'kurrentschrift.ink ist das Werk eines Einzelnen, offen für alle. Server und Datenbank stehen in den Niederlanden — React im Browser, Python und PostgreSQL auf Google Cloud; davor liegt Cloudflares weltweites Netz, wie oben beschrieben. Google und Cloudflare sind US-Anbieter, zertifiziert nach dem EU-US Data Privacy Framework. Fragen, Hinweise und Berichtigungen sind jederzeit willkommen — ich freue mich über Post.',
   },
-  lastUpdated: 'Visp, im September 2026',
+  lastUpdated: 'Visp, im Dezember 2026',
 } as const;

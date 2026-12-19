@@ -2,6 +2,10 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
+    <!-- Before any request the page makes: the typed word in `?text=` must not
+         ride in a same-origin Referer (the Plausible script load, /pa/event).
+         Same value as the header in security-headers.conf. -->
+    <meta name="referrer" content="strict-origin" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#e7dabf" />
     <!-- The paper identity is a deliberate single light scheme; without this
@@ -154,15 +158,54 @@
          and aren't blocked by adblockers. Events go to /pa/event (not the
          conventional /api/event) because /api/* is gated by Cloudflare Access
          for the admin SPA. The hostname gate keeps dev/preview builds from
-         polluting prod stats. -->
+         polluting prod stats.
+         The app sends every pageview itself, from one place
+         (src/lib/analytics/VisitTracker.tsx), so the script's own capture is
+         off; and no form-submission goal, so the set of events stays the
+         app's closed one (src/lib/analytics/plausible.ts). The served script
+         defaults both to ON, so dropping an option here silently turns it
+         back on — plausibleInit.test.ts pins them.
+         plausibleTransform runs on every payload the script sends (its `u`
+         address, `r` referrer): the script's own outbound-link and download
+         events carry `location.href`, which on /federprobe and
+         /lesen/vergleichen holds the typed word in `?text=`, so their address
+         loses query and hash; and a referrer from this site itself (a
+         document navigation between its pages) is dropped, since it can
+         carry the same query and Plausible ignores a self-referral anyway. The
+         pageview's address is the app's own (campaign parameters only) and
+         stays as it is. And on the admin nothing goes out at all: the app's
+         own events check isAdminPath (plausible.ts) when they send, and the
+         script's own events are dropped here by the same rule
+         (plausibleIsAdminPath — first segment decoded, case-insensitive, as
+         React Router matches it; plausibleInit.test.ts holds both to one
+         table). A falsy return makes the script drop the payload. -->
     <script>
       window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+      function plausibleIsAdminPath(path) {
+        var first = String(path).split('/')[1] || '';
+        try { first = decodeURIComponent(first); } catch (e) {}
+        return first.toLowerCase() === 'admin';
+      }
+      function plausibleTransform(p) {
+        if (p.u && plausibleIsAdminPath(p.u.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '').split(/[?#]/)[0])) return null;
+        if (p.n !== 'pageview' && p.u) p.u = p.u.split(/[?#]/)[0];
+        if (p.r && /^https?:\/\/(www\.)?kurrentschrift\.ink([/:?#]|$)/i.test(p.r)) p.r = null;
+        // Every event that goes out keeps Plausible's visit alive, or opens a new one after 30
+        // silent minutes — the script's own outbound and download goals too. The app's visit
+        // (and its ten seconds) follows the same lifecycle: plausible.ts registers its noteSent
+        // here, which runs the one lapse rule. Before the app has booted there is nothing to
+        // tell: this document's visit clock starts with its own first pageview anyway.
+        if (typeof window !== 'undefined' && typeof window.plausibleNoteSent === 'function') {
+          window.plausibleNoteSent(Date.now());
+        }
+        return p;
+      }
       if (location.hostname === 'kurrentschrift.ink') {
         var s = document.createElement('script');
         s.async = true;
         s.src = '/js/script.js';
         document.head.appendChild(s);
-        plausible.init({ endpoint: '/pa/event' });
+        plausible.init({ autoCapturePageviews: false, formSubmissions: false, endpoint: '/pa/event', transformRequest: plausibleTransform });
       }
     </script>
   </head>

@@ -1,8 +1,10 @@
 # Statistik-Seite — geteilte Links, Maschinenleser mit Cloudflare-Urteil, engagierte Besuche
 
-> **Status (2026-12-19): offen.** Nichts davon ist gebaut: keine Route,
-> keine Tabelle, kein Tracker, keine Log-Senke, keine Cloudflare-Regel.
-> **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
+> **Status (2026-12-19): teil-umgesetzt.** Gebaut ist PR 1, der
+> Besucher-Tracker (§6, §10): Seitenaufruf von Hand an einer Stelle,
+> `stayed_10s`, nichts auf `/admin*`, `page_not_found` entfernt. Alles
+> andere fehlt noch: keine Route, keine Tabelle, keine Log-Senke, keine
+> Cloudflare-Regel. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
 > kann … gesichert / nicht gesichert über Cloudflare … und das mit den aktiv
@@ -674,6 +676,14 @@ Status-Nachzug hier.
    raus; `analyticsBeforeLink`. Prüft: Vitest-Port der anyplot-Tests,
    `/verify-frontend`, Plausible zeigt `stayed_10s` ab Tag 1, `/admin`
    verschwindet aus den Seiten. ZUERST, damit `ENGAGED_SINCE` früh liegt.
+   **Gebaut (2026-12-19)** in `app/src/lib/analytics/` (`plausible.ts`,
+   `stay.ts`, `useStay.ts`, `VisitTracker.tsx`), gerendert von
+   `RootBoundary` und an seiner Stelle von `RouteError`; zusätzlich zum
+   Plan: die gesendete Adresse trägt aus der Abfrage nur die
+   Kampagnen-Parameter, damit ein in `?text=` getipptes Wort nicht zu
+   Plausible reist. Ausgehende Links und Downloads behalten die Vorgaben
+   des Skripts (wie anyplot). Offen: S11, dann `ENGAGED_SINCE` aus dem
+   ersten vollen Tag nach dem Deploy.
 2. **Sprung-Weg** (nach S2, S3) — Worker löscht die drei Header,
    `@seo_proxy` setzt `X-Prerender-Bot-Category`, `X-Prerender-Source`
    (`live` nur mit `$origin_gate_match` und ohne `run.app`) und
