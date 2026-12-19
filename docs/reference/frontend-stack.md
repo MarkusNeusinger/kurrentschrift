@@ -795,6 +795,36 @@ ist in diesem Pfad aufgegangen.
   — neu, [`write-api.md`](write-api.md)), Geometrie und ganzes Wort als
   JSON, das ganze Wort auch als Bild (`/write/word.svg?text=`).
 
+### Besucher-Zählung im Browser (seit 2026-12-19)
+
+Plausible zählt die Besucher über den eigenen Weg `/js/script.js` →
+`/pa/event` (Worker, nur auf `kurrentschrift.ink` geladen, `app/index.html`).
+Die Init-Optionen `autoCapturePageviews: false` und `formSubmissions: false`
+hält `plausibleInit.test.ts` fest; ausgehende Links und Downloads behalten
+die Vorgaben des Skripts. Alles Weitere liegt in `app/src/lib/analytics/`,
+portiert aus anyplot ([`statistik-seite.md`](../proposals/statistik-seite.md)
+§6, §10 PR 1):
+
+- **Seitenaufruf von Hand, an einer Stelle:** `VisitTracker` sendet ihn aus
+  einem Layout-Effekt, gerendert von `RootBoundary` und an seiner Stelle von
+  `RouteError`; ein 404 ist ein Seitenaufruf unter dem angefragten Pfad.
+  Gleicher Pfad mit anderer Abfrage ist kein neuer Aufruf, und die gesendete
+  Adresse trägt aus der Abfrage nur `ref`, `source` und `utm_*` — ein in
+  `?text=` getipptes Wort bleibt im Browser.
+- **Geschlossene Event-Menge:** `pageview` und `stayed_10s`, sonst nichts;
+  der Typ von `window.plausible` lässt keinen anderen Namen zu.
+- **`stayed_10s`** (`stay.ts`, `useStay.ts`, wortgleich aus anyplot): nach
+  zehn Sekunden sichtbar und fokussiert ein nicht-interaktives Event mit
+  `input=yes|no` und bei `yes` `actions` aus `move · press · click · touch ·
+  key · wheel` (Zeiger erst ab 4 px Weg); auf ein `no` folgt höchstens ein
+  späteres `yes` bei der ersten echten Eingabe — der Engagierte Besuch.
+- **Stumm nur auf `/admin*`**, zum Zeitpunkt des Sendens aus der Adresse
+  gelesen; kein Schalter. Nichts liegt im Browser-Speicher, „keine Cookies"
+  bleibt wahr.
+
+Plausible selbst braucht dafür das Ziel `stayed_10s` und die Eigenschaften
+`input`, `actions` (Eigner-Schritt S11 im Plan).
+
 ### Bot-Traffic auf einer zweiten Plausible-Site (seit 2026-08-28)
 
 Wer die vorgerenderten Seiten liest, sieht die Besucher-Statistik nie —

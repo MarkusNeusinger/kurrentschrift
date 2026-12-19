@@ -154,7 +154,13 @@
          and aren't blocked by adblockers. Events go to /pa/event (not the
          conventional /api/event) because /api/* is gated by Cloudflare Access
          for the admin SPA. The hostname gate keeps dev/preview builds from
-         polluting prod stats. -->
+         polluting prod stats.
+         The app sends every pageview itself, from one place
+         (src/lib/analytics/VisitTracker.tsx), so the script's own capture is
+         off; and no form-submission goal, so the set of events stays the
+         app's closed one (src/lib/analytics/plausible.ts). The served script
+         defaults both to ON, so dropping an option here silently turns it
+         back on — plausibleInit.test.ts pins them. -->
     <script>
       window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
       if (location.hostname === 'kurrentschrift.ink') {
@@ -162,7 +168,7 @@
         s.async = true;
         s.src = '/js/script.js';
         document.head.appendChild(s);
-        plausible.init({ endpoint: '/pa/event' });
+        plausible.init({ autoCapturePageviews: false, formSubmissions: false, endpoint: '/pa/event' });
       }
     </script>
   </head>

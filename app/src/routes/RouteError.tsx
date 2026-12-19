@@ -6,7 +6,8 @@
 //
 // What a visitor sees, by case:
 //   * a thrown 404 response → the real 404 page, so a bad deep link ends on the
-//     page that offers a way out (and reports itself as a miss);
+//     page that offers a way out (counted as a pageview under the address that
+//     was asked for, like every page — see VisitTracker);
 //   * a stale chunk, reload under way → one calm sentence;
 //   * a stale chunk the reload did not cure, or no storage to guard a reload
 //     with → the stale text: a new version is out, reload;
@@ -28,6 +29,7 @@ import { PageContainer } from '@/components/PageContainer';
 import { PageHeader } from '@/components/PageHeader';
 import { PaperBackground } from '@/components/PaperBackground';
 import { usePageMeta } from '@/hooks/usePageMeta';
+import { VisitTracker } from '@/lib/analytics/VisitTracker';
 import { PublicLayout } from '@/layouts/public/PublicLayout';
 import { de } from '@/locales';
 // Eager, not lazy: the failure this boundary exists for IS a failing lazy
@@ -108,6 +110,16 @@ export function RouteError() {
   // Before the 404 branch because hooks run unconditionally; a 404 response is
   // never a chunk error, so the guard stays inert for it.
   const { stale, reloading } = useStaleChunkReload(error);
-  if (isRouteErrorResponse(error) && error.status === 404) return <NotFoundPage source="route_error" />;
-  return <RouteErrorPage stale={stale} reloading={reloading} />;
+  // This surface replaces RootBoundary, so it carries the visit count in its
+  // place: an error page and a 404 are pageviews under the address asked for.
+  return (
+    <>
+      {isRouteErrorResponse(error) && error.status === 404 ? (
+        <NotFoundPage />
+      ) : (
+        <RouteErrorPage stale={stale} reloading={reloading} />
+      )}
+      <VisitTracker />
+    </>
+  );
 }
