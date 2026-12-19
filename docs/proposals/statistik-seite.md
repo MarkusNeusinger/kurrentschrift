@@ -209,7 +209,13 @@ Restrisiko, kleiner als bei anyplot: wer `/og/*` oder ein Asset über die
 Kante mit einem Messenger- oder Crawler-UA abruft, zählt als `live`, aber
 **unverifiziert** — das Urteil selbst kann er nicht mitbringen. Er bläht
 höchstens die Zeile „nicht verifiziert" auf, wie jeder echte Abruf ohne
-Urteil.
+Urteil. Das gilt auch für die Vorschau-Abrufe: ein Messenger-UA auf
+`/og/*` landet in `link_shares` mit `verified=false`. Darum nennt die
+öffentliche Kachel als Hauptzahl nur **verifizierte** Vorschau-Abrufe und
+die unverifizierten in einer eigenen Zeile („nicht verifiziert: N"), wie
+bei den Maschinenlesern (§5, §7); gefälschte Abrufe verschieben nur diese
+Nebenzeile. Echte Abrufe ohne Urteil (etwa iMessage) stehen ebenfalls
+dort — ehrlich benannt statt verschwiegen.
 
 **Getrennt davon:** anyplots `$prerender`-Maps (#13073) geben einem
 verifizierten Inhaltsleser ohne bekannten UA die vorgerenderte Seite. Das
@@ -291,8 +297,12 @@ die Substitution `_MACHINE_READS_DATASET` in die `--set-env-vars`-Zeile von
 Variablen; von Hand gesetzt wäre es beim nächsten Deploy fort). Anders als
 anyplot steht der Wert `kurrentschrift.machine_reads` als Vorgabe in den
 Substitutionen der Datei selbst — er ist kein Geheimnis, also braucht es
-keinen Trigger-Eingriff. Leer → `not_configured`; gesetzt, aber noch ohne
-Dataset oder Rechte → `unavailable`.
+keinen Trigger-Eingriff. Der eine Wert nennt beide Datasets: die Abfrage
+liest `_AllLogs` aus `<MACHINE_READS_DATASET>_logs` (anyplots
+`LOGS_SUFFIX`, also `kurrentschrift.machine_reads_logs`, das verknüpfte
+Dataset aus S8), die Views liegen im Dataset selbst. Leer →
+`not_configured`; gesetzt, aber noch ohne Dataset oder Rechte →
+`unavailable`.
 
 **Öffentlich** (Kachel, §7): je Tag die `live`-, verifizierten, bedienten
 (2xx/304) Abrufe der Flächen `page`, `shell` und `asset`, gefaltet nach
@@ -362,7 +372,13 @@ Bild-Abruf schreibt zusätzlich seine Maschinenlese-Zeile (`surface=og`,
   einer geschlossenen Liste der vorgerenderten öffentlichen Seiten
   (`home`, `schriftkunde`, `lesen`, `vergleichen`, `schreiben`,
   `uebungsblatt`, `federprobe`, `tafel`, `quiz`, `statistik`; ohne
-  `impressum` und 404). Jede Seite liefert vorerst dieselben Bytes
+  `impressum` und 404). Die Namen sind **Schlüssel, keine Pfade** (kein `/`
+  in der URL): eine Tabelle in `api/shared_links.py` ordnet jedem die
+  kanonische Route aus `app/src/routes/paths.ts` zu (`vergleichen` →
+  `/lesen/vergleichen`, `uebungsblatt` → `/schreiben/uebungsblatt`, die
+  übrigen → `/<name>`, `home` → `/`), und ein Test hält Tabelle und
+  `paths.ts` gleich; `prerender.ts` nimmt den Schlüssel aus derselben
+  Zuordnung. Jede Seite liefert vorerst dieselben Bytes
   (`og.png` ins API-Image, `api/Dockerfile`), mit `Cache-Control:
   private, no-store` wie `/seo-proxy` — nicht anyplots `max-age=300`, und
   auch nicht `no-cache`: Cloudflare cacht den API-Host per Regel
