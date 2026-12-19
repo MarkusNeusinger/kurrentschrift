@@ -491,6 +491,15 @@ class TestTheRoute:
         await _settle()
         assert counted.await_count == 5
 
+    async def test_the_card_is_never_gzipped_so_its_strong_etag_names_one_byte_sequence(self, api: Harness) -> None:
+        """Starlette's GZip default skips image/png; were that to change, the strong ETag would name two different
+        byte sequences (Copilot review, PR #717)."""
+        plain = await api.client.request("GET", "/og/home.png", headers={**EDGE, "Accept-Encoding": "identity"})
+        zipped = await api.client.request("GET", "/og/home.png", headers={**EDGE, "Accept-Encoding": "gzip"})
+        assert "content-encoding" not in zipped.headers
+        assert zipped.headers["etag"] == plain.headers["etag"]
+        assert zipped.body == plain.body
+
     @pytest.mark.parametrize("path", ["/og/impressum.png", "/og/gibt-es-nicht.png", "/og/home.jpg", "/og/home"])
     async def test_an_unknown_page_is_a_404_and_counts_nothing(self, api: Harness, counted, production, path) -> None:
         res = await api.client.request("GET", path, headers={**EDGE, "User-Agent": SLACK})

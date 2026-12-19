@@ -277,9 +277,10 @@ app.add_middleware(HeadAsGetMiddleware)
 app.add_middleware(BodyLimitMiddleware, rules=rules_for(BODY_BOUNDS))
 app.add_middleware(RateLimitMiddleware)
 # Geometry payloads (diagnostic ~15–22 KB, write batches) compress ~4–8×.
-# GZip has no content-type filter, so admin chart/crop images get a useless
-# recompress pass too — a few ms on rare admin loads, accepted for the public
-# JSON win.
+# Starlette's default exclude list skips image/png, jpeg, gif, webp and avif, so
+# the preview card (`/og/*.png`) and the admin chart/crop images go out as they
+# are, and the card's strong ETag stays tied to one byte sequence (pinned in
+# tests/test_shared_links.py).
 # Level 6 over the default 9: large geometry JSON compresses ~2-3x faster for ~1-2% more bytes.
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 

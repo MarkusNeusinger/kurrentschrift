@@ -603,8 +603,11 @@ def stop_writer(timeout: float = STOP_TIMEOUT_S) -> bool:
     thread.join(timeout)
     if thread.is_alive():
         # No log line here: stderr may be the very pipe that is blocked, and this is the shutdown path. The lines
-        # still queued behind the stuck write are reported by the lifespan, after the DB is closed.
-        SHUTDOWN_UNWRITTEN = sum(1 for entry in list(LINE_QUEUE.queue) if entry is not None)
+        # still queued behind the stuck write are reported by the lifespan, after the DB is closed. The stuck line
+        # itself left the queue already but is not `task_done` yet, so `unfinished_tasks` still holds it; queued
+        # wake-up sentinels are subtracted, they are no lines.
+        sentinels = sum(1 for entry in list(LINE_QUEUE.queue) if entry is None)
+        SHUTDOWN_UNWRITTEN = max(LINE_QUEUE.unfinished_tasks - sentinels, 0)
         return False
     _writer = None
     # The thread writes everything queued before it ends (`_run`), inside the budget above. Whatever is left now

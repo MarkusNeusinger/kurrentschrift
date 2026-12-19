@@ -830,8 +830,9 @@ class TestTheMiddleware:
             started = time.monotonic()
             assert machine_reads.stop_writer(timeout=0.3) is False
             assert time.monotonic() - started < 2
-            # Reported to the lifespan, which logs it after the DB close; the wake-up sentinel is not a line.
-            assert machine_reads.SHUTDOWN_UNWRITTEN == 1
+            # Reported to the lifespan, which logs it after the DB close: the stuck line plus the one queued behind
+            # it; the wake-up sentinel is not a line (Copilot review, PR #717).
+            assert machine_reads.SHUTDOWN_UNWRITTEN == 2
         finally:
             release.set()
             assert machine_reads.stop_writer(timeout=5) is True
