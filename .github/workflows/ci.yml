@@ -551,7 +551,10 @@ jobs:
           if grep -qF "$SECRET" denied.html; then
             echo "::error::the 403 body carries the secret"; exit 1
           fi
-          if docker logs gate-on 2>&1 | grep -qF "$SECRET"; then
+          # Captured first: `docker logs | grep -q` under pipefail can fail by
+          # SIGPIPE exactly when grep finds the secret, and pass as clean.
+          docker logs gate-on > gate-on.log 2>&1
+          if grep -qF "$SECRET" gate-on.log; then
             echo "::error::the container logged the secret"; exit 1
           fi
           echo "OK: the secret is in neither the refusal nor the logs"
@@ -600,10 +603,15 @@ jobs:
             || { echo "::error::the container with SEO_HOP_SECRET never served the shell"; exit 1; }
           # `grep -q`, `nginx -t`: the value is checked without being printed —
           # `nginx -T` or a plain grep would write it into this log.
-          docker exec hop-on grep -qF "\"$HOP\"" "$RENDERED" \
-            || { echo "::error::SEO_HOP_SECRET did not reach the rendered config — is it in NGINX_ENVSUBST_FILTER?"; exit 1; }
+          # The whole line, `-x`: the value has to arrive as one quoted map value.
+          docker exec hop-on grep -qxF "    default  \"$HOP\";" "$RENDERED" \
+            || { echo "::error::SEO_HOP_SECRET did not reach the rendered config as a quoted value — is it in NGINX_ENVSUBST_FILTER?"; exit 1; }
           docker exec hop-on nginx -t
-          if docker logs hop-on 2>&1 | grep -qF "$HOP"; then
+          # Logs to a file first, never `docker logs | grep -q`: under pipefail
+          # grep -q exits at the first match, docker logs dies of SIGPIPE, the
+          # pipeline fails — and the `if` would read a found secret as clean.
+          docker logs hop-on > hop-on.log 2>&1
+          if grep -qF "$HOP" hop-on.log; then
             echo "::error::the container logged the hop secret"; exit 1
           fi
           echo "OK: the proof is rendered, the config validates, the logs are clean"

@@ -1242,11 +1242,15 @@ und User-Agent oder Signatur), und in welche Kategorie es ihn einordnet.
 **Verifiziert** ist eine Bestätigung; **nicht verifiziert** ist kein Urteil
 gegen den Abruf — WhatsApp und Signal holen eine Link-Vorschau vom Telefon
 des Absenders, das kann niemand bestätigen. Ein Etikett, kein Filter.
-*Technisch (geplant):* Transform-Rule setzt `X-Verified-Bot-Category` aus
-`cf.verified_bot_category`, nginx kopiert es auf dem Crawler-Sprung in
-`X-Prerender-Bot-Category` (gültig nur mit dem Sprung-Beweis), der
-Apex-Worker löscht die Urteils-Header, `api/verdict.py` liest es.
-→ proposals/statistik-seite.md §3
+*Technisch, gebaut (2026-12-19):* nginx kopiert es auf dem Crawler-Sprung
+in `X-Prerender-Bot-Category`, aber nur neben einem `live`-Abruf
+(`$hop_bot_category`; abseits der Kante schreibt der Aufrufer den Header
+selbst) und neben dem Sprung-Beweis; der gespiegelte Apex-Worker löscht
+die Urteils- und Sprung-Header. *Ausstehend:* die Transform-Rule, die
+`X-Verified-Bot-Category` aus `cf.verified_bot_category` setzt (S2), der
+Neu-Deploy des Workers (S4) und der Leser `api/verdict.py` (PR 3) — bis
+dahin ist nichts verifiziert. → proposals/statistik-seite.md §3,
+frontend-stack.md §6
 
 **Sprung-Beweis** *(hop proof)* — der Header
 `X-Prerender-Proof`, den nginx auf seinem Crawler-Sprung zur API mitschickt,

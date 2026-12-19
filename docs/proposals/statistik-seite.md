@@ -653,7 +653,7 @@ Laufzeit-Account `kurrentschrift-runtime@kurrentschrift.iam.gserviceaccount.com`
 |---|---|---|---|
 | S1 | JavaScript Detections und Web Analytics (RUM) abschalten; prüfen, dass keine WAF-Regel und keine Sicherheitsstufe Besucher herausfordert (auch das setzt `cf_clearance`); mit dem Probe aus §8.1 nachmessen. Die CSP braucht keine Änderung (§8.1) | Cloudflare | **sofort**, vor allem anderen — `privacy.intro` ist heute falsch |
 | S2 | Transform-Rule anlegen: eine Regel, Ausdruck `true`, Set `X-Verified-Bot-Category` ← `cf.verified_bot_category`, Phase `http_request_late_transform`. Ob Free das Feld füllt, entscheidet erst S13 (Googlebot-Zeilen); fehlt das Urteil dort, das Regelpaar aus §3 Teil 1 nachziehen. Kein PR hängt an der Antwort | Cloudflare | vor PR 3 (dem ersten, der die Header liest); vorher harmlos |
-| S3 | Secret `SEO_HOP_SECRET` (Zufallswert, nie mit `echo`) in Secret Manager anlegen und dem Laufzeit-Account `secretAccessor` geben — mehr nicht: an die Dienste hängen ihn `--update-secrets` in `app/cloudbuild.yaml` (PR 2) und `api/cloudbuild.yaml` (PR 3), nie ein manuelles `gcloud run services update` (klont den unbeförderten Kandidaten). Nicht das Origin-Geheimnis (§3 Teil 3) | Secret Manager, IAM | vor PR 2 — ein Deploy mit fehlendem Secret scheitert |
+| S3 | Secret `SEO_HOP_SECRET` (Zufallswert, nie mit `echo`) in Secret Manager anlegen und dem Laufzeit-Account `secretAccessor` geben — mehr nicht: an die Dienste hängen ihn `--update-secrets` in `app/cloudbuild.yaml` (PR 2) und `api/cloudbuild.yaml` (PR 3), nie ein manuelles `gcloud run services update` (klont den unbeförderten Kandidaten). Nicht das Origin-Geheimnis (§3 Teil 3). **Formprüfung vor dem Deploy von PR 2**, die nur Zahlen druckt: `gcloud secrets versions access latest --secret=SEO_HOP_SECRET --project=kurrentschrift \| grep -cE '^[0-9a-f]{64}$'` → `1` (genau 64 Hex-Zeichen, nichts, was das Template bräche), und dasselbe mit `\| wc -c` → `64` (kein Zeilenumbruch, der den Header zerbräche). Sonst eine neue Version, ohne Umbruch, und die alte deaktivieren | Secret Manager, IAM | vor PR 2 — ein Deploy mit fehlendem Secret scheitert, einer mit falsch geformtem schickt einen kaputten Beweis |
 | S4 | Apex-Worker aus der gespiegelten `.js` neu deployen (vier Header-Löschungen: `X-Verified-Bot-Category` und die drei `X-Prerender-*`) | Cloudflare Workers | direkt nach PR 2 |
 | S5 | Historie von `bots.kurrentschrift.ink` als CSV exportieren | plausible.io | vor PR 3 |
 | S6 | BigQuery-API im Projekt aktivieren; `roles/bigquery.jobUser` für den Laufzeit-Account (anyplots Account hatte die Rolle schon, dieser vermutlich nicht) | GCP | vor PR 3 |
@@ -716,7 +716,10 @@ Status-Nachzug hier.
    zusätzlich `X-Prerender-Proof`, damit der Apex-Pfad nie ein Sprung ist.
    Der App-Image-Job bootet das Image ohne und mit Geheimnis (`nginx -t`,
    gerenderter Wert, saubere Logs); der Worker-Test führt das Modul mit
-   einem Stub-`fetch` aus. Offen: S4 nach dem Merge; S2 ist Vorbedingung
+   einem Stub-`fetch` aus. Offen: **vor dem Merge** die Formprüfung des
+   Geheimnisses aus §9 S3 — PR 2 hängt es schon an und schickt es als
+   Header, ein Zeilenumbruch, ein `"` oder ein `$` im Wert bräche oder
+   verfälschte den gerenderten Beweis; S4 nach dem Merge; S2 ist Vorbedingung
    für PR 3, den ersten, der die Header liest — davor ist ihr Fehlen
    harmlos (kein Urteil, also nichts verifiziert).
 3. **Maschinenlese-Zeilen** (nach S5–S7) — `api/verdict.py` (mit
@@ -741,10 +744,8 @@ Status-Nachzug hier.
    wird zeitkonstant über `secret_matches()`; die API loggt
    `X-Prerender-Proof` nie (kein Header-Dump, keine Fehlermeldung mit dem
    Wert); die Kante entfernt `X-Prerender-*` auf `api.kurrentschrift.ink`
-   nicht, der Beweis ist dort also der einzige Schutz. Vor PR 3 prüft der
-   Eigner die Länge des Geheimnisses, ohne es zu zeigen:
-   `gcloud secrets versions access latest --secret=SEO_HOP_SECRET --project=kurrentschrift | wc -c`
-   → 64 (nur eine Zahl; 65 hieße, ein Zeilenumbruch steckt im Wert).
+   nicht, der Beweis ist dort also der einzige Schutz. Die Formprüfung
+   des Geheimnisses gehört schon vor den Deploy von PR 2 (§9 S3).
 4. **Geteilte Links** — braucht PR 3 (`api/verdict.py`). In zwei Schritten,
    weil App und API getrennt deployen und eine Vorschau sonst kurz auf eine
    404 zeigte: **4a** (API) `/og/{page}.png` mit `private, no-store`,
