@@ -283,6 +283,22 @@ describe('stayed_10s', () => {
     expect(stayed()).toHaveLength(2);
   });
 
+  it('counts the script’s own events as keeping the visit alive', () => {
+    // An outbound click at minute 20 (stamped by the shell's transform) keeps Plausible's visit
+    // going, so a page at minute 31 is the same visit: its waiting `yes` goes out at once.
+    at('/schriftkunde');
+    trackPageview();
+    vi.advanceTimersByTime(STAY_MS);
+    vi.advanceTimersByTime(20 * 60_000);
+    window.plausibleSentAt = Date.now();
+    vi.advanceTimersByTime(11 * 60_000);
+    at('/tafel');
+    trackPageview();
+    noteStayInput('key');
+
+    expect(stayed()).toEqual([no(), yes('key', '/tafel')]);
+  });
+
   it('sends no yes for an input after the visit is over for Plausible', () => {
     at('/schriftkunde');
     trackPageview();

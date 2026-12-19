@@ -71,6 +71,8 @@ declare global {
     // The queueing stub from index.html; the script that drains the queue is loaded on the live
     // host only.
     plausible?: (event: AnalyticsEvent, options?: PlausibleOptions) => void;
+    // Stamped by the shell's `plausibleTransform` for every event that goes out (`lastActivity`).
+    plausibleSentAt?: number;
   }
 }
 
@@ -140,10 +142,22 @@ let lastPageviewPath = '';
 const VISIT_GAP_MS = 30 * 60 * 1000;
 let lastSentAt = 0;
 
+/**
+ * When the last event went out, whoever sent it. The script's own outbound-link and download
+ * goals keep Plausible's visit alive too; the shell's `plausibleTransform` (index.html) stamps
+ * `window.plausibleSentAt` for every event it lets through, so a click at minute 20 keeps this
+ * visit going as well.
+ */
+function lastActivity(): number {
+  const stamp = typeof window !== 'undefined' ? window.plausibleSentAt : undefined;
+  return Math.max(lastSentAt, typeof stamp === 'number' ? stamp : 0);
+}
+
 /** Forgets the last pageview, the visit and its stay. For tests: the state is the module's. */
 export function forgetVisit(): void {
   lastPageviewPath = '';
   lastSentAt = 0;
+  if (typeof window !== 'undefined') delete window.plausibleSentAt;
   endStay();
 }
 
@@ -152,7 +166,7 @@ export function forgetVisit(): void {
  * ten seconds start to count.
  */
 function noteSent(now: number): void {
-  if (now - lastSentAt > VISIT_GAP_MS) beginStay(now, sendStayed);
+  if (now - lastActivity() > VISIT_GAP_MS) beginStay(now, sendStayed);
   lastSentAt = now;
 }
 
@@ -171,7 +185,7 @@ function noteSent(now: number): void {
  */
 function sendStayed(actions: readonly StayAction[]): void {
   const now = Date.now();
-  if (!inProduction() || analyticsMuted() || now - lastSentAt > VISIT_GAP_MS) return;
+  if (!inProduction() || analyticsMuted() || now - lastActivity() > VISIT_GAP_MS) return;
   lastSentAt = now;
   const props: StayedProps =
     actions.length > 0 ? { input: 'yes', actions: actions.join('+') } : { input: 'no' };

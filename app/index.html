@@ -2,6 +2,10 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
+    <!-- Before any request the page makes: the typed word in `?text=` must not
+         ride in a same-origin Referer (the Plausible script load, /pa/event).
+         Same value as the header in security-headers.conf. -->
+    <meta name="referrer" content="strict-origin" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#e7dabf" />
     <!-- The paper identity is a deliberate single light scheme; without this
@@ -186,6 +190,10 @@
         if (p.u && plausibleIsAdminPath(p.u.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '').split(/[?#]/)[0])) return null;
         if (p.n !== 'pageview' && p.u) p.u = p.u.split(/[?#]/)[0];
         if (p.r && /^https?:\/\/(www\.)?kurrentschrift\.ink([/:?#]|$)/i.test(p.r)) p.r = null;
+        // Every event that goes out keeps Plausible's visit alive, the script's own outbound and
+        // download goals too: plausible.ts reads this stamp so its visit (and the ten seconds)
+        // ends when Plausible's does.
+        if (typeof window !== 'undefined') window.plausibleSentAt = Date.now();
         return p;
       }
       if (location.hostname === 'kurrentschrift.ink') {

@@ -6,7 +6,7 @@
 // Ported from the sibling repo (anyplot `app/src/analytics/plausibleInit.test.ts`), plus the
 // request transform that keeps a typed word and the admin out of the script's own events.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import shell from '../../../index.html?raw';
 import { isAdminPath } from './plausible';
@@ -121,6 +121,25 @@ describe('plausibleTransform', () => {
       'https://api.kurrentschrift.ink/x',
     ]) {
       expect(transform()({ n: 'pageview', u: 'https://kurrentschrift.ink/', r }).r).toBe(r);
+    }
+  });
+
+  it('stamps when an event went out, for the app’s visit clock', () => {
+    const fakeWindow: { plausibleSentAt?: number } = {};
+    vi.stubGlobal('window', fakeWindow);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-19T12:00:00Z'));
+    try {
+      transform()({ n: 'Outbound Link: Click', u: 'https://kurrentschrift.ink/federprobe' });
+      expect(fakeWindow.plausibleSentAt).toBe(Date.parse('2026-12-19T12:00:00Z'));
+
+      // A dropped event (the admin) went nowhere and stamps nothing.
+      delete fakeWindow.plausibleSentAt;
+      transform()({ n: 'Outbound Link: Click', u: 'https://kurrentschrift.ink/admin/missing' });
+      expect(fakeWindow.plausibleSentAt).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 

@@ -825,6 +825,13 @@ portiert aus anyplot ([`statistik-seite.md`](../proposals/statistik-seite.md)
   `input=yes|no` und bei `yes` `actions` aus `move · press · click · touch ·
   key · wheel` (Zeiger erst ab 4 px Weg); auf ein `no` folgt höchstens ein
   späteres `yes` bei der ersten echten Eingabe — der Engagierte Besuch.
+  Gemessen wird je Laden des Dokuments: Ein volles Neuladen beginnt Uhr und
+  Eingaben von vorn, obwohl Plausibles 30-Minuten-Besuch weiterläuft, weil
+  ein Zusammenführen über Ladevorgänge Speicher im Browser bräuchte, den
+  „keine Cookies" ausschließt (anyplot misst ebenso); in der SPA ist ein
+  Neuladen selten. Auch die automatischen Ziele des Skripts (ausgehende
+  Links, Downloads) halten den Besuch der Uhr am Leben — `plausibleTransform`
+  stempelt `window.plausibleSentAt`.
 - **Stumm nur auf `/admin*`**, zum Zeitpunkt des Sendens aus der Adresse
   gelesen, so wie React Router sie trifft (erstes Segment dekodiert, ohne
   Groß-/Kleinschreibung: `/Admin`, `/%61dmin`); dieselbe Regel verwirft in
@@ -1028,7 +1035,7 @@ einen `add_header` ergänzt, ergänzt die `include`-Zeile daneben.
 | `Strict-Transport-Security` | `max-age=15552000` | 180 Tage, **ohne** `includeSubDomains`, **ohne** `preload` (Autor-Entscheid 2026-09-02, wie anyplot) |
 | `X-Content-Type-Options` | `nosniff` | |
 | `X-Frame-Options` | `SAMEORIGIN` | die alte Hälfte von `frame-ancestors` |
-| `Referrer-Policy` | `strict-origin-when-cross-origin` | |
+| `Referrer-Policy` | `strict-origin` | seit 2026-12-19, vorher `strict-origin-when-cross-origin`: das schickte gleichherkünftigen Anfragen die volle Adresse samt `?text=` (Skript-Laden, `/pa/event` → plausible.io); dieselbe Regel als `<meta name="referrer">` in `app/index.html` |
 | `Permissions-Policy` | Geo/Kamera/Mikro/Payment/USB/MIDI/Serial aus | alles Ungenannte behält seine Vorgabe — u. a. `clipboard-write`, das „Link kopieren" braucht. `bluetooth` steht bewusst NICHT drin: Chromium kennt das Token nicht und schreibt dafür „Unrecognized feature" in jede Besucher-Konsole (im Durchgang vom 2026-09-02 gesehen) |
 
 **Die CSP nennt die gemessenen Quellen, nicht die vermuteten.** `script-src`

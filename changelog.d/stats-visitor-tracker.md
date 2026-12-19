@@ -22,6 +22,12 @@
   outbound-link and download events lose their query in a `transformRequest`,
   and a referrer from the site itself is dropped, so a word typed into the
   Federprobe or the Lesart page (`?text=`) no longer travels to Plausible.
+- **The site's `Referrer-Policy` is `strict-origin`.** The browser default
+  `strict-origin-when-cross-origin` gave same-origin requests the full
+  address, so the Plausible script load and every `/pa/event` POST
+  forwarded to plausible.io carried a typed `?text=`. Header in
+  `app/security-headers.conf` plus the same `<meta name="referrer">` in
+  `app/index.html`; cross-origin requests get the origin as before.
 - **Nothing is counted on `/admin*`.** The owner's visits to the public pages
   count like anyone's (owner decision E8); there is no switch and nothing is
   stored in the browser, so „keine Cookies" stays true. The rule matches the
