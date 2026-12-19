@@ -27,10 +27,12 @@ the file carries no provenance header of its own: a comment there would make
 every `diff` between the repo and the running script read "different" forever,
 and that diff is the point of keeping a mirror.
 
-> **After merging this PR the Worker needs a redeploy.** The
-> `headers.delete('X-Origin-Secret')` line is newer than the running script (see
-> "Why it strips the header first"), so repo and deployment are out of step
-> until it is pushed.
+> **After merging this PR the Worker needs a redeploy.** The four header deletes
+> of the statistics plan (`X-Verified-Bot-Category` and the three `X-Prerender-*`
+> hop headers, see "Why it deletes the verdict and the hop headers") are newer
+> than the running script, so repo and deployment are out of step until it is
+> pushed ([Deploying](#deploying); plan step S4 in
+> [`statistik-seite.md`](../../docs/proposals/statistik-seite.md) §9).
 
 ## The Worker
 
@@ -62,6 +64,22 @@ consequences, one of them subtle: the documented "unset binding stamps nothing"
 would be false, and an unarmed `/health` probe would report a spurious
 `off-seen` — corrupting the one measurement the rollout hangs on.
 
+**Why it deletes the verdict and the hop headers.** The statistics page
+([`statistik-seite.md`](../../docs/proposals/statistik-seite.md) §3) counts a
+machine read as verified on `X-Verified-Bot-Category`, which the zone's
+Transform Rule sets from Cloudflare's own verdict ([below](#transform-rule-verified-bot-category)).
+On `/seo-proxy/*` it believes the site nginx's copies instead —
+`X-Prerender-Bot-Category`, `X-Prerender-Source` and the proof
+`X-Prerender-Proof` that `app/nginx.conf` puts on its hop to the API. The
+Worker's subrequest skips the Transform Rule, and its headers are cloned from
+the incoming request, so a value the client wrote itself would be forwarded as
+a verdict or as a hop. All four are therefore deleted before the fetch, and the
+apex path (`kurrentschrift.ink/api/*`) reads as unverified and `synthetic` by
+construction. Deleting the proof is one more than the plan names: without the
+secret a forged proof is worthless anyway, but with it deleted the apex path is
+never a hop, whoever calls it. `tests/test_app_crawler_path.py` runs the module
+with a stub `fetch` and pins all four.
+
 **Why the binding is guarded by `if (env.ORIGIN_SECRET)`.** A missing binding
 stamps nothing rather than sending an empty header, which makes the Worker
 harmless while the gate is not yet armed. It is **NOT a rollback.** As long as
@@ -82,6 +100,47 @@ and stops only after it is disarmed.
 | Binding | `secret_text` **`ORIGIN_SECRET`** — value = Secret Manager `ORIGIN_SECRET`, the same one the Cloud Run service gets |
 | `compatibility_date` | `2024-11-01` |
 | Module type | ES module (`export default { fetch }`) |
+
+## Transform Rule: verified bot category
+
+The owner's step S2 of the statistics plan
+([`statistik-seite.md`](../../docs/proposals/statistik-seite.md) §3 part 1, §9).
+Dashboard: Rules → Transform Rules → Modify Request Header.
+
+| | |
+|---|---|
+| Phase | `http_request_late_transform`, beside the rule that sets `X-Origin-Secret` |
+| Expression | `true` |
+| Action | **Set**, dynamic: request header `X-Verified-Bot-Category` ← field `cf.verified_bot_category` |
+| Rule ID, since | `18bfbc763565428bb4d1599a58adec9a` (name `verified-bot-category`, position 2 after the `X-Origin-Secret` rule; the dashboard shows the expression `true` as "All incoming requests"), since 2026-12-19 |
+
+Cloudflare fills `cf.verified_bot_category` only for a verified bot, and a Set
+with an empty value removes the header — so because the expression matches
+every request, the rule overwrites or removes whatever a client brought along.
+A rule on `cf.client.bot` alone would leave a forged header standing on every
+other request (rejected in the plan's §3).
+
+**Free-plan fallback.** The sister project's rule has only ever run on a Pro
+zone; whether Free fills the field is unknown and cannot be decided in the
+dashboard (the editor accepting the field proves nothing). It is decided on day
+one (plan §9 S13 (a)): if Googlebot's `page` rows carry no verdict, replace the
+one rule with a pair that again covers every request together:
+
+| Expression | Action |
+|---|---|
+| `cf.client.bot` | Set, static: `X-Verified-Bot-Category` = `verified` |
+| `not cf.client.bot` | Remove `X-Verified-Bot-Category` |
+
+No code depends on which of the two is live: the API's category list (PR 3)
+is Cloudflare's strings plus `verified`.
+
+**Who reads it.** Nothing yet. The site's nginx copies it on its hop to the API
+as `X-Prerender-Bot-Category` (`app/nginx.conf` `@seo_proxy`) — only for a
+read that counts `live`, since off the edge the caller writes the header
+itself — because the rule
+also fires on that hop — the app container is no verified bot — and removes
+the header there; the API reads both in the plan's PR 3. The apex Worker
+deletes both, since its subrequest skips this rule (see [The Worker](#the-worker)).
 
 ## Deploying
 
@@ -437,6 +496,17 @@ curl -sI https://kurrentschrift.ink/_health | grep -i x-origin-gate   # expect "
 
 Removing `ORIGIN_GATE` is enough; the secret may stay attached, which is what
 makes re-arming one flag rather than two.
+
+**The statistics page depends on that secret, not on the gate.** nginx sends a
+crawler read to the API as `live` only when `$origin_gate_match` is 1 — the
+request carried the edge's `X-Origin-Secret` — and the host is not a
+`*.run.app` address (`$machine_source` in `app/nginx.conf`, plan §3 part 3).
+The match is computed in every mode, so this rollback, which keeps the secret,
+changes no count: a direct caller is no longer refused, but it still counts
+`synthetic`. Taking `ORIGIN_SECRET` off the service, or a rotation while the
+edge and the service hold different values, leaves nothing to match: from then
+on **no** crawler read counts `live`, and the public machine-reader tile shows
+fewer reads, never forged ones, until the secret is back.
 
 `--update-secrets` and `--update-env-vars`, never the `--set-` forms: those
 replace the whole set, so the next deploy would strip whatever was attached out

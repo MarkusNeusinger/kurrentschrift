@@ -11,11 +11,18 @@ The map is read from the shipped file and evaluated the way nginx does (exact ke
 order, first match wins, `~*` case-insensitive), with Python's `re` standing in for PCRE: the entries use nothing
 whose meaning differs between the two. Whether nginx accepts the file is the `app-image` job's in
 `.github/workflows/ci.yml`, which boots the real image and runs `nginx -t`.
+
+The same evaluator holds the hop headers of the statistics plan (docs/proposals/statistik-seite.md §3): the
+verdict copy, `live`/`synthetic` and the `SEO_HOP_SECRET` proof that `@seo_proxy` sets, the image that renders
+the proof, the deploy that attaches it, and the apex Worker that deletes a client's copies.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -229,6 +236,199 @@ def test_the_crawler_hop_gives_up_long_before_nginxs_minute() -> None:
     assert "proxy_read_timeout 10s;" in hop
     # Without it a timed-out GET goes to the API's next address, 10 s more for each one.
     assert "proxy_next_upstream_timeout 10s;" in hop
+
+
+# ---------------------------------------------------------------- the hop headers (statistics plan §3, PR 2)
+#
+# The API will count a crawler read as `live` and believe its copied verdict only on a hop that carries the proof
+# (docs/proposals/statistik-seite.md §3 parts 3 and 5). Four files hold that together and none sees the others:
+# nginx.conf sets the headers, seo-hop.conf.template holds the secret, the Dockerfile renders it, cloudbuild
+# attaches it; the apex Worker deletes the client's copies on the one path the Transform Rules skip.
+
+HOP_HEADERS = {
+    "X-Prerender-Bot-Category": "$hop_bot_category",
+    "X-Prerender-Source": "$machine_source",
+    "X-Prerender-Proof": "$seo_hop_proof",
+}
+HOP_TEMPLATE = ROOT / "app" / "seo-hop.conf.template"
+GATE_TEMPLATE = ROOT / "app" / "origin-gate.conf.template"
+APP_DOCKERFILE = ROOT / "app" / "Dockerfile"
+WORKER = ROOT / "infra" / "cloudflare" / "kurrentschrift-api-proxy.js"
+EDGE_HOST = "kurrentschrift.ink"
+RUN_APP_HOSTS = (
+    "kurrentschrift-app-661695800706.europe-west4.run.app",
+    "kurrentschrift-app-abc123xyz-ez.a.run.app",
+    "candidate---kurrentschrift-app-661695800706.europe-west4.run.app",
+)
+
+
+def _code(text: str) -> str:
+    """Comment lines dropped: prose that names a directive is not one."""
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+
+def _proxying_locations() -> dict[str, str]:
+    """Every `location` of nginx.conf that hands a request on, by its head, comments dropped.
+
+    A brace counter rather than an indentation pattern, so a location nested or indented differently is still
+    found — a hop the regex missed would be a hop no test asks about.
+    """
+    code = _code(CONF)
+    blocks: dict[str, str] = {}
+    for match in re.finditer(r"^\s*location\s+([^{\n]+?)\s*\{", code, re.MULTILINE):
+        depth = 0
+        for i in range(match.end() - 1, len(code)):
+            if code[i] == "{":
+                depth += 1
+            elif code[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    blocks[match.group(1)] = code[match.end() : i]
+                    break
+    return {head: body for head, body in blocks.items() if re.search(r"^\s*proxy_pass\s", body, re.MULTILINE)}
+
+
+def test_every_hop_sets_the_three_headers_itself() -> None:
+    """`proxy_set_header` replaces a client-sent header of the same name; without it nginx would forward the
+    crawler's own `X-Prerender-*` to the API untouched, and a forged `live` would arrive looking like ours."""
+    hops = _proxying_locations()
+    assert "@seo_proxy" in hops, sorted(hops)
+    for head, body in hops.items():
+        for header, value in HOP_HEADERS.items():
+            line = re.escape(f"proxy_set_header {header} {value};")
+            assert re.search(rf"^\s*{line}$", body, re.MULTILINE), (
+                f"`location {head}` proxies without `proxy_set_header {header} {value};`"
+            )
+
+
+def test_the_hop_names_its_proof_nowhere_but_the_header() -> None:
+    """The rendered proof is the secret itself: a `log_format`, `add_header` or `return` that named it would
+    publish what the API trusts. nginx.conf is copied verbatim, never rendered, so a `${SEO_HOP_SECRET}` there
+    would reach nginx as an unknown variable and the container would not boot."""
+    code = _code(CONF)
+    uses = [line.strip() for line in code.splitlines() if "$seo_hop_proof" in line]
+    assert uses == ["proxy_set_header X-Prerender-Proof $seo_hop_proof;"] * len(_proxying_locations()), uses
+    assert "SEO_HOP_SECRET" not in code
+
+
+def test_the_source_map_reads_the_gate_verdict_and_the_host() -> None:
+    source, _ = _map("machine_source")
+    assert source == "$origin_gate_match:$host"
+    template = _code(GATE_TEMPLATE.read_text(encoding="utf-8"))
+    assert re.search(r"^map \S+ \$origin_gate_match \{", template, re.MULTILINE), (
+        "app/origin-gate.conf.template no longer defines $origin_gate_match, which the source map reads — nginx "
+        "refuses to start on an unknown variable"
+    )
+
+
+def test_a_read_through_the_edge_is_live() -> None:
+    assert evaluate("machine_source", f"1:{EDGE_HOST}") == "live"
+
+
+def test_without_the_edges_secret_nothing_is_live() -> None:
+    """The domain mapping answers without Cloudflare too, and with the gate rolled back nothing refuses that
+    caller — so the host alone must never make a read `live`."""
+    assert evaluate("machine_source", f"0:{EDGE_HOST}") == "synthetic"
+    assert evaluate("machine_source", ":") == "synthetic"
+
+
+@pytest.mark.parametrize("host", RUN_APP_HOSTS)
+@pytest.mark.parametrize("match", ["0", "1"])
+def test_the_raw_origin_is_synthetic_even_with_the_secret(host: str, match: str) -> None:
+    """The deploy smoke and the daily bot check carry the origin secret (they must, to pass the armed gate) and
+    knock on `run.app` with crawler user agents — about 600 reads in 28 days that are not readers."""
+    assert evaluate("machine_source", f"{match}:{host}") == "synthetic"
+
+
+def test_the_verdict_travels_only_beside_a_live_read() -> None:
+    """Off the edge the caller writes X-Verified-Bot-Category itself, and the hop would carry it next to a genuine
+    proof; only through the edge has the Transform Rule overwritten or removed it."""
+    source, entries = _map("hop_bot_category")
+    assert source == "$machine_source"
+    assert dict(entries) == {"default": "", "live": "$http_x_verified_bot_category"}
+    assert evaluate("hop_bot_category", "live") == "$http_x_verified_bot_category"
+    for host in (EDGE_HOST, *RUN_APP_HOSTS):
+        # A client-sent verdict on any read that is not live: the category nginx forwards is empty, i.e. no header.
+        source_value = evaluate("machine_source", f"0:{host}")
+        assert evaluate("hop_bot_category", source_value) == "", host
+    for host in RUN_APP_HOSTS:
+        assert evaluate("hop_bot_category", evaluate("machine_source", f"1:{host}")) == "", host
+
+
+def test_the_proof_is_rendered_from_the_environment_and_nowhere_else() -> None:
+    template = _code(HOP_TEMPLATE.read_text(encoding="utf-8"))
+    assert template.count("${SEO_HOP_SECRET}") == 1, "the hop secret belongs in exactly one place of the template"
+    assert re.search(r'^map \$host \$seo_hop_proof \{\n\s+default\s+"\$\{SEO_HOP_SECRET\}";\n\}', template, re.M), (
+        "app/seo-hop.conf.template does not define $seo_hop_proof as the rendered secret"
+    )
+    assert "SEO_HOP_SECRET" not in _code(GATE_TEMPLATE.read_text(encoding="utf-8"))
+
+
+def test_the_image_renders_the_proof_and_boots_without_it() -> None:
+    """envsubst substitutes only names that exist in the environment AND pass NGINX_ENVSUBST_FILTER: a name
+    missing from either leaves `${SEO_HOP_SECRET}` as a literal, which nginx reads as an unknown variable."""
+    dockerfile = APP_DOCKERFILE.read_text(encoding="utf-8")
+    assert re.search(r"^COPY .*seo-hop\.conf\.template /etc/nginx/templates/\S+\.conf\.template$", dockerfile, re.M)
+    assert re.search(r'^ENV SEO_HOP_SECRET=""$', dockerfile, re.MULTILINE), (
+        'app/Dockerfile must default SEO_HOP_SECRET to "" so a service without the secret still boots'
+    )
+    found = re.search(r'NGINX_ENVSUBST_FILTER="([^"]+)"', dockerfile)
+    assert found, "app/Dockerfile sets no NGINX_ENVSUBST_FILTER"
+    # The entrypoint applies it as an awk ERE to each environment NAME; these patterns mean the same in `re`.
+    name_filter = re.compile(found.group(1))
+    for name in ("ORIGIN_GATE", "ORIGIN_SECRET", "SEO_HOP_SECRET"):
+        assert name_filter.search(name), f"NGINX_ENVSUBST_FILTER leaves {name} unrendered"
+    for name in ("HOST", "HOSTNAME", "PATH", "URI", "SEO_HOP_SECRET_OLD", "MY_ORIGIN_SECRET"):
+        assert not name_filter.search(name), f"NGINX_ENVSUBST_FILTER would substitute {name}"
+
+
+def test_the_deploy_attaches_the_proof_without_stripping_the_gate_secret() -> None:
+    build = APP_CLOUDBUILD.read_text(encoding="utf-8")
+    assert '- "--update-secrets=SEO_HOP_SECRET=SEO_HOP_SECRET:latest"' in build
+    # `--set-secrets` replaces the whole set and would drop ORIGIN_SECRET, attached by hand when the gate is armed.
+    assert "--set-secrets" not in _code(build)
+
+
+def test_the_worker_deletes_every_hop_header_before_it_forwards() -> None:
+    """A Worker subrequest skips the zone's Transform Rules, so the apex path would forward a client-written
+    verdict as is; it must read as unverified and never as a hop (statistics plan §3 part 2)."""
+    worker = _code(WORKER.read_text(encoding="utf-8"))
+    fetch_at = worker.index("return fetch(")
+    for header in ("X-Verified-Bot-Category", *HOP_HEADERS):
+        delete = f"headers.delete('{header}');"
+        assert delete in worker, f"the apex Worker does not delete {header}"
+        assert worker.index(delete) < fetch_at, f"the apex Worker deletes {header} only after it forwards"
+    assert not re.search(r"headers\.(set|append)\('X-(Verified|Prerender)-", worker)
+
+
+_WORKER_HARNESS = """
+const { default: worker } = await import(process.argv[1]);
+let seen;
+globalThis.fetch = async (url, init) => { seen = { url, headers: Object.fromEntries(init.headers) }; return new Response('ok'); };
+const request = new Request('https://kurrentschrift.ink/api/seo-proxy/quiz', { headers: JSON.parse(process.argv[2]) });
+await worker.fetch(request, {});
+console.log(JSON.stringify(seen));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node to run the Worker module")
+def test_the_worker_forwards_none_of_a_forged_hop(tmp_path: Path) -> None:
+    """The same, run: the mirrored module itself with a stub `fetch`, a forged header of each kind in."""
+    module = tmp_path / "worker.mjs"
+    module.write_text(WORKER.read_text(encoding="utf-8"), encoding="utf-8")
+    forged = {"X-Verified-Bot-Category": "Search Engine Crawler", **dict.fromkeys(HOP_HEADERS, "live"), "X-Keep": "1"}
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", _WORKER_HARNESS, module.as_uri(), json.dumps(forged)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    seen = json.loads(result.stdout)
+    assert seen["url"] == "https://api.kurrentschrift.ink/seo-proxy/quiz"
+    sent = {name.lower() for name in seen["headers"]}
+    assert "x-keep" in sent, "the stub saw no headers at all — the harness, not the Worker, is broken"
+    assert not sent & {name.lower() for name in forged if name != "X-Keep"}, sorted(sent)
 
 
 # ---------------------------------------------------------------- the watchers

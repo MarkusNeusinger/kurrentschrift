@@ -39,6 +39,9 @@ COPY --chown=nginx:nginx security-headers.conf /etc/nginx/security-headers.conf
 # our own. The `00-` prefix puts the rendered maps ahead of default.conf in the
 # conf.d glob, where a reader expects to meet them.
 COPY --chown=nginx:nginx origin-gate.conf.template /etc/nginx/templates/00-origin-gate.conf.template
+# The crawler hop's proof (X-Prerender-Proof), rendered the same way from
+# SEO_HOP_SECRET; why it is a secret of its own is in the file.
+COPY --chown=nginx:nginx seo-hop.conf.template /etc/nginx/templates/01-seo-hop.conf.template
 
 # Two defaults that have to exist as real ENVIRONMENT variables rather than as a
 # documented meaning of "unset". envsubst substitutes only names it finds in the
@@ -51,10 +54,11 @@ COPY --chown=nginx:nginx origin-gate.conf.template /etc/nginx/templates/00-origi
 # NGINX_ENVSUBST_FILTER keeps envsubst away from everything else: without it,
 # envsubst rewrites every `$name` in the template whose name happens to exist in
 # the environment, and `$host` and `$uri` in there are nginx's variables, not the
-# shell's. The filter is a regex over variable NAMES; `^ORIGIN_` is exactly
-# ORIGIN_GATE and ORIGIN_SECRET.
+# shell's. The filter is a regex over variable NAMES (an awk ERE in the
+# entrypoint); `^ORIGIN_` is exactly ORIGIN_GATE and ORIGIN_SECRET, and
+# `^SEO_HOP_SECRET$` the hop proof's one name.
 ENV ORIGIN_GATE=off \
-    NGINX_ENVSUBST_FILTER="^ORIGIN_"
+    NGINX_ENVSUBST_FILTER="^(ORIGIN_|SEO_HOP_SECRET$)"
 
 # On its own instruction so the exception below excuses this line and nothing
 # else. DL3064 reads the NAME and warns that a secret may be baked into the
@@ -67,6 +71,14 @@ ENV ORIGIN_GATE=off \
 # carry this name.
 # hadolint ignore=DL3064
 ENV ORIGIN_SECRET=""
+
+# The same default for the crawler hop's proof (app/seo-hop.conf.template), on
+# its own instruction for the same reason: without it `${SEO_HOP_SECRET}` would
+# survive envsubst as a literal and nginx would not start. Empty means the hop
+# carries no proof and the API counts every crawler read `synthetic`. The value
+# arrives from Secret Manager via `--update-secrets` in app/cloudbuild.yaml.
+# hadolint ignore=DL3064
+ENV SEO_HOP_SECRET=""
 
 COPY --from=builder --chown=nginx:nginx /app/dist /usr/share/nginx/html
 

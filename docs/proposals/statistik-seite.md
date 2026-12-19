@@ -2,9 +2,11 @@
 
 > **Status (2026-12-19): teil-umgesetzt.** Gebaut ist PR 1, der
 > Besucher-Tracker (§6, §10): Seitenaufruf von Hand an einer Stelle,
-> `stayed_10s`, nichts auf `/admin*`, `page_not_found` entfernt. Alles
-> andere fehlt noch: keine Route, keine Tabelle, keine Log-Senke, keine
-> Cloudflare-Regel. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
+> `stayed_10s`, nichts auf `/admin*`, `page_not_found` entfernt. Gebaut
+> ist auch PR 2, der Sprung-Weg (§3, §10): nginx schickt Urteils-Kopie,
+> `live`/`synthetic` und Sprung-Beweis mit, der Apex-Worker löscht die
+> Client-Kopien (wirksam nach S4) — gelesen wird davon noch nichts. Alles
+> andere fehlt noch: keine Route, keine Tabelle, kein Lesecode. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
 > kann … gesichert / nicht gesichert über Cloudflare … und das mit den aktiv
@@ -153,10 +155,13 @@ kommt das Regelpaar aus Teil 1.
    endet, sonst `synthetic`. Der Host allein reicht nicht:
    `kurrentschrift.ink` ist ein Cloud-Run-Domain-Mapping
    (`infra/cloudflare/README.md`), also auch ohne Cloudflare erreichbar —
-   heute schließt das scharfe Site-Gate diesen Weg, nach seinem Rückbau
-   (`ORIGIN_GATE=off`) wäre er offen, und dann wird eben nichts `live`
-   gezählt statt Gefälschtes. Diese Abhängigkeit gehört in den
-   Rückbau-Block des README. Dazu **`X-Prerender-Proof`** = das
+   heute schließt das scharfe Site-Gate diesen Weg. Nach seinem Rückbau
+   (`ORIGIN_GATE=off`, das Geheimnis bleibt am Dienst) wäre er offen,
+   zählte aber weiter `synthetic`: `$origin_gate_match` wird in jedem
+   Modus berechnet (präzisiert beim Bau von PR 2). Fehlt `ORIGIN_SECRET`
+   am Dienst, oder halten Kante und Dienst während einer Rotation
+   verschiedene Werte, wird eben nichts `live` gezählt statt Gefälschtes.
+   Diese Abhängigkeit steht im Rückbau-Block des README. Dazu **`X-Prerender-Proof`** = das
    Sprung-Geheimnis `SEO_HOP_SECRET` (§9 S3), eingesetzt wie
    `ORIGIN_SECRET` über das envsubst-Template: in `app/Dockerfile` ein
    eigenes `ENV SEO_HOP_SECRET=""` (envsubst ersetzt nur Namen, die in der
@@ -647,9 +652,9 @@ Laufzeit-Account `kurrentschrift-runtime@kurrentschrift.iam.gserviceaccount.com`
 | # | Schritt | Wo | Wann |
 |---|---|---|---|
 | S1 | JavaScript Detections und Web Analytics (RUM) abschalten; prüfen, dass keine WAF-Regel und keine Sicherheitsstufe Besucher herausfordert (auch das setzt `cf_clearance`); mit dem Probe aus §8.1 nachmessen. Die CSP braucht keine Änderung (§8.1) | Cloudflare | **sofort**, vor allem anderen — `privacy.intro` ist heute falsch |
-| S2 | Transform-Rule anlegen: eine Regel, Ausdruck `true`, Set `X-Verified-Bot-Category` ← `cf.verified_bot_category`, Phase `http_request_late_transform`. Ob Free das Feld füllt, entscheidet erst S13 (Googlebot-Zeilen); fehlt das Urteil dort, das Regelpaar aus §3 Teil 1 nachziehen. Kein PR hängt an der Antwort | Cloudflare | vor PR 2 |
-| S3 | Secret `SEO_HOP_SECRET` (Zufallswert, nie mit `echo`) in Secret Manager anlegen und dem Laufzeit-Account `secretAccessor` geben — mehr nicht: an die Dienste hängen ihn `--update-secrets` in `app/cloudbuild.yaml` (PR 2) und `api/cloudbuild.yaml` (PR 3), nie ein manuelles `gcloud run services update` (klont den unbeförderten Kandidaten). Nicht das Origin-Geheimnis (§3 Teil 3) | Secret Manager, IAM | vor PR 2 — ein Deploy mit fehlendem Secret scheitert |
-| S4 | Apex-Worker aus der gespiegelten `.js` neu deployen (drei Header-Löschungen) | Cloudflare Workers | direkt nach PR 2 |
+| S2 | Transform-Rule anlegen: eine Regel, Ausdruck `true`, Set `X-Verified-Bot-Category` ← `cf.verified_bot_category`, Phase `http_request_late_transform`. Ob Free das Feld füllt, entscheidet erst S13 (Googlebot-Zeilen); fehlt das Urteil dort, das Regelpaar aus §3 Teil 1 nachziehen. Kein PR hängt an der Antwort | Cloudflare | vor PR 3 (dem ersten, der die Header liest); vorher harmlos |
+| S3 | Secret `SEO_HOP_SECRET` (Zufallswert, nie mit `echo`) in Secret Manager anlegen und dem Laufzeit-Account `secretAccessor` geben — mehr nicht: an die Dienste hängen ihn `--update-secrets` in `app/cloudbuild.yaml` (PR 2) und `api/cloudbuild.yaml` (PR 3), nie ein manuelles `gcloud run services update` (klont den unbeförderten Kandidaten). Nicht das Origin-Geheimnis (§3 Teil 3). **Formprüfung vor dem Deploy von PR 2**, die nur Zahlen druckt: `gcloud secrets versions access latest --secret=SEO_HOP_SECRET --project=kurrentschrift \| grep -cE '^[0-9a-f]{64}$'` → `1` (genau 64 Hex-Zeichen, nichts, was das Template bräche), und dasselbe mit `\| wc -c` → `64` (kein Zeilenumbruch, der den Header zerbräche). Sonst eine neue Version, ohne Umbruch, und die alte deaktivieren | Secret Manager, IAM | vor PR 2 — ein Deploy mit fehlendem Secret scheitert, einer mit falsch geformtem schickt einen kaputten Beweis |
+| S4 | Apex-Worker aus der gespiegelten `.js` neu deployen (vier Header-Löschungen: `X-Verified-Bot-Category` und die drei `X-Prerender-*`) | Cloudflare Workers | direkt nach PR 2 |
 | S5 | Historie von `bots.kurrentschrift.ink` als CSV exportieren | plausible.io | vor PR 3 |
 | S6 | BigQuery-API im Projekt aktivieren; `roles/bigquery.jobUser` für den Laufzeit-Account (anyplots Account hatte die Rolle schon, dieser vermutlich nicht) | GCP | vor PR 3 |
 | S7 | Log-Bucket `machine-reads` (`europe-west4`, `--retention-days=3650`, `--enable-analytics`, ohne `--locked`, damit die Aufbewahrung änderbar bleibt), Senke `machine-reads` mit dem Filter aus §4, Ausschluss auf `_Default` | Cloud Logging | **vor dem Merge von PR 3** — eine Zeile vor der Senke landet 30 Tage in `_Default` und nie in BigQuery |
@@ -684,7 +689,8 @@ Status-Nachzug hier.
    Plausible reist. Ausgehende Links und Downloads behalten die Vorgaben
    des Skripts (wie anyplot). Offen: S11, dann `ENGAGED_SINCE` aus dem
    ersten vollen Tag nach dem Deploy.
-2. **Sprung-Weg** (nach S2, S3) — Worker löscht die drei Header,
+2. **Sprung-Weg** (nach S3; S2 erst vor PR 3) — Worker löscht die
+   Urteils- und Sprung-Header (gebaut: vier),
    `@seo_proxy` setzt `X-Prerender-Bot-Category`, `X-Prerender-Source`
    (`live` nur mit `$origin_gate_match` und ohne `run.app`) und
    `X-Prerender-Proof`; `app/Dockerfile` bekommt `ENV SEO_HOP_SECRET=""`
@@ -696,6 +702,26 @@ Status-Nachzug hier.
    drei Header, `run.app` oder kein Gate-Treffer → `synthetic`,
    `SEO_HOP_SECRET` im Filter), der App-Image-Job in `.github/workflows/ci.yml`
    bootet ohne das Geheimnis, Worker-Test der Löschungen.
+   **Gebaut (2026-12-19).** Das Geheimnis steht nicht in `app/nginx.conf`
+   (das kopiert das Image wörtlich, envsubst rendert nur Templates), sondern
+   in einem eigenen `app/seo-hop.conf.template` als `$seo_hop_proof`; die
+   Herkunft ist die Map `$machine_source` (Name wie anyplot, damit PR 3 sie
+   für nginx' eigene Zeilen weiterverwendet). Das Urteil geht als roher Wert
+   von `X-Verified-Bot-Category` mit, aber **nur neben `live`** (Map
+   `$hop_bot_category`, sonst leer, also kein Header): abseits der Kante
+   schreibt der Aufrufer diesen Header selbst, und er reiste sonst neben
+   einem echten Beweis. Der Beweis sagt also nur „kam von unserem nginx";
+   verbürgt sind darunter die Herkunft und ein Urteil allein bei `live`.
+   Die geschlossene Kategorie-Liste kommt mit PR 3. Der Worker löscht
+   zusätzlich `X-Prerender-Proof`, damit der Apex-Pfad nie ein Sprung ist.
+   Der App-Image-Job bootet das Image ohne und mit Geheimnis (`nginx -t`,
+   gerenderter Wert, saubere Logs); der Worker-Test führt das Modul mit
+   einem Stub-`fetch` aus. Offen: **vor dem Merge** die Formprüfung des
+   Geheimnisses aus §9 S3 — PR 2 hängt es schon an und schickt es als
+   Header, ein Zeilenumbruch, ein `"` oder ein `$` im Wert bräche oder
+   verfälschte den gerenderten Beweis; S4 nach dem Merge; S2 ist Vorbedingung
+   für PR 3, den ersten, der die Header liest — davor ist ihr Fehlen
+   harmlos (kein Urteil, also nichts verifiziert).
 3. **Maschinenlese-Zeilen** (nach S5–S7) — `api/verdict.py` (mit
    `secret_matches()`), `--update-secrets=SEO_HOP_SECRET=…` in
    `api/cloudbuild.yaml`,
@@ -713,6 +739,13 @@ Status-Nachzug hier.
    Geheimnis, ein Proof-Header mit Byte ≥ 0x80 → `synthetic` und keine
    500, gefälschtes Urteil über Kante und Worker → unverifiziert, ein
    Fehler im Zähl-Teil ändert die Antwort nicht).
+   **Aus dem Review von PR 2, für den Bau:** ein leer konfiguriertes
+   Geheimnis passt nie zu einem fehlenden oder leeren Header; verglichen
+   wird zeitkonstant über `secret_matches()`; die API loggt
+   `X-Prerender-Proof` nie (kein Header-Dump, keine Fehlermeldung mit dem
+   Wert); die Kante entfernt `X-Prerender-*` auf `api.kurrentschrift.ink`
+   nicht, der Beweis ist dort also der einzige Schutz. Die Formprüfung
+   des Geheimnisses gehört schon vor den Deploy von PR 2 (§9 S3).
 4. **Geteilte Links** — braucht PR 3 (`api/verdict.py`). In zwei Schritten,
    weil App und API getrennt deployen und eine Vorschau sonst kurz auf eine
    404 zeigte: **4a** (API) `/og/{page}.png` mit `private, no-store`,
