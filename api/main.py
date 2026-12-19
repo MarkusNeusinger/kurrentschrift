@@ -54,7 +54,6 @@ from api.routers import (  # noqa: E402
     write_router,
 )
 from api.security_headers import SECURITY_HEADERS_STR, SecurityHeadersMiddleware  # noqa: E402
-from api.verdict import is_hop_path  # noqa: E402
 from api.version import APP_VERSION  # noqa: E402
 from core.config import settings  # noqa: E402
 from core.database import close_db, init_db, is_db_configured  # noqa: E402
@@ -150,12 +149,16 @@ async def lifespan(_app: FastAPI):
     # The machine-read lines leave the event loop through a bounded queue; this thread writes them to stdout
     # (api/machine_reads.py `LINE_QUEUE`), and the stop writes what is still queued.
     machine_reads.start_writer()
-    yield
+    # The cleanup in a `finally` around the `yield`: an exception or a cancellation thrown into the lifespan at
+    # shutdown must still stop the writer and close the DB.
     try:
-        # Bounded (api/machine_reads.py STOP_TIMEOUT_S): a blocked stdout must not keep the DB open.
-        machine_reads.stop_writer()
+        yield
     finally:
-        await close_db()
+        try:
+            # Bounded (api/machine_reads.py STOP_TIMEOUT_S): a blocked stdout must not keep the DB open.
+            machine_reads.stop_writer()
+        finally:
+            await close_db()
     logger.info("kurrentschrift API stopped")
 
 
@@ -285,10 +288,8 @@ async def record_machine_read(request: Request, call_next):
     reaches the client as the registered handler's 500, built outside this
     stack, so its line is written here as a 500 before the exception travels on.
     `machine_reads.record` swallows every failure of its own, so the counting
-    can never change or break the response. On a hop path the response says
-    whether its line was queued (`X-Machine-Read`), so nginx writes the line
-    of every hop the API did not — one line per hop; where both still write
-    one (a late or broken hop), the shared `line_id` collapses them in the view.
+    can never change or break the response. On a hop nginx writes its own
+    line too; both carry nginx's request id, and the view keeps nginx's.
     """
     if not settings.is_production:
         return await call_next(request)
@@ -297,8 +298,7 @@ async def record_machine_read(request: Request, call_next):
     except Exception:
         machine_reads.record(request, 500)
         raise
-    if machine_reads.record(request, response.status_code) and is_hop_path(request.url.path):
-        response.headers[machine_reads.WRITTEN_HEADER] = "1"
+    machine_reads.record(request, response.status_code)
     return response
 
 

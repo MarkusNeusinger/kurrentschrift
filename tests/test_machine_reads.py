@@ -8,6 +8,7 @@ beside an `X-Prerender-Proof` that matches `SEO_HOP_SECRET` (docs/proposals/stat
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -232,9 +233,11 @@ class TestWhenALineIsWritten:
         assert _line("/seo-proxy/quiz", _hop(), method="HEAD") is None
         assert _line("/styles", {"User-Agent": GOOGLEBOT}, method="HEAD") is None
 
-    def test_a_failed_hop_is_left_to_nginx(self) -> None:
-        """nginx also sees the hop fail, so it writes every 5xx of a hop it made — and only a proven hop is its."""
-        assert _line("/seo-proxy/impressum", _hop(), status=503) is None
+    def test_a_failed_hop_is_written_by_both_under_one_id(self) -> None:
+        """nginx writes every hop it makes, the API every hop it answers; the shared id lets the view keep one."""
+        line = _line("/seo-proxy/impressum", _hop(**{"X-Hop-Id": "f" * 32}), status=503)
+        assert line is not None
+        assert (line["status"], line["line_id"]) == (503, "f" * 32)
         line = _line("/styles", {"User-Agent": GOOGLEBOT}, status=503)
         assert line is not None
         assert line["status"] == 503
@@ -616,42 +619,24 @@ class TestTheMiddleware:
         get = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
         assert head.status == get.status == 200
         assert [line["method"] for line in machine_lines.lines] == ["GET"]
-        # Nothing written for the probe, so nothing claimed: nginx skips a HEAD itself.
-        assert "x-machine-read" not in head.headers
-        assert get.headers["x-machine-read"] == "1"
 
-    async def test_a_hop_answer_says_whether_its_line_was_written(self, api: Harness, machine_lines, production):
-        """nginx writes the hop line itself whenever this header is missing: exactly one line per hop."""
-        written = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
-        unproven = await api.client.request("GET", "/seo-proxy/impressum", headers={"User-Agent": GOOGLEBOT})
-        assert written.headers.get("x-machine-read") == unproven.headers.get("x-machine-read") == "1"
-        assert len(machine_lines.lines) == 2
-
+    async def test_a_hop_is_written_under_nginxs_id_whatever_its_status(self, api, machine_lines, production):
+        """The API writes every hop it answers, a 5xx included; nginx writes the same hop under the same id, and
+        the base view keeps nginx's row — no ack between the two any more."""
         from fastapi.responses import HTMLResponse
 
         from api.routers import seo
 
-        failing = HTMLResponse("x", status_code=503)
-        with patch.object(seo, "_not_found", return_value=failing):
-            proven_5xx = await api.client.request("GET", "/seo-proxy/gibt-es-nicht", headers=_hop())
-            direct_5xx = await api.client.request("GET", "/seo-proxy/gibt-es-nicht", headers={"User-Agent": GOOGLEBOT})
-        # The proven hop's 5xx is nginx's to write: no line here, no header.
-        assert (proven_5xx.status, proven_5xx.headers.get("x-machine-read")) == (503, None)
-        # A direct caller's 5xx has no nginx behind it: written here, and said so.
-        assert (direct_5xx.status, direct_5xx.headers.get("x-machine-read")) == (503, "1")
-        assert [line["status"] for line in machine_lines.lines] == [200, 200, 503]
-
-    async def test_off_the_hop_nothing_is_claimed(self, api: Harness, machine_lines, production) -> None:
-        crawler = await api.client.request("GET", "/robots.txt", headers={"User-Agent": GOOGLEBOT})
-        browser = await api.client.request("GET", "/seo-proxy/impressum", headers={"User-Agent": BROWSER})
-        assert len(machine_lines.lines) == 2
-        assert "x-machine-read" not in crawler.headers
-        # A browser on /seo-proxy is a machine read by definition (nginx sends none there).
-        assert browser.headers.get("x-machine-read") == "1"
-
-    async def test_outside_production_nothing_is_claimed(self, api: Harness, machine_lines) -> None:
-        res = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
-        assert "x-machine-read" not in res.headers
+        hop = _hop(**{"X-Hop-Id": "0123456789abcdef0123456789abcdef"})
+        ok = await api.client.request("GET", "/seo-proxy/impressum", headers=hop)
+        with patch.object(seo, "_not_found", return_value=HTMLResponse("x", status_code=503)):
+            failing = await api.client.request("GET", "/seo-proxy/gibt-es-nicht", headers=hop)
+        assert (ok.status, failing.status) == (200, 503)
+        assert "x-machine-read" not in ok.headers
+        assert [(line["status"], line["line_id"]) for line in machine_lines.lines] == [
+            (200, "0123456789abcdef0123456789abcdef"),
+            (503, "0123456789abcdef0123456789abcdef"),
+        ]
 
     async def test_a_hop_without_a_valid_proof_is_synthetic(self, api: Harness, machine_lines, production) -> None:
         await api.client.request("GET", "/seo-proxy/impressum", headers=_hop(**{"X-Prerender-Proof": "forged"}))
@@ -697,37 +682,54 @@ class TestTheMiddleware:
             res = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
             assert machine_reads.flush()
         assert (res.status, res.body) == (baseline.status, baseline.body)
-        # The ack means "queued": the request is answered before any write is tried.
-        assert res.headers.get("x-machine-read") == "1"
         assert machine_reads.WRITE_FAILURES == 2
         assert "OSError" in caplog.text
         assert "stdout-gone-marker" not in caplog.text
 
-    async def test_a_full_queue_drops_the_line_counts_it_and_sends_no_ack(
+    async def test_a_full_queue_drops_and_counts_the_line_without_logging(
         self, api, machine_lines, production, monkeypatch
     ):
-        """Never block: with no room the line is dropped and counted, and without the ack nginx writes the hop."""
+        """Never block: with no room the line is dropped and counted — and the request's thread does no logging at
+        all for it, since a warning to stderr is a synchronous write too (the writer thread reports drops)."""
         import queue
 
         class AlwaysFull(queue.Queue):
             def put_nowait(self, item):  # noqa: ANN001, ANN201 — the stdlib's signature
                 raise queue.Full
 
+        import time
+
         monkeypatch.setattr(machine_reads, "LINE_QUEUE", AlwaysFull())
         monkeypatch.setattr(machine_reads, "DROPPED", 0)
+        # Keep the writer thread's own once-a-minute report out of this window: it is not the request thread.
+        monkeypatch.setattr(machine_reads, "_last_drop_report", time.monotonic())
+        with patch.object(logging.Logger, "_log") as logged:
+            assert machine_reads.write(classify(_request("/seo-proxy/quiz", _hop()), 200)) is False
+        logged.assert_not_called()
         res = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
         assert res.status == 200
-        assert "x-machine-read" not in res.headers
-        assert machine_reads.DROPPED == 1
+        assert machine_reads.DROPPED == 2
 
-    async def test_without_a_writer_thread_nothing_is_queued_or_acked(self, api, machine_lines, production):
-        """An ack nobody honours would make nginx skip the hop and neither side write it."""
+    def test_the_writer_thread_reports_drops_at_most_once_a_minute(self, monkeypatch, caplog) -> None:
+        monkeypatch.setattr(machine_reads, "DROPPED", 3)
+        monkeypatch.setattr(machine_reads, "_reported_drops", 0)
+        monkeypatch.setattr(machine_reads, "_last_drop_report", 0.0)
+        with caplog.at_level(logging.WARNING, logger="api.machine_reads"):
+            machine_reads._report_drops()
+            monkeypatch.setattr(machine_reads, "DROPPED", 5)
+            machine_reads._report_drops()  # within the minute: nothing
+        assert caplog.text.count("machine read lines dropped") == 1
+        assert "3 new, 3 in all" in caplog.text
+
+    async def test_without_a_writer_thread_nothing_is_queued(self, api, machine_lines, production, monkeypatch):
+        """Nothing would ever write it; the drop is counted, and nginx's own line of the hop stands."""
+        monkeypatch.setattr(machine_reads, "DROPPED", 0)
         machine_reads.stop_writer()
         assert not machine_reads.writer_running()
         res = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
         assert res.status == 200
-        assert "x-machine-read" not in res.headers
         assert machine_reads.LINE_QUEUE.empty()
+        assert machine_reads.DROPPED == 1
 
     def test_the_writer_thread_writes_the_queue_and_stops_cleanly(self, machine_lines, production) -> None:
         assert machine_reads.writer_running()
@@ -820,6 +822,43 @@ class TestTheMiddleware:
         assert got == [("word_svg", 200, None), ("word", 200, None), ("glyph_svg", 200, "n"), ("glyph", 404, None)]
         assert all(line.get("source_id") in (source_id, None) for line in machine_lines.lines)
         assert all("nn" not in str(value) for line in machine_lines.lines for value in line.values())
+
+
+class TestTheLifespan:
+    @pytest.mark.parametrize("failure", [RuntimeError("shutdown-marker"), asyncio.CancelledError()])
+    async def test_an_exception_into_the_lifespan_still_stops_the_writer_and_closes_the_db(self, failure) -> None:
+        import api.main as api_main
+
+        with (
+            patch.object(api_main, "is_db_configured", return_value=False),
+            patch.object(api_main, "close_db") as close_db,
+            patch.object(machine_reads, "start_writer") as start,
+            patch.object(machine_reads, "stop_writer") as stop,
+        ):
+            manager = api_main.lifespan(api_main.app)
+            await manager.__aenter__()
+            start.assert_called_once()
+            # The exception is thrown into the generator at its `yield` and travels on: `__aexit__` answers
+            # "not suppressed" and the caller re-raises it.
+            suppressed = await manager.__aexit__(type(failure), failure, None)
+            assert not suppressed
+        stop.assert_called_once()
+        close_db.assert_awaited_once()
+
+    async def test_the_db_closes_even_when_the_writer_stop_raises(self) -> None:
+        import api.main as api_main
+
+        with (
+            patch.object(api_main, "is_db_configured", return_value=False),
+            patch.object(api_main, "close_db") as close_db,
+            patch.object(machine_reads, "start_writer"),
+            patch.object(machine_reads, "stop_writer", side_effect=RuntimeError("stop-failed")),
+        ):
+            manager = api_main.lifespan(api_main.app)
+            await manager.__aenter__()
+            with pytest.raises(RuntimeError, match="stop-failed"):
+                await manager.__aexit__(None, None, None)
+        close_db.assert_awaited_once()
 
 
 class TestTheViews:

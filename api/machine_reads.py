@@ -11,7 +11,8 @@ BigQuery reads through the linked dataset `kurrentschrift.machine_reads_logs`; t
 Who answers, writes. The API is the writer for everything it answers, including the prerendered pages nginx
 fetches from `/seo-proxy/*` for a crawler; nginx is the writer for what it answers without the API (robots.txt,
 llms.txt, sitemap.xml, the SPA shell a crawler it does not prerender receives, a redirect, the site gate's
-refusal) and for a failed hop, which the API cannot see. So the API leaves a 5xx on a proven hop to nginx.
+refusal) and for every hop it proxies, whatever came back. Both write a hop under nginx's request id
+(`hop_line_id`), and the base view keeps nginx's row: the status the crawler actually got.
 
 A line is written when the request is a machine's by one of three signs: a user agent token of `AI_AGENTS`
 (`api/analytics.py`), Cloudflare's verdict (`api/verdict.py`), or the path — every `/seo-proxy/*` request is a
@@ -426,9 +427,9 @@ def _build(*, line_id: str | None = None, **fields: Any) -> MachineRead | None:
 def classify(request: Request, status: int) -> MachineRead | None:
     """The line for one HTTP request the API answered, or None when it is not written.
 
-    None for a request without any of the three signs (a person's browser); for a HEAD probe; and for a 5xx on a
-    proven hop, which nginx writes because it also sees the hop fail. A 5xx on a hop path WITHOUT the proof is a
-    direct caller's, which no nginx line covers, so it is written here.
+    None for a request without any of the three signs (a person's browser) and for a HEAD probe. A proven hop is
+    written too, under nginx's id: nginx writes every hop it makes as well, and the base view keeps nginx's row,
+    the status the crawler got (`hop_line_id`).
     """
     if request.method == "HEAD":
         return None
@@ -437,8 +438,6 @@ def classify(request: Request, status: int) -> MachineRead | None:
     agent = detect_ai_agent(headers.get("user-agent", ""))
     category = verified_category(headers, path)
     if agent is None and category is None and not is_hop_path(path):
-        return None
-    if status >= 500 and hop_proven(headers, path):
         return None
     surface, route, segments = route_of(path)
     assistant, kind = agent if agent is not None else ("other", "unknown")
@@ -477,10 +476,30 @@ def write(record: MachineRead) -> bool:
 
 
 def _count_drop(reason: str) -> None:
+    """Count a dropped line — nothing else. This runs on the request's thread, where even a warning to stderr is
+    a synchronous write that could block; the writer thread reports the count (`_report_drops`)."""
     global DROPPED
+    del reason  # kept at the call sites for the reader: queue full, or no writer thread
     DROPPED += 1
-    if _is_power_of_two(DROPPED):
-        warn.warning("machine read line dropped (%s), %d so far", reason, DROPPED)
+
+
+DROP_REPORT_INTERVAL_S = 60.0
+_reported_drops = 0
+_last_drop_report = 0.0
+
+
+def _report_drops() -> None:
+    """On the writer thread: warn about new drops, at most once per `DROP_REPORT_INTERVAL_S`."""
+    global _reported_drops, _last_drop_report
+    dropped = DROPPED
+    if dropped == _reported_drops:
+        return
+    now = time.monotonic()
+    if now - _last_drop_report < DROP_REPORT_INTERVAL_S and _last_drop_report:
+        return
+    warn.warning("machine read lines dropped: %d new, %d in all", dropped - _reported_drops, dropped)
+    _reported_drops = dropped
+    _last_drop_report = now
 
 
 # --- The writer thread --------------------------------------------------------------------
@@ -516,6 +535,7 @@ def _hand_over(entry: logging.LogRecord) -> None:
 def _run() -> None:
     """Write queued lines until stopped; once stopped, write what is still queued and end."""
     while True:
+        _report_drops()
         line_queue = LINE_QUEUE
         try:
             entry = line_queue.get(timeout=_POLL_S)
@@ -560,7 +580,7 @@ def stop_writer(timeout: float = STOP_TIMEOUT_S) -> bool:
         pass  # the thread is busy anyway and sees the stop after the next line
     thread.join(timeout)
     if thread.is_alive():
-        warn.warning("machine read writer still busy after %.1f s; queued lines may be lost", timeout)
+        # No log line here: stderr may be the very pipe that is blocked, and this is the shutdown path.
         return False
     _writer = None
     drain()
@@ -591,15 +611,6 @@ def drain() -> int:
                 count += 1
         finally:
             LINE_QUEUE.task_done()
-
-
-WRITTEN_HEADER = "X-Machine-Read"
-"""Set to `1` on a `/seo-proxy/*` response whose line the API queued. nginx reads it as
-`$upstream_http_x_machine_read` and writes the hop line itself whenever it is missing — a failed hop, a proven
-hop's 5xx the API leaves to nginx, a line dropped because the queue was full, or a refusal by the API zone's edge
-(WAF, rate limit) that the API never saw — so every hop is written exactly once. `@seo_proxy` hides it from the
-crawler (`proxy_hide_header`). The header means *queued*, not *on stdout*: a line the writer thread then fails
-to write is lost, and counted in `WRITE_FAILURES`."""
 
 
 def record(request: Request, status: int) -> bool:
