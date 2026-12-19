@@ -404,16 +404,27 @@ def write(record: MachineRead) -> None:
     logger.info(json.dumps(record.model_dump(mode="json", by_alias=True, exclude_none=True), sort_keys=True))
 
 
-def record(request: Request, status: int) -> None:
-    """`classify` then `write`, in production only; never raises, because counting a read must not break it.
+WRITTEN_HEADER = "X-Machine-Read"
+"""Set to `1` on a `/seo-proxy/*` response whose line the API wrote. nginx reads it as
+`$upstream_http_x_machine_read` and writes the hop line itself whenever it is missing — a failed hop, a proven
+hop's 5xx the API leaves to nginx, or a refusal by the API zone's edge (WAF, rate limit) that the API never saw —
+so every hop is written exactly once. `@seo_proxy` hides it from the crawler (`proxy_hide_header`)."""
+
+
+def record(request: Request, status: int) -> bool:
+    """`classify` then `write`, in production only; whether a line was written. Never raises, because counting a
+    read must not break it.
 
     The warning names the exception's type and nothing else: its message could carry a header value.
     """
     try:
         if not settings.is_production:
-            return
+            return False
         line = classify(request, status)
-        if line is not None:
-            write(line)
+        if line is None:
+            return False
+        write(line)
+        return True
     except Exception as exc:  # noqa: BLE001 — a count must never take a response down
         warn.warning("machine read failed: %s", type(exc).__name__)
+        return False

@@ -54,6 +54,7 @@ from api.routers import (  # noqa: E402
     write_router,
 )
 from api.security_headers import SECURITY_HEADERS_STR, SecurityHeadersMiddleware  # noqa: E402
+from api.verdict import is_hop_path  # noqa: E402
 from api.version import APP_VERSION  # noqa: E402
 from core.config import settings  # noqa: E402
 from core.database import close_db, init_db, is_db_configured  # noqa: E402
@@ -231,10 +232,12 @@ async def validation_error(request: Request, exc: RequestValidationError) -> Res
 #   machine-read lines — otherwise a direct caller with a crawler User-Agent
 #   would turn each of its own refusals into a line in the bucket, unthrottled,
 #   because the rate limiter sits further in (Copilot review, PR #493, when the
-#   counter still sent a Plausible request each time). It also keeps the
-#   unverified verdict honest: everything this middleware sees outside
-#   `/seo-proxy` and `/health` came through the edge, whose Transform Rule set
-#   or removed `X-Verified-Bot-Category`.
+#   counter still sent a Plausible request each time). That holds for every
+#   gated path, NOT for the two exempt ones: `/health` and `/seo-proxy/*` pass
+#   both the gate and the rate limiter, so a direct caller can still write
+#   `/seo-proxy` lines without limit. Accepted (statistics plan §4, „Kosten"):
+#   each line is ~400 bytes, `synthetic` without the hop proof, and never
+#   counted in public — the cost is Cloud Logging volume, nothing else.
 # * The rate limiter outside HeadAsGet, so a HEAD probe spends a token exactly
 #   like the GET it stands for.
 # * The body bound directly inside the rate limiter, with only the HEAD rewrite
@@ -273,7 +276,9 @@ async def record_machine_read(request: Request, call_next):
     reaches the client as the registered handler's 500, built outside this
     stack, so its line is written here as a 500 before the exception travels on.
     `machine_reads.record` swallows every failure of its own, so the counting
-    can never change or break the response.
+    can never change or break the response. On a hop path the response says
+    whether its line was written (`X-Machine-Read`), so nginx writes the line
+    of every hop the API did not — one line per hop, never two, never none.
     """
     if not settings.is_production:
         return await call_next(request)
@@ -282,7 +287,8 @@ async def record_machine_read(request: Request, call_next):
     except Exception:
         machine_reads.record(request, 500)
         raise
-    machine_reads.record(request, response.status_code)
+    if machine_reads.record(request, response.status_code) and is_hop_path(request.url.path):
+        response.headers[machine_reads.WRITTEN_HEADER] = "1"
     return response
 
 

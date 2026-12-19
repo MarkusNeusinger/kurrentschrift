@@ -329,7 +329,13 @@ geteilten Links (§5). Die Anbieter-Matrix, `other` und die Proben
 
 **Blinde Flecken**, auf der Kachel benannt („Abrufe, die den Server
 erreicht haben"): Kanten-Treffer aus dem Cache (`/write/*` mit
-`s-maxage`), von Cloudflare abgewiesene Anfragen.
+`s-maxage`), von Cloudflare abgewiesene Anfragen. Ein Sprung von nginx zur
+API wird genau einmal geschrieben (gebaut mit PR 3): die API meldet mit
+`X-Machine-Read: 1`, dass sie die Zeile geschrieben hat, und nginx schreibt
+jeden Sprung ohne diese Meldung selbst — auch den, den die Kante der API
+mit WAF-403 oder Rate-Limit-429 abweist, bevor die API ihn sieht. Rest:
+ein Sprung ohne gültigen Beweis (Geheimnis falsch konfiguriert), dessen
+Handler mit einer Ausnahme scheitert, steht zweimal da, beide `synthetic`.
 
 **Kosten.** anyplot rechnet für rund 30 000 Zeilen je Woche (≈ 80 MB im
 Monat) unter 1 $ im Monat (`machine-readers.md` §Cost). Hier ist es ein
@@ -338,7 +344,11 @@ Bruchteil: weit innerhalb der freien 50 GiB von Cloud Logging, Aufbewahrung
 zehn Jahre Cent-Beträge —, und jede Abfrage scannt MB, weit unter dem
 freien TiB von BigQuery. Die Prozess-Caches (1 h Kachel, 600 s Admin)
 begrenzen, wie oft gefragt wird; der BigQuery-Ergebnis-Cache hilft nicht,
-weil `_AllLogs` sich mit jeder Zeile ändert.
+weil `_AllLogs` sich mit jeder Zeile ändert. **Ungedrosselt, bewusst
+hingenommen:** `/seo-proxy/*` ist von Origin-Gate und Rate-Limit
+ausgenommen, ein direkter Aufrufer kann dort also beliebig viele Zeilen
+erzeugen — je rund 400 Bytes, ohne Beweis `synthetic`, nie öffentlich
+gezählt; der Preis ist Cloud-Logging-Volumen, sonst nichts (Review PR 3).
 
 **Die Bot-Site** wird im Schreiber-PR stillgelegt (`track_bot_fetch`,
 `track_asset_fetch`, `plausible_bots_domain`, `bot_analytics`, der
@@ -774,7 +784,11 @@ Status-Nachzug hier.
    `live`/`synthetic`); **HEAD** schreibt in beiden Schreibern keine Zeile
    (die bestehende Regel „ein Vorabruf ist kein Lesen" — anyplot zählt ihn
    als GET); **5xx-Übergabe an nginx** nur auf einem *bewiesenen* Sprung
-   (anyplot: sobald ein Sprung-Header da ist); **Fläche `asset`** sind die
+   (anyplot: sobald ein Sprung-Header da ist), und nginx entscheidet am
+   Antwort-Header `X-Machine-Read`, ob die API geschrieben hat (anyplot: am
+   Status), so steht auch ein von der API-Kante abgewiesener Sprung da;
+   **`live` abseits des Sprungs** verlangt das `X-Origin-Secret` der Kante
+   (anyplot: Host allein); **Fläche `asset`** sind die
    fünf früheren `asset_fetch`-Routen (Buchstabe JSON/SVG, Wort JSON/SVG
    in Query- und Pfad-Form, Tafel-Ausschnitt), der Batch-Read und die
    Wortproben-Ausschnitte sind `api`; Hop-Pfad ist nur `/seo-proxy/*`

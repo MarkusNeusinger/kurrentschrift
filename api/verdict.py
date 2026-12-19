@@ -39,9 +39,11 @@ knock there with crawler user agents; Google's front end answers a foreign
 Host on a run.app address itself, so the host cannot be forged there), and any
 `/seo-proxy/*` read without the proof. On a proven hop, nginx's
 `X-Prerender-Source` decides, which it computes from the site gate's match and
-the host (`$machine_source`). Everything else is `live` — sound while the API's
-origin gate is armed, which refuses every non-exempt request that did not pass
-the edge before any counting runs.
+the host (`$machine_source`). Everything else is `live` only when it carries
+the edge's `X-Origin-Secret` matching `ORIGIN_SECRET` — the API host is a
+domain mapping, reachable past Cloudflare with a forged Host, so the host alone
+proves nothing (the same rule as nginx's `$origin_gate_match`). Without the
+origin secret on the service nothing counts `live`.
 
 Ported from the sister project anyplot (`api/machine_reads.py`
 `verified_category`/`source_of`), with the proof added: anyplot trusts the hop
@@ -53,6 +55,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Literal
 
+from api.origin_gate import ORIGIN_SECRET_HEADER
 from api.secret_compare import secret_matches
 from core.config import settings
 
@@ -115,6 +118,11 @@ def _category(raw: str | None) -> str | None:
     value = (raw or "").strip()
     if not value:
         return None
+    # The exact lower-case `other` is nginx's own name for a string outside the list (`$machine_category`), and
+    # it reaches this function on the hop as the copy. The case-insensitive lookup below would turn it into
+    # Cloudflare's `Other`, and one crawler would read `other` on nginx's lines and `Other` on the API's.
+    if value == UNKNOWN_CATEGORY:
+        return UNKNOWN_CATEGORY
     return _CATEGORY_BY_KEY.get(value.lower(), UNKNOWN_CATEGORY)
 
 
@@ -142,4 +150,12 @@ def source_of(headers: Mapping[str, str], host: str, path: str) -> Source:
             return "synthetic"
         relayed = (headers.get("x-prerender-source") or "").strip().lower()
         return "live" if relayed == "live" else "synthetic"
-    return "synthetic" if is_run_app(host) else "live"
+    if is_run_app(host):
+        return "synthetic"
+    # The host alone is not enough: api.kurrentschrift.ink is a Cloud Run domain mapping, reachable past
+    # Cloudflare by anyone who sends that Host — on the gate-exempt `/health`, and on every path while the gate
+    # is unarmed. Only the edge's (and the apex Worker's) X-Origin-Secret proves the read came through the
+    # Transform Rule, as `$origin_gate_match` does for nginx; no ORIGIN_SECRET on the service means nothing
+    # counts `live`.
+    origin = headers.get(ORIGIN_SECRET_HEADER)
+    return "live" if secret_matches(origin, settings.origin_secret) else "synthetic"

@@ -37,14 +37,24 @@ PETALBOT = "Mozilla/5.0 (compatible; PetalBot;+https://webmaster.petalsearch.com
 
 
 def writes_a_line(
-    *, user_agent: str, request_uri: str, category: str = "", upstream_status: str = "", method: str = "GET"
+    *,
+    user_agent: str,
+    request_uri: str,
+    category: str = "",
+    upstream_status: str = "",
+    written: str = "",
+    method: str = "GET",
 ) -> bool:
-    """`$log_machine_read` for one request, every map in its key evaluated from the request."""
+    """`$log_machine_read` for one request, every map in its key evaluated from the request.
+
+    *written* is `$upstream_http_x_machine_read`: `1` when the API's answer says it wrote the hop's line.
+    """
     agent = evaluate("machine_agent", evaluate("machine_who", user_agent))
     key = "|".join(
         [
             method,
             upstream_status,
+            written,
             evaluate("machine_route", request_uri),
             is_bot(user_agent),
             agent,
@@ -211,14 +221,31 @@ class TestWhoWritesTheLine:
         """The site gate answers 403 without proxying, so `$upstream_status` is empty: nginx's line."""
         assert writes_a_line(user_agent=GOOGLEBOT, request_uri="/impressum", upstream_status="")
 
-    @pytest.mark.parametrize("upstream_status", ["200", "304", "404", "301", "502, 200", "-"])
-    def test_an_answer_the_api_gave_is_the_apis_line(self, upstream_status: str) -> None:
-        """`-` is a hop the crawler abandoned (nginx logs 499): the API still answers it and writes the line."""
-        assert not writes_a_line(user_agent=GOOGLEBOT, request_uri="/impressum", upstream_status=upstream_status)
+    @pytest.mark.parametrize("upstream_status", ["200", "304", "404", "301", "502, 200", "503"])
+    def test_an_answer_the_api_says_it_wrote_is_the_apis_line(self, upstream_status: str) -> None:
+        """A direct-caller-style 5xx the API wrote itself included: its header says so, and nginx stays out."""
+        assert not writes_a_line(
+            user_agent=GOOGLEBOT, request_uri="/impressum", upstream_status=upstream_status, written="1"
+        )
 
-    @pytest.mark.parametrize("upstream_status", ["502", "504", "503", "200, 502"])
-    def test_a_failed_hop_is_nginxs_line(self, upstream_status: str) -> None:
+    def test_an_abandoned_hop_is_the_apis_line(self) -> None:
+        """`-`: the crawler went away (nginx logs 499) before the answer came; the API still answered and wrote."""
+        assert not writes_a_line(user_agent=GOOGLEBOT, request_uri="/impressum", upstream_status="-")
+
+    @pytest.mark.parametrize("upstream_status", ["502", "504", "503", "200, 502", "403", "429"])
+    def test_a_hop_nobody_wrote_is_nginxs_line(self, upstream_status: str) -> None:
+        """A failed hop, a proven hop's 5xx the API leaves to nginx, and the API zone's edge refusing the hop
+        (WAF 403, rate limit 429) before the API saw it: no header, so nginx writes — never none, never two."""
         assert writes_a_line(user_agent=GOOGLEBOT, request_uri="/impressum", upstream_status=upstream_status)
+
+    def test_the_hop_hides_the_apis_note_from_the_crawler(self) -> None:
+        body = re.search(r"location @seo_proxy \{(.*?)\n    \}", CONF, re.DOTALL)
+        assert body
+        assert "proxy_hide_header X-Machine-Read;" in body.group(1)
+        from api.machine_reads import WRITTEN_HEADER
+
+        assert WRITTEN_HEADER == "X-Machine-Read"
+        assert "$upstream_http_x_machine_read" in _map("log_machine_read")[0]
 
     def test_a_verdict_alone_makes_a_machine_read(self) -> None:
         assert writes_a_line(user_agent="SomeBot/1.0", request_uri="/quiz", category="Monitoring & Analytics")

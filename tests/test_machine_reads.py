@@ -30,6 +30,9 @@ from tests.test_api_public_surface import PUBLIC
 
 ROOT = Path(__file__).resolve().parent.parent
 HOP_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+ORIGIN_SECRET = "a" * 64
+EDGE = {"X-Origin-Secret": ORIGIN_SECRET}
+"""What the edge's Transform Rule (and the apex Worker) stamps on every request to the API host."""
 CLAUDE_USER = (
     "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)"
 )
@@ -196,6 +199,17 @@ class TestWhenALineIsWritten:
         assert line["verified_category"] == "other"
         assert _line("/styles", {"User-Agent": BROWSER, "X-Verified-Bot-Category": ""}) is None
 
+    def test_nginxs_unknown_stays_unknown_and_cloudflares_other_stays_its_own(self) -> None:
+        """nginx forwards a string outside the list as `other` on the hop; it must not become Cloudflare's
+        `Other` here, or one crawler would read `other` on nginx's lines and `Other` on the API's page lines."""
+        line = _line("/seo-proxy/impressum", _hop(**{"X-Prerender-Bot-Category": "other"}))
+        assert line is not None
+        assert line["verified_category"] == "other"
+        line = _line("/seo-proxy/impressum", _hop(**{"X-Prerender-Bot-Category": "Other"}))
+        assert line is not None
+        assert line["verified_category"] == "Other"
+        assert verified_category({"x-verified-bot-category": "other"}, "/styles") == "other"
+
     def test_the_category_match_ignores_case_but_writes_cloudflares_spelling(self) -> None:
         line = _line("/quiz-words", {"X-Verified-Bot-Category": "search engine crawler"})
         assert line is not None
@@ -295,11 +309,12 @@ class TestTheHopProof:
         assert line is not None
         assert line["source"] == "synthetic"
 
-    def test_the_proof_counts_on_the_hop_path_only(self) -> None:
+    def test_the_proof_counts_on_the_hop_path_only(self, monkeypatch) -> None:
         """Off the hop the copies are headers anyone can send: ignored, and a browser stays a browser."""
+        monkeypatch.setattr(settings, "origin_secret", ORIGIN_SECRET)
         copy = {"User-Agent": BROWSER, **{k: v for k, v in _hop().items() if k != "User-Agent"}}
         assert _line("/styles", copy) is None
-        line = _line("/styles", {**copy, "User-Agent": GOOGLEBOT, "X-Prerender-Source": "synthetic"})
+        line = _line("/styles", {**copy, **EDGE, "User-Agent": GOOGLEBOT, "X-Prerender-Source": "synthetic"})
         assert line is not None
         assert (line["source"], line["host"]) == ("live", "api.kurrentschrift.ink")
         assert "verified_category" not in line
@@ -360,10 +375,40 @@ class TestSourceAndHost:
         assert line is not None
         assert (line["source"], line["host"]) == ("synthetic", "other")
 
-    def test_through_the_edge_it_is_live(self) -> None:
-        line = _line("/styles", {"User-Agent": GOOGLEBOT})
+    def test_through_the_edge_it_is_live(self, monkeypatch) -> None:
+        monkeypatch.setattr(settings, "origin_secret", ORIGIN_SECRET)
+        line = _line("/styles", {"User-Agent": GOOGLEBOT, **EDGE})
         assert line is not None
         assert (line["source"], line["host"]) == ("live", "api.kurrentschrift.ink")
+
+    @pytest.mark.parametrize("presented", [None, "", "wrong", ORIGIN_SECRET[:-1] + "\xff"])
+    def test_the_api_host_without_the_edges_secret_is_synthetic(self, monkeypatch, presented) -> None:
+        """The API host is a domain mapping: a caller past Cloudflare sends that Host, and on the gate-exempt
+        `/health` (or anywhere while the gate is unarmed) could bring a verdict of its own. Only the edge's
+        X-Origin-Secret makes the read `live`."""
+        monkeypatch.setattr(settings, "origin_secret", ORIGIN_SECRET)
+        headers = {"User-Agent": GOOGLEBOT, "X-Verified-Bot-Category": "Search Engine Crawler"}
+        if presented is not None:
+            headers["X-Origin-Secret"] = presented
+        for path in ("/health", "/styles"):
+            line = _line(path, headers)
+            assert line is not None
+            assert line["source"] == "synthetic", (path, presented)
+
+    @pytest.mark.parametrize("configured", [None, ""])
+    def test_without_an_origin_secret_on_the_service_nothing_is_live(self, monkeypatch, configured) -> None:
+        monkeypatch.setattr(settings, "origin_secret", configured)
+        for headers in ({"User-Agent": GOOGLEBOT}, {"User-Agent": GOOGLEBOT, "X-Origin-Secret": ""}):
+            line = _line("/styles", headers)
+            assert line is not None
+            assert line["source"] == "synthetic"
+
+    def test_the_raw_run_app_origin_is_synthetic_even_with_the_edges_secret(self, monkeypatch) -> None:
+        """The deploy smoke carries the origin secret to pass the armed gate on the tag URL."""
+        monkeypatch.setattr(settings, "origin_secret", ORIGIN_SECRET)
+        line = _line("/styles", {"User-Agent": GOOGLEBOT, **EDGE}, host=RUN_APP)
+        assert line is not None
+        assert line["source"] == "synthetic"
 
     def test_on_a_proven_hop_nginx_says_where_the_crawler_came_from(self) -> None:
         line = _line("/seo-proxy/impressum", _hop(**{"X-Prerender-Source": "synthetic"}))
@@ -505,6 +550,42 @@ class TestTheMiddleware:
         get = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
         assert head.status == get.status == 200
         assert [line["method"] for line in machine_lines.lines] == ["GET"]
+        # Nothing written for the probe, so nothing claimed: nginx skips a HEAD itself.
+        assert "x-machine-read" not in head.headers
+        assert get.headers["x-machine-read"] == "1"
+
+    async def test_a_hop_answer_says_whether_its_line_was_written(self, api: Harness, machine_lines, production):
+        """nginx writes the hop line itself whenever this header is missing: exactly one line per hop."""
+        written = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
+        unproven = await api.client.request("GET", "/seo-proxy/impressum", headers={"User-Agent": GOOGLEBOT})
+        assert written.headers.get("x-machine-read") == unproven.headers.get("x-machine-read") == "1"
+        assert len(machine_lines.lines) == 2
+
+        from fastapi.responses import HTMLResponse
+
+        from api.routers import seo
+
+        failing = HTMLResponse("x", status_code=503)
+        with patch.object(seo, "_not_found", return_value=failing):
+            proven_5xx = await api.client.request("GET", "/seo-proxy/gibt-es-nicht", headers=_hop())
+            direct_5xx = await api.client.request("GET", "/seo-proxy/gibt-es-nicht", headers={"User-Agent": GOOGLEBOT})
+        # The proven hop's 5xx is nginx's to write: no line here, no header.
+        assert (proven_5xx.status, proven_5xx.headers.get("x-machine-read")) == (503, None)
+        # A direct caller's 5xx has no nginx behind it: written here, and said so.
+        assert (direct_5xx.status, direct_5xx.headers.get("x-machine-read")) == (503, "1")
+        assert [line["status"] for line in machine_lines.lines] == [200, 200, 503]
+
+    async def test_off_the_hop_nothing_is_claimed(self, api: Harness, machine_lines, production) -> None:
+        crawler = await api.client.request("GET", "/robots.txt", headers={"User-Agent": GOOGLEBOT})
+        browser = await api.client.request("GET", "/seo-proxy/impressum", headers={"User-Agent": BROWSER})
+        assert len(machine_lines.lines) == 2
+        assert "x-machine-read" not in crawler.headers
+        # A browser on /seo-proxy is a machine read by definition (nginx sends none there).
+        assert browser.headers.get("x-machine-read") == "1"
+
+    async def test_outside_production_nothing_is_claimed(self, api: Harness, machine_lines) -> None:
+        res = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
+        assert "x-machine-read" not in res.headers
 
     async def test_a_hop_without_a_valid_proof_is_synthetic(self, api: Harness, machine_lines, production) -> None:
         await api.client.request("GET", "/seo-proxy/impressum", headers=_hop(**{"X-Prerender-Proof": "forged"}))

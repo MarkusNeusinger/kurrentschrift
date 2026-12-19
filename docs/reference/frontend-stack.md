@@ -921,9 +921,13 @@ glaubt die API nginx' Kopien (`X-Prerender-Bot-Category`,
 `secret_matches()`; ohne Beweis — auch bei leerem oder fehlendem
 Geheimnis — ist der Abruf `synthetic`. Die Kante entfernt `X-Prerender-*`
 auf `api.kurrentschrift.ink` nicht; der Beweis ist dort der einzige
-Schutz. Ein `*.run.app`-Host ist `synthetic`. Einen 5xx auf einem
-bewiesenen Sprung schreibt nginx, nicht die API, damit nichts doppelt
-zählt.
+Schutz. Ein `*.run.app`-Host ist `synthetic`, und abseits des Sprungs zählt
+ein Abruf nur `live`, wenn er das `X-Origin-Secret` der Kante trägt — der
+API-Host ist ein Domain-Mapping, mit falschem Host auch an Cloudflare vorbei
+erreichbar. Jeder Sprung steht genau einmal da: schreibt die API die Zeile,
+meldet sie es mit `X-Machine-Read: 1` (nginx blendet den Header vor dem
+Crawler aus); fehlt die Meldung — gescheiterter Sprung, 5xx auf einem
+bewiesenen Sprung, Abweisung durch die Kante der API —, schreibt nginx.
 
 **Wohin.** Senke `machine-reads` (Filter
 `resource.type="cloud_run_revision" AND
@@ -944,7 +948,10 @@ also die Cache-MISSES; die SVG-Reads, die nur Assistenten anfragen,
 antworten `private, max-age=300` und zählen jeden Abruf (`api/http.py`
 `BROWSER_ONLY_CACHE`, Befund 2026-08-28: drei von vier
 Assistenten-Abrufen waren Edge-HITs). Von Cloudflare abgewiesene Anfragen
-sieht ebenfalls niemand.
+sieht ebenfalls niemand. `/seo-proxy/*` ist von Gate und Rate-Limit
+ausgenommen: ein direkter Aufrufer erzeugt dort ungedrosselt Zeilen
+(`synthetic`, je rund 400 Bytes) — hingenommen, der Preis ist
+Logging-Volumen.
 
 ### Schrift-Auslieferung (seit 2026-08-27)
 

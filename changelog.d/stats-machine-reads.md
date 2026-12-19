@@ -14,7 +14,11 @@
   — robots.txt, llms.txt, sitemap.xml, the SPA shell a crawler gets, the
   301s, the gate's 403 and a failed hop (`log_format machine_read` and the
   `$machine_*` maps in `app/nginx.conf`, `$machine_who` row for row equal to
-  `AI_AGENTS`). A HEAD probe is answered and written by neither. A Cloud
+  `AI_AGENTS`). A HEAD probe is answered and written by neither. On the
+  crawler hop the API answers `X-Machine-Read: 1` when it wrote the line, and
+  nginx writes every hop without that note itself (a failed hop, a refusal by
+  the API zone's edge), hiding the header from the crawler — one line per
+  hop. A Cloud
   Logging sink routes the lines to the `machine-reads` bucket and BigQuery;
   `api/telemetry/views/` holds the two views the owner runs after the merge.
   The third of the seven statistics PRs (`docs/proposals/statistik-seite.md`
@@ -28,7 +32,9 @@
   (`secret_matches()`), so an unset secret matches nothing and a byte above
   0x7f is a `synthetic` read, not a 500. Without the proof a hop read is
   `synthetic`; the edge does not strip these headers on the API host, so the
-  proof is the only guard there. `api/cloudbuild.yaml` attaches the secret
+  proof is the only guard there. Off the hop a read is `live` only with the
+  edge's `X-Origin-Secret`, since the API host is a domain mapping reachable
+  past Cloudflare. `api/cloudbuild.yaml` attaches the secret
   with the existing `--update-secrets` line.
 
 ### Changed
