@@ -861,81 +861,97 @@ portiert aus anyplot ([`statistik-seite.md`](../proposals/statistik-seite.md)
 Plausible selbst braucht dafür das Ziel `stayed_10s` und die Eigenschaften
 `input`, `actions` (Eigner-Schritt S11 im Plan).
 
-### Bot-Traffic auf einer zweiten Plausible-Site (seit 2026-08-28)
+### Maschinenlese-Zeilen statt Bot-Site (seit 2026-12-19)
 
 Wer die vorgerenderten Seiten liest, sieht die Besucher-Statistik nie —
-kein JavaScript, kein Plausible-Skript. Der Prerender-Pfad ist der eine
-Ort, an dem diese Abrufe sichtbar werden, und dort werden sie gezählt:
-**serverseitig, auf der zweiten Plausible-Site `bots.kurrentschrift.ink`**
-(nach anyplots Vorbild, Glossar „Bot-Site"). Die Middleware
-`record_bot_fetch` (`api/main.py`) meldet jeden `/seo-proxy`-Abruf an
-`api/analytics.py`, das den User-Agent gegen die mit anyplot wortgleiche
-Taxonomie `AI_AGENTS` hält und ein Event `bot_fetch` mit `assistant`,
-`kind`, `path` und `status` an Plausibles Events-API schickt —
-Fire-and-forget, nie im Antwortpfad. Eine Middleware statt einer
-Router-Dependency, weil nur sie den STATUS sieht: Eine 404 wird als 404
-aufgezeichnet, nicht als Seitenaufruf.
+kein JavaScript, kein Plausible-Skript. Gezählt wird darum am Server:
+**eine inhaltsfreie JSON-Zeile je Maschinen-Anfrage** (Glossar
+„Maschinenlese-Zeile", Bauplan
+[`statistik-seite.md`](../proposals/statistik-seite.md) §4, Port von
+anyplots Endstand). Sie ersetzt die Plausible-Bot-Site
+`bots.kurrentschrift.ink` (2026-08-28 bis 2026-12-19, Glossar „Bot-Site"):
+die sah nachweislich fast nichts (18 Events in 14 Tagen, Plausible
+verwirft Rechenzentrums-Adressen), bekam die Crawler-IP und schickte mit
+`asset_fetch.key` den angefragten Worttext an einen Dritten. Ihre
+Historie ist ohne Export aufgegeben (Eigner, 2026-12-19).
 
-Drei Dinge lassen die Events schweigend verschwinden — alle drei am
-2026-08-28 live nachgestellt:
+**Wer schreibt.** Wer antwortet:
 
-- **Ein Bot-User-Agent.** Plausible verwirft jedes Event, dessen UA es
-  als Bot erkennt — jeden UA auf diesem Pfad. Darum laufen die Events
-  unter `kurrentschrift-server/1.0`; die Identität steckt in den Props.
-- **Eine Hosting-IP als Besucher.** Probe-Events mit `X-Forwarded-For`
-  aus Google-Cloud-Bereichen (`34.90.1.1`, `35.204.1.1`) kamen nie an,
-  dieselben Events mit einer Heim- oder GitHub-IP sofort. Auf dem
-  Crawler-Pfad (Cloud-Run-App → Cloudflare → API) ist `cf-connecting-ip`
-  aber genau die Google-Egress-IP des App-Containers — von zwanzig
-  Crawler-Abrufen zählte einer. Darum reicht nginx den Crawler in
-  `X-Forwarded-For` durch (`@seo_proxy`, `$proxy_add_x_forwarded_for`),
-  und `api/request_context.py::visitor_ip` nimmt die ERSTE gültige
-  weitergeleitete Adresse VOR `cf-connecting-ip` (anders als anyplot;
-  für direkte Clients hinter Cloudflare sind beide dieselbe Adresse).
-- **Der Edge-Cache.** Cloudflare cacht die Antworten des API-Hosts per
-  Regel; `/seo-proxy` antwortete `s-maxage=86400` und lieferte
-  `cf-cache-status: HIT` — ein gecachter Abruf erreicht die zählende
-  Middleware nie. `/seo-proxy` antwortet deshalb `private, no-store`;
-  der Crawler bezahlt den API-Roundtrip für eine 8-KB-Datei, das ist
-  der Preis der Zählung.
+- **Die API** über die Middleware `record_machine_read` (`api/main.py`,
+  innerhalb des Origin-Gates, an der Stelle der früheren
+  `record_bot_fetch`) und `api/machine_reads.py`: jede Anfrage mit einem
+  von drei Zeichen — UA in `AI_AGENTS` (`api/analytics.py`, mit anyplot
+  wortgleich), ein Urteil in `X-Verified-Bot-Category`, oder der Pfad
+  `/seo-proxy/*`. Ein Browser zeigt keins davon und schreibt nichts. Eine
+  Middleware statt einer Router-Dependency, weil nur sie den STATUS sieht:
+  eine 404 steht als 404 in der Zeile, nicht als Seitenaufruf.
+- **nginx** dasselbe Schema für das, was es allein beantwortet —
+  `robots.txt`, `llms.txt`, `sitemap.xml`, die Hülle für einen nicht
+  vorgerenderten Crawler, `/lehrbuch` und die Schrägstrich-301, die 403 des
+  Site-Gates — und für einen Sprung, der mit 5xx scheiterte
+  (`log_format machine_read`, `access_log … if=$log_machine_read` auf
+  http-Ebene, die Maps `$machine_*` in `app/nginx.conf`; `$machine_who`
+  wiederholt `AI_AGENTS` Zeile für Zeile). Statische Dateien nie.
 
-Aktiv ist die Meldung nur in Produktion (`ENVIRONMENT=production`, wie
-Cloud Run es setzt); `BOT_ANALYTICS=true|false` überschreibt — ein
-Dev-Lauf schreibt nie auf die Live-Bot-Site. Auf der Bot-Site liegen
-außerdem ein paar Events mit `assistant=probe` vom 2026-08-28 — die
-Nachstellung oben; im Dashboard herausfiltern, nicht wundern.
+Ein HEAD-Vorabruf wird beantwortet, aber von keinem der beiden
+geschrieben (anders als anyplot, wo er als GET zählt): `HeadAsGetMiddleware`
+sitzt darum innen. Geschrieben wird nur in Produktion
+(`settings.is_production`); der Zähl-Teil ist ganz in `try/except`, ein
+Fehler beim Urteil oder beim Schreiben ändert die Antwort nie.
 
-**Zweites Event `asset_fetch`** (seit 2026-08-28): Was Assistenten
-über die API konkret ABRUFEN — einen Buchstaben als Bild
-(`/write/glyphs/{key}.svg`) oder JSON, ein Wort als Bild
-(`/write/word.svg?text=`) oder JSON, den gemeinfreien Tafel-Ausschnitt
-(`/bboxes/{key}/crop`) — meldet dieselbe Middleware mit `asset`
-(`glyph_svg` · `glyph_json` · `word_svg` · `word_json` · `crop`),
-`source` (Quellen-Id) und `key` (glyph_key bzw. der angefragte Text,
-auf 80 Zeichen gekappt) neben `assistant`, `kind`, `status`
-(`api/analytics.py::classify_asset`, `track_asset_fetch`). Nur die
-Einzel-Routen zählen; Batch-Read und Inventar sind Sache der SPA — und
-ein Browser-UA kommt ohnehin nie bis hierher, sodass die Abrufe der
-eigenen Besucher (Federprobe, Quiz-Crops) die Bot-Zahlen nicht
-verfälschen. Damit lässt sich im Dashboard lesen, welche Buchstaben und
-Wörter Assistenten wie oft zeigen wollten — mit einer Einschränkung: Die
-JSON-Reads und der Crop bleiben am Edge gecacht (die Tafel, das
-Hero-Wort und das Quiz hängen daran), ein Edge-HIT erreicht die
-Middleware nicht, ihre Zahl sind also die Cache-MISSES (erster Abruf je
-Asset und Edge-TTL). Die SVG-Reads, die nur Assistenten anfragen,
-antworten `private, max-age=300` (Browser-Cache, kein Edge) und zählen
-jeden Abruf (`api/http.py` `BROWSER_ONLY_CACHE`, Befund 2026-08-28:
-drei von vier Assistenten-Abrufen waren Edge-HITs und fehlten).
+**Die Zeile.** `log_type="machine_read"`, `schema`, `writer` (`api` ·
+`nginx`), `service`, `revision`, `source` (`live` · `synthetic`),
+`line_id`, `assistant`, `kind`, `verified_category`, `surface` (`page` ·
+`shell` · `asset` · `og` · `machine_file` · `api` · `other`), `route`
+(geschlossene Namen: die zehn Seiten, `lehrbuch`, die öffentlichen
+API-Routen, die Maschinen-Dateien), `host`, `method`, `status`, und nur
+auf einer bedienten Antwort (2xx/304) die geschlossenen Ids `source_id`
+(die Tafel) und `glyph_key`. **Nie** IP, User-Agent, Referer, Query,
+Roh-Pfad, Rumpf, der Sprung-Beweis — und nie das angefragte Wort:
+`/write/word` steht als Routenname da, der Text wird nicht einmal gelesen.
+Die Zeile geht über einen eigenen, nicht propagierenden Logger nackt nach
+stdout, damit Cloud Run sie als `jsonPayload` ablegt.
 
-Auf der Plausible-Seite braucht die Site `bots.kurrentschrift.ink` die
-Ziele `bot_fetch` und `asset_fetch` (Custom Events) und die
-registrierten Properties `assistant`, `kind`, `path`, `status` sowie
-`asset`, `source`, `key` — ohne Registrierung kommen die Events an,
-lassen sich aber nicht aufschlüsseln. Die Site hat KEIN
-Tracking-Skript und zeigt darum „Setup pending" — erwartet, kein
-Fehler. `kind` ist die Eigenschaft, nach der man filtert:
-`user_directed` ist ein Leser, alles andere ein Korpus-Bau. Erst nach
-`status` filtern, dann lesen.
+**Urteil und Herkunft** (`api/verdict.py`): `X-Verified-Bot-Category` von
+der Kante (Transform-Rule, Cloudflares Kategorie oder `verified` aus dem
+Free-Plan-Regelpaar; unbekannte Strings werden `other`). Auf `/seo-proxy/*`
+glaubt die API nginx' Kopien (`X-Prerender-Bot-Category`,
+`X-Prerender-Source`, `X-Forwarded-Host`) nur mit gültigem
+`X-Prerender-Proof` = `SEO_HOP_SECRET`, zeitkonstant über
+`secret_matches()`; ohne Beweis — auch bei leerem oder fehlendem
+Geheimnis — ist der Abruf `synthetic`. Die Kante entfernt `X-Prerender-*`
+auf `api.kurrentschrift.ink` nicht; der Beweis ist dort der einzige
+Schutz. Ein `*.run.app`-Host ist `synthetic`, und abseits des Sprungs zählt
+ein Abruf nur `live`, wenn er das `X-Origin-Secret` der Kante trägt — der
+API-Host ist ein Domain-Mapping, mit falschem Host auch an Cloudflare vorbei
+erreichbar. Jeder Sprung steht genau einmal da: schreibt die API die Zeile,
+meldet sie es mit `X-Machine-Read: 1` (nginx blendet den Header vor dem
+Crawler aus); fehlt die Meldung — gescheiterter Sprung, 5xx auf einem
+bewiesenen Sprung, Abweisung durch die Kante der API —, schreibt nginx.
+
+**Wohin.** Senke `machine-reads` (Filter
+`resource.type="cloud_run_revision" AND
+resource.labels.service_name=("kurrentschrift-api" OR "kurrentschrift-app")
+AND jsonPayload.log_type="machine_read"`) → Log-Bucket `machine-reads`
+(`europe-west4`, 3650 Tage) → verknüpftes Dataset
+`kurrentschrift.machine_reads_logs` → Views `kurrentschrift.machine_reads`
+(`api/telemetry/views/01_reads.sql`, `02_daily.sql`; die Publikums-Faltung
+`AUDIENCE_SQL` steht wortgleich in `api/machine_reads.py`). `_Default`
+schließt dieselben Zeilen aus. Gelesen wird erst mit PR 5 des Plans.
+
+**Blinde Flecken.** Kanten-Treffer aus dem Cache erreichen keinen
+Schreiber: `/seo-proxy` antwortet darum `private, no-store` (Befund
+2026-08-28: `cf-cache-status: HIT` und ein gezählter von zwanzig
+Abrufen). Bei den Einzel-Assets bleiben die JSON-Reads und der Crop am
+Edge gecacht (Tafel, Hero-Wort und Quiz hängen daran), ihre Zahl sind
+also die Cache-MISSES; die SVG-Reads, die nur Assistenten anfragen,
+antworten `private, max-age=300` und zählen jeden Abruf (`api/http.py`
+`BROWSER_ONLY_CACHE`, Befund 2026-08-28: drei von vier
+Assistenten-Abrufen waren Edge-HITs). Von Cloudflare abgewiesene Anfragen
+sieht ebenfalls niemand. `/seo-proxy/*` ist von Gate und Rate-Limit
+ausgenommen: ein direkter Aufrufer erzeugt dort ungedrosselt Zeilen
+(`synthetic`, je rund 400 Bytes) — hingenommen, der Preis ist
+Logging-Volumen.
 
 ### Schrift-Auslieferung (seit 2026-08-27)
 

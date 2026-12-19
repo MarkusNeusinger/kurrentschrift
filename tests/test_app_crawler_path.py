@@ -345,8 +345,9 @@ def test_the_verdict_travels_only_beside_a_live_read() -> None:
     proof; only through the edge has the Transform Rule overwritten or removed it."""
     source, entries = _map("hop_bot_category")
     assert source == "$machine_source"
-    assert dict(entries) == {"default": "", "live": "$http_x_verified_bot_category"}
-    assert evaluate("hop_bot_category", "live") == "$http_x_verified_bot_category"
+    # The closed list of tests/test_machine_reads_nginx.py, never the raw header (PR 3 closed it).
+    assert dict(entries) == {"default": "", "live": "$machine_category"}
+    assert evaluate("hop_bot_category", "live") == "$machine_category"
     for host in (EDGE_HOST, *RUN_APP_HOSTS):
         # A client-sent verdict on any read that is not live: the category nginx forwards is empty, i.e. no header.
         source_value = evaluate("machine_source", f"0:{host}")

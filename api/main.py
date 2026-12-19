@@ -25,7 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 
-from api.analytics import classify_asset, track_asset_fetch, track_bot_fetch  # noqa: E402
+from api import machine_reads  # noqa: E402
 from api.body_bounds import BODY_BOUNDS  # noqa: E402
 from api.body_limit import BodyLimitMiddleware, rules_for  # noqa: E402
 from api.http import NO_STORE, no_query_string_body  # noqa: E402
@@ -54,6 +54,7 @@ from api.routers import (  # noqa: E402
     write_router,
 )
 from api.security_headers import SECURITY_HEADERS_STR, SecurityHeadersMiddleware  # noqa: E402
+from api.verdict import is_hop_path  # noqa: E402
 from api.version import APP_VERSION  # noqa: E402
 from core.config import settings  # noqa: E402
 from core.database import close_db, init_db, is_db_configured  # noqa: E402
@@ -79,9 +80,9 @@ class HeadAsGetMiddleware:
     what HEAD promises.
 
     Placement differs from anyplot's, deliberately: this app is wrapped as the
-    INNERMOST user middleware, so the analytics middleware above it still sees
-    the real `HEAD` and does not count a probe as a page read or an asset
-    fetch. anyplot wraps outermost because it has no such counter.
+    INNERMOST user middleware, so the machine-read middleware above it still
+    sees the real `HEAD` and writes no line for a probe (api/machine_reads.py).
+    anyplot wraps outermost, so its lines record a HEAD as the GET it becomes.
     """
 
     def __init__(self, app):
@@ -210,7 +211,7 @@ async def validation_error(request: Request, exc: RequestValidationError) -> Res
 # PREPENDS — the last one added is the outermost. Reading the calls below from
 # the bottom up gives the order a request actually travels:
 #
-#   forwarded scheme → CORS → security headers → origin gate → bot counter →
+#   forwarded scheme → CORS → security headers → origin gate → machine reads →
 #   gzip → rate limit → body bound → HEAD-as-GET → router
 #
 # Every position in it is load-bearing:
@@ -227,10 +228,16 @@ async def validation_error(request: Request, exc: RequestValidationError) -> Res
 #   from the bound carry `nosniff` too — those are JSON bodies handed to a
 #   browser like any other (api/security_headers.py).
 # * The origin gate directly inside CORS: a caller that never came through the
-#   edge is refused before ANY of the work below runs. That includes the bot
-#   counter — otherwise a direct caller with a crawler User-Agent would turn
-#   each of its own refusals into an outbound Plausible request, unthrottled,
-#   because the rate limiter sits further in (Copilot review, PR #493).
+#   edge is refused before ANY of the work below runs. That includes the
+#   machine-read lines — otherwise a direct caller with a crawler User-Agent
+#   would turn each of its own refusals into a line in the bucket, unthrottled,
+#   because the rate limiter sits further in (Copilot review, PR #493, when the
+#   counter still sent a Plausible request each time). That holds for every
+#   gated path, NOT for the two exempt ones: `/health` and `/seo-proxy/*` pass
+#   both the gate and the rate limiter, so a direct caller can still write
+#   `/seo-proxy` lines without limit. Accepted (statistics plan §4, „Kosten"):
+#   each line is ~400 bytes, `synthetic` without the hop proof, and never
+#   counted in public — the cost is Cloud Logging volume, nothing else.
 # * The rate limiter outside HeadAsGet, so a HEAD probe spends a token exactly
 #   like the GET it stands for.
 # * The body bound directly inside the rate limiter, with only the HEAD rewrite
@@ -252,36 +259,36 @@ app.add_middleware(RateLimitMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 
 
-# Record which AI or search agent requested which page. A middleware rather
-# than a router dependency: a dependency runs BEFORE the handler and cannot
-# see the response, so every 404 would be recorded as a successful read. The
-# status matters — an assistant asking for a URL that does not exist is a
+# Write which machine read what, one content-free line per request
+# (api/machine_reads.py, docs/proposals/statistik-seite.md §4). A middleware
+# rather than a router dependency: a dependency runs BEFORE the handler and
+# cannot see the response, so every 404 would be recorded as a successful read.
+# The status matters — an assistant asking for a URL that does not exist is a
 # signal worth keeping, it just is not a page view.
 @app.middleware("http")
-async def record_bot_fetch(request: Request, call_next):
-    """Report crawler page requests (/seo-proxy) and single-asset fetches (a
-    letter or word as image/JSON, a chart crop) to the bot site.
+async def record_machine_read(request: Request, call_next):
+    """Write the machine-read line of a request the API answered; a person's request writes nothing.
 
-    Requests, not reads: the status is recorded rather than filtered on. The
-    machine files (/robots.txt), the inventory and the batch reads are not
-    recorded.
+    Production only, and inert everywhere else: a dev run and the test suite
+    must not write into the stream the log sink reads. Requests, not reads: the
+    status is on the line rather than filtered on. Synchronous and local — one
+    `logger.info` to stdout, no task and no network call. A handler that raises
+    reaches the client as the registered handler's 500, built outside this
+    stack, so its line is written here as a 500 before the exception travels on.
+    `machine_reads.record` swallows every failure of its own, so the counting
+    can never change or break the response. On a hop path the response says
+    whether its line was written (`X-Machine-Read`), so nginx writes the line
+    of every hop the API did not — one line per hop, never two, never none.
     """
-    response: Response = await call_next(request)
-    path = request.url.path
-    if path.startswith("/seo-proxy"):
-        # The public URL, never this router's internal prefix. A HEAD probe
-        # (link checkers, crawlers before the GET) is answered but not counted
-        # — it fetches no page, and counting it would double the read.
-        if request.method == "GET":
-            track_bot_fetch(request, path.removeprefix("/seo-proxy").rstrip("/") or "/", response.status_code)
-        return response
-    asset = classify_asset(path, request.query_params.get("text"))
-    # Same rule as the page reads above: a HEAD probe fetches no bytes and is
-    # not a read. It reaches a route at all only since HeadAsGetMiddleware, so
-    # without this line the new 200s would inflate the asset counts.
-    if asset is not None and request.method == "GET":
-        kind, source, key = asset
-        track_asset_fetch(request, asset=kind, source=source, key=key, status=response.status_code)
+    if not settings.is_production:
+        return await call_next(request)
+    try:
+        response: Response = await call_next(request)
+    except Exception:
+        machine_reads.record(request, 500)
+        raise
+    if machine_reads.record(request, response.status_code) and is_hop_path(request.url.path):
+        response.headers[machine_reads.WRITTEN_HEADER] = "1"
     return response
 
 

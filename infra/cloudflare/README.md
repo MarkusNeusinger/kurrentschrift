@@ -134,13 +134,15 @@ one rule with a pair that again covers every request together:
 No code depends on which of the two is live: the API's category list (PR 3)
 is Cloudflare's strings plus `verified`.
 
-**Who reads it.** Nothing yet. The site's nginx copies it on its hop to the API
-as `X-Prerender-Bot-Category` (`app/nginx.conf` `@seo_proxy`) — only for a
-read that counts `live`, since off the edge the caller writes the header
-itself — because the rule
-also fires on that hop — the app container is no verified bot — and removes
-the header there; the API reads both in the plan's PR 3. The apex Worker
-deletes both, since its subrequest skips this rule (see [The Worker](#the-worker)).
+**Who reads it.** The machine-read lines (plan §4): the API reads it in
+`api/verdict.py`, and the site's nginx writes it into its own lines as the
+closed `$machine_category`. nginx also copies it on its hop to the API as
+`X-Prerender-Bot-Category` (`app/nginx.conf` `@seo_proxy`) — only for a read
+that counts `live`, since off the edge the caller writes the header itself —
+because the rule also fires on that hop — the app container is no verified
+bot — and removes the header there; the API believes that copy only beside a
+valid `X-Prerender-Proof`. The apex Worker deletes both, since its subrequest
+skips this rule (see [The Worker](#the-worker)).
 
 ## Deploying
 

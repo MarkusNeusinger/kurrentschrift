@@ -1,6 +1,6 @@
 # Crawler-Richtlinie — Suchmaschinen und KI-Agenten
 
-> **Status (2026-12-10): lebend.** Politik-Quelle zu `app/public/robots.txt`
+> **Status (2026-12-19): lebend.** Politik-Quelle zu `app/public/robots.txt`
 > (die Datei verweist im Kopf hierher), `llms.txt` und der `robots.txt`
 > des API-Hosts (`api/routers/seo.py`); jede Änderung an diesen Dateien
 > oder an der Cloudflare-Durchsetzung zieht hier nach. Am 2026-08-28 ist
@@ -299,15 +299,39 @@ Protokolls: 10 000 URLs je Aufruf); ein Diff-auf-Routen-Mapping wie bei
 anyplot wäre mehr Code, als die Seite Routen hat. Empfehlung der Bing
 Webmaster Tools; kostenlos.
 
-Und weil die Abrufe dort sichtbar sind, werden sie dort gezählt: Jeder
-`/seo-proxy`-Abruf eines bekannten Agenten landet als Event `bot_fetch`
-auf der **zweiten Plausible-Site `bots.kurrentschrift.ink`** — nie auf
-der Besucher-Site — mit Anbieter (`assistant`), Grund (`kind`:
-`user_directed` ist ein Mensch, der seinen Assistenten bat, die Seite zu
-öffnen; `index`/`search`/`training`/`seo` sind Korpus-Bau), Pfad und Status
-(Glossar „Bot-Site", [`frontend-stack.md`](frontend-stack.md) §6). Das
-ist die Messung zur Politik: ob die Öffnung (§2) Leser bringt, steht
-in `kind=user_directed`, nicht in der Besucherstatistik.
+Und weil die Abrufe dort sichtbar sind, werden sie dort gezählt — seit
+2026-12-19 als **Maschinenlese-Zeile** (Glossar), nicht mehr auf der
+Plausible-Bot-Site `bots.kurrentschrift.ink` (abgelöst, sie sah
+nachweislich fast nichts und bekam Crawler-IP und eingegebene Wörter).
+Wer antwortet, schreibt: die API je Maschinen-Anfrage, die sie beantwortet
+— jeder `/seo-proxy`-Abruf, die Einzel-Assets, die öffentlichen
+Lese-Routen (`api/machine_reads.py`) —, nginx dasselbe Schema für das, was
+es allein beantwortet: `robots.txt`, `llms.txt`, `sitemap.xml`, die Hülle
+für einen nicht vorgerenderten Crawler, die 301er, die 403 des Site-Gates
+und einen Sprung, der mit 5xx scheiterte (`log_format machine_read` in
+`app/nginx.conf`). Eine Zeile ist eine inhaltsfreie JSON-Zeile mit
+Anbieter (`assistant`), Grund (`kind`: `user_directed` ist ein Mensch, der
+seinen Assistenten bat, die Seite zu öffnen; `index`/`search`/`training`/
+`seo` sind Korpus-Bau), Cloudflares Urteil (`verified_category`), Herkunft
+(`live`/`synthetic`), Fläche, geschlossenem Routennamen und Status — nie
+IP, User-Agent, Query, Roh-Pfad oder ein angefragtes Wort. Eine Log-Senke
+legt sie in den Bucket `machine-reads` (zehn Jahre), BigQuery liest sie
+über `kurrentschrift.machine_reads_logs`
+([`statistik-seite.md`](../proposals/statistik-seite.md) §4,
+[`frontend-stack.md`](frontend-stack.md) §6). Einen HEAD-Vorabruf
+schreibt keiner der beiden. Das ist die Messung zur Politik: ob die
+Öffnung (§2) Leser bringt, steht in `kind=user_directed`, nicht in der
+Besucherstatistik.
+
+**Urteil und Sprung.** Ob Cloudflare einen Abrufer als den bestätigt,
+der er zu sein behauptet, sagt eine Transform-Rule der Zone in
+`X-Verified-Bot-Category` (Cloudflares Kategorie oder, mit dem
+Free-Plan-Regelpaar, `verified`). Auf dem Sprung von nginx zur API trägt
+nginx das Urteil als Kopie mit, dazu `live`/`synthetic` und den Beweis
+`X-Prerender-Proof` = `SEO_HOP_SECRET`; die API glaubt die Kopien nur mit
+gültigem Beweis (`api/verdict.py`), sonst zählt der Abruf `synthetic`.
+Die eigenen Proben (`bot-serving-check.yml`, der Deploy-Smoke) laufen
+über `*.run.app` und zählen darum nie öffentlich.
 
 ## 4 · Was in Cloudflare zu tun ist
 

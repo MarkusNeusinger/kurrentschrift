@@ -1,6 +1,6 @@
 # Write-API — die öffentlichen Render-Endpunkte
 
-> **Status (2026-08-03): lebend.** Beschreibt die ausgelieferten
+> **Status (2026-12-19): lebend.** Beschreibt die ausgelieferten
 > `/write/*`-Endpunkte; jede Änderung an `api/routers/write.py` (inkl.
 > `compose_word_payload`), `core/shaping.py`, `core/compose.py`, dem
 > Render-Payload, den Cache-Headern oder der Retry-Politik in
@@ -30,7 +30,7 @@ deshalb schnell genug für Cache-Control + gzip.
 | `GET /sources/{id}/write/glyphs/{glyph_key}.svg` | Derselbe Buchstabe als **SVG-Bild** (`image/svg+xml`, seit 2026-08-28): die Silhouetten-Ringe des Payloads als `<path fill-rule="evenodd">` auf der Lineatur der Schrift (Grundlinie durchgezogen, Mittellinie gestrichelt, Ober-/Unterlinie gepunktet), Viewbox in Template-Einheiten (Mittellänge = 1) — jeder Buchstabe einer Schrift steht damit auf derselben Lineatur im selben Maßstab. Für Clients, die die SPA nicht ausführen (ein Assistent, der zeigen soll, wie das Sütterlin-e aussieht): dieselbe Geometrie wie das JSON, derselbe Vorbehalt — aber nur Browser-Cache, kein Edge (`BROWSER_ONLY_CACHE`, siehe unten). `api/glyph_svg.py`; in der Router-Reihenfolge VOR dem JSON-Einzel-Read deklariert, weil `{glyph_key}` sonst `e.svg` als Key schluckt. 404 wie das JSON |
 | `GET /sources/{id}/write/word?text=…` | Ein ganzes Wort/eine Zeile, serverseitig komponiert |
 | `GET /sources/{id}/write/word.svg?text=…` | Dasselbe Wort als **SVG-Bild** (seit 2026-08-28): die Draw-Items der Komposition — Buchstaben-Silhouetten gefüllt (`evenodd`), generierte Übergänge als gestrichene Mittellinie mit ihrer konstanten Breite und runden Kappen, genau wie `WrittenWord` im Browser — auf der Lineatur der Schrift; `bounds`/`guides` aus der Komposition. Gleicher Eingabevertrag wie `/word` (`_normalized_text`: NFC, trim, ≤ 160 Zeichen → 422). Buchstaben ohne Canonical bleiben Lücken; ein Text, aus dem sich NICHTS schreiben lässt, antwortet **404** mit den fehlenden Keys statt eines leeren Bildes. `api/glyph_svg.py::word_svg` |
-| `GET /sources/{id}/write/word/{text}` · `…/word/{text}.svg` | Die **Pfad-Form** der beiden Wort-Reads (seit 2026-09-18): der Text als letztes Pfadsegment statt als `?text=` — gleiche Antwort, gleicher Vertrag, gleiche Cache-Header, gleicher enger Bucket. Für Clients, die den Query-String verlieren (Glossar „Query-String-Verlust“). `{text}.svg` VOR `{text}` deklariert, wie bei den Glyphen — deshalb ist `.svg` am Ende immer die Bildform (`/word/report.svg` = das Bild von „report“), und ein Text, der auf `.svg` endet oder einen Schrägstrich enthält, bleibt der Query-Form vorbehalten; die Bot-Telemetrie (`classify_asset`) zählt beide Formen unter denselben Assets |
+| `GET /sources/{id}/write/word/{text}` · `…/word/{text}.svg` | Die **Pfad-Form** der beiden Wort-Reads (seit 2026-09-18): der Text als letztes Pfadsegment statt als `?text=` — gleiche Antwort, gleicher Vertrag, gleiche Cache-Header, gleicher enger Bucket. Für Clients, die den Query-String verlieren (Glossar „Query-String-Verlust“). `{text}.svg` VOR `{text}` deklariert, wie bei den Glyphen — deshalb ist `.svg` am Ende immer die Bildform (`/word/report.svg` = das Bild von „report“), und ein Text, der auf `.svg` endet oder einen Schrägstrich enthält, bleibt der Query-Form vorbehalten |
 
 Alle sieben sind **öffentliche Reads** (kein Admin-Gate). Die vier
 JSON-Reads tragen den geteilten Cache-Header (`api/http.py`
@@ -39,11 +39,14 @@ Template-Geometrie ändert sich nur durch einen Admin-Re-Trace, dann gilt
 das dokumentierte Stale-Fenster von bis zu einem Tag am CDN). Die drei
 **SVG-Reads** tragen `BROWSER_ONLY_CACHE` (`private, max-age=300`) —
 Browser ja, Edge nein: Cloudflare cacht diesen Host per Regel, und ein
-Edge-HIT erreicht die zählende Middleware (`asset_fetch`,
-[`frontend-stack.md`](frontend-stack.md) §6) nie; am 2026-08-28 waren
+Edge-HIT erreicht die zählende Middleware nie; am 2026-08-28 waren
 drei von vier Assistenten-Abrufen genau solche HITs. Die SPA fragt die
 SVGs nie an, also verliert nichts Menschliches den Edge-Cache. Der Admin
 behält den ungecachten `/diagnostic`.
+
+**Zählung** (seit 2026-12-19): Ein Crawler-Abruf schreibt eine
+Maschinenlese-Zeile ([`frontend-stack.md`](frontend-stack.md) §6) —
+**nie mit dem angefragten Wort**.
 
 **Der 422 ohne Query-String** (seit 2026-09-18): Kommt eine Anfrage GANZ ohne
 Query-String an und sind alle Validierungsprobleme fehlende Query-Parameter,

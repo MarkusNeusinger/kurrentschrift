@@ -58,8 +58,15 @@ export const impressum = {
     // is written to the log and follows the log's thirty days. A blanket
     // „nach dreißig Tagen" would have covered two stores it does not fit
     // (Copilot review, #507).
+    //
+    // The machine-read sentence (2026-12, statistik-seite.md §8.2, PR 3)
+    // describes api/machine_reads.py and the nginx `machine_read` line: no IP,
+    // no user agent, never a typed word (the /write/word text is not even
+    // read) — vendor, kind, the page or the letter, the status and
+    // Cloudflare's verdict, in the `machine-reads` bucket in europe-west4 with
+    // a retention of 3650 days. The link-share sentence joins with PR 4.
     data:
-      'Zweierlei fällt beim Besuch trotzdem an. Der Server schreibt jeden Abruf mit: IP-Adresse, Seite, Browser-Kennung. Diese Protokolle löschen sich nach dreißig Tagen von selbst. Damit die Seite nicht durch schiere Menge lahmgelegt wird, zählt er außerdem mit, wie viele Anfragen von einer Adresse kommen — dieser Zähler steht allein im Arbeitsspeicher und ist mit dem nächsten Neustart fort. Und er nimmt die Sicherheitsmeldungen entgegen, die der Browser schickt, wenn auf einer Seite etwas Unerlaubtes geladen würde; sie landen im selben Protokoll und verschwinden mit ihm.',
+      'Einiges fällt beim Besuch trotzdem an. Der Server schreibt jeden Abruf mit: IP-Adresse, Seite, Browser-Kennung. Diese Protokolle löschen sich nach dreißig Tagen von selbst. Damit die Seite nicht durch schiere Menge lahmgelegt wird, zählt er außerdem mit, wie viele Anfragen von einer Adresse kommen — dieser Zähler steht allein im Arbeitsspeicher und ist mit dem nächsten Neustart fort. Und er nimmt die Sicherheitsmeldungen entgegen, die der Browser schickt, wenn auf einer Seite etwas Unerlaubtes geladen würde; sie landen im selben Protokoll und verschwinden mit ihm. Liest ein Programm eine Seite — eine Suchmaschine, ein KI-Assistent, ein anderer Crawler —, schreibt der Server dazu eine Zeile ohne IP-Adresse, ohne Browser-Kennung und nie mit eingegebenen Wörtern: nur Zeitpunkt, Anbieter, Art, welche Seite oder welcher Buchstabe abgerufen wurde, die Antwort und ob Cloudflare den Abrufer als den bestätigt hat, der er zu sein behauptet. Diese Zeilen liegen bei Google Cloud in den Niederlanden und werden nach zehn Jahren gelöscht. In keiner dieser Zahlen steckt eine Person.',
     // NOT „kein fremdes Script": `/js/script.js` IS Plausible's script, only
     // served from this domain (app/index.html, security-headers.conf). The
     // proxy changes the request's origin, not the script's provenance — so the
@@ -78,10 +85,15 @@ export const impressum = {
     analyticsUrl: 'https://plausible.io/kurrentschrift.ink',
     analyticsAfterLink: ' — wer mag, sieht genau das, was ich sehe.',
     // „Das alles" would have swept Plausible into this project's own stack;
-    // it is a separate managed service the API sends events to, EU-hosted but
-    // not in europe-west4 (Copilot review, #507).
+    // it is a separate managed service, EU-hosted but not in europe-west4
+    // (Copilot review, #507). The API no longer sends it anything: the bot
+    // site is retired (2026-12-19). „Google Cloud in den Niederlanden" covers
+    // the machine-read evaluation too (Cloud Logging bucket and BigQuery, both
+    // europe-west4). The verdict sentence (statistik-seite.md §8.2) is the
+    // Transform Rule that sets X-Verified-Bot-Category: the category is kept,
+    // nothing else Cloudflare knows about the request.
     hosting:
-      'Die Seite selbst läuft auf Google Cloud in den Niederlanden; davor liegt Cloudflare als Schutzschicht — ein weltweites Netz, das Besucher aus Europa in aller Regel über europäische Standorte bedient. Plausible ist ein eigener Dienst und zählt auf seinen eigenen Servern in der EU.',
+      'Die Seite selbst läuft auf Google Cloud in den Niederlanden; davor liegt Cloudflare als Schutzschicht — ein weltweites Netz, das Besucher aus Europa in aller Regel über europäische Standorte bedient. Cloudflare sagt der Seite bei jeder Anfrage, ob sie von einem Programm kommt, das es als bekannten Bot bestätigt hat, und von welcher Art; behalten wird nur dieses Urteil. Plausible ist ein eigener Dienst und zählt auf seinen eigenen Servern in der EU.',
     // The author's sentence VERBATIM, with the legal basis added as a short
     // aside rather than rewritten into it — the first attempt reworded his
     // line, which the PR body still claimed was untouched (Copilot review,

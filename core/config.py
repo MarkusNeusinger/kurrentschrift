@@ -53,19 +53,15 @@ class Settings(BaseSettings):
     # `PRERENDER_DIR` overrides it (tests point it at a temp dir).
     prerender_dir: Path = REPO_ROOT / "app" / "prerender"
 
-    # ------------------------------------------------------------------ Bot analytics
-    # Crawler page reads (the /seo-proxy path) are reported server-side to a
-    # SECOND Plausible site, never the human one (api/analytics.py). On by
-    # default only in production — a dev run must not write to the live bot
-    # site; `BOT_ANALYTICS=true|false` overrides either way.
-    plausible_bots_domain: str = "bots.kurrentschrift.ink"
-    bot_analytics: bool | None = None
-
-    @property
-    def bot_analytics_enabled(self) -> bool:
-        if self.bot_analytics is not None:
-            return self.bot_analytics
-        return self.environment == "production"
+    # ------------------------------------------------------------------ Crawler hop proof
+    # The secret the site's nginx sends as `X-Prerender-Proof` on its hop to
+    # `/seo-proxy/*` (app/seo-hop.conf.template). Only with it does the API
+    # believe the hop's verdict copy and its `live` (api/verdict.py); the path
+    # is exempt from the origin gate, so anyone can reach it and send the other
+    # two headers. UNSET MEANS NOTHING MATCHES: every crawler page read counts
+    # `synthetic` — fewer, never forged. Attached by `--update-secrets` in
+    # api/cloudbuild.yaml, never by hand (docs/proposals/statistik-seite.md §9 S3).
+    seo_hop_secret: str | None = None
 
     # ------------------------------------------------------------------ Rate limit
     # Two token buckets per client, both in `api/rate_limit.py`, narrow first.
@@ -132,11 +128,17 @@ class Settings(BaseSettings):
     # newline while an HTTP header physically cannot transport one — the
     # X-Admin-Token break-glass path then rejects every request with 401 and no
     # token value can ever fix it. Strip at the source rather than at each use
-    # site; whitespace is meaningless in all five Secret-Manager-backed values,
-    # and `origin_secret` is compared against a header for exactly the same
-    # reason the ADMIN_TOKEN incident of 2026-08 happened.
+    # site; whitespace is meaningless in all six Secret-Manager-backed values,
+    # and `origin_secret` and `seo_hop_secret` are compared against a header for
+    # exactly the same reason the ADMIN_TOKEN incident of 2026-08 happened.
     @field_validator(
-        "database_url", "cf_access_team_domain", "cf_access_aud", "admin_token", "origin_secret", mode="after"
+        "database_url",
+        "cf_access_team_domain",
+        "cf_access_aud",
+        "admin_token",
+        "origin_secret",
+        "seo_hop_secret",
+        mode="after",
     )
     @classmethod
     def _strip_secret(cls, value: str | None) -> str | None:

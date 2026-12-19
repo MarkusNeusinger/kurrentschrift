@@ -616,10 +616,60 @@ jobs:
           fi
           echo "OK: the proof is rendered, the config validates, the logs are clean"
 
+      # The machine-read lines nginx writes itself (app/nginx.conf `log_format
+      # machine_read`, docs/proposals/statistik-seite.md §4). The text tests in
+      # tests/test_machine_reads_nginx.py evaluate the maps; only the running
+      # image can say that the line reaches stdout as ONE JSON object — the
+      # form Cloud Run stores as jsonPayload, which the log sink's filter needs —
+      # that a browser writes none, and that a crawler writes exactly one.
+      - name: Machine-read lines (browser none, crawler one)
+        run: |
+          set -euo pipefail
+          BROWSER="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0 Safari/537.36"
+          CRAWLER="Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+          docker run -d --name lines -p 8085:8080 kurrentschrift-app:ci >/dev/null
+          for _ in $(seq 30); do
+            if curl -fsS localhost:8085/_health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          count() { docker logs lines > lines.log 2>&1; grep -c '"log_type":"machine_read"' lines.log || true; }
+
+          for path in / /robots.txt /quiz "/federprobe?text=wortprobe"; do
+            curl -fsS -A "$BROWSER" -o /dev/null "localhost:8085$path"
+          done
+          got="$(count)"
+          if [ "$got" != "0" ]; then echo "::error::a browser wrote $got machine-read line(s)"; exit 1; fi
+          echo "OK: a browser writes no line"
+
+          curl -fsS -A "$CRAWLER" -o /dev/null localhost:8085/robots.txt
+          got="$(count)"
+          if [ "$got" != "1" ]; then echo "::error::a crawler on robots.txt wrote $got lines, expected 1"; exit 1; fi
+          # The line parses as one JSON object with the keys the sink and the
+          # views read, and carries no raw value of the requests above.
+          grep '"log_type":"machine_read"' lines.log | python3 -c '
+          import json, sys
+          [raw] = sys.stdin.read().splitlines()
+          line = json.loads(raw)
+          want = {"log_type": "machine_read", "writer": "nginx", "service": "kurrentschrift-app",
+                  "assistant": "google", "kind": "search", "surface": "machine_file", "route": "robots",
+                  "source": "synthetic", "method": "GET", "status": 200}
+          bad = {k: line.get(k) for k, v in want.items() if line.get(k) != v}
+          assert not bad, bad
+          for leaked in ("Googlebot", "wortprobe", "/robots.txt", "172.17."):
+              assert leaked not in raw, leaked
+          print("OK: one line, a JSON object:", raw)
+          '
+          # A HEAD probe and a static asset write nothing.
+          curl -fsS -I -A "$CRAWLER" -o /dev/null localhost:8085/robots.txt
+          curl -s -A "$CRAWLER" -o /dev/null localhost:8085/favicon.ico
+          got="$(count)"
+          if [ "$got" != "1" ]; then echo "::error::a HEAD probe or a static asset wrote a line ($got in all)"; exit 1; fi
+          echo "OK: neither a HEAD probe nor an asset writes a line"
+
       - name: Container logs on failure
         if: failure()
         run: |
-          for c in gate-off gate-on gate-shut hop-on; do
+          for c in gate-off gate-on gate-shut hop-on lines; do
             echo "=== $c ==="
             docker logs "$c" 2>&1 || true
           done
