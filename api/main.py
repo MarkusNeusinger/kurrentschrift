@@ -54,7 +54,6 @@ from api.routers import (  # noqa: E402
     write_router,
 )
 from api.security_headers import SECURITY_HEADERS_STR, SecurityHeadersMiddleware  # noqa: E402
-from api.verdict import is_hop_path  # noqa: E402
 from api.version import APP_VERSION  # noqa: E402
 from core.config import settings  # noqa: E402
 from core.database import close_db, init_db, is_db_configured  # noqa: E402
@@ -147,8 +146,19 @@ async def lifespan(_app: FastAPI):
             logger.exception("Failed to initialise database")
     else:
         logger.warning("No DATABASE_URL / INSTANCE_CONNECTION_NAME — running without DB")
-    yield
-    await close_db()
+    # The machine-read lines leave the event loop through a bounded queue; this thread writes them to stdout
+    # (api/machine_reads.py `LINE_QUEUE`), and the stop writes what is still queued.
+    machine_reads.start_writer()
+    # The cleanup in a `finally` around the `yield`: an exception or a cancellation thrown into the lifespan at
+    # shutdown must still stop the writer and close the DB.
+    try:
+        yield
+    finally:
+        try:
+            # Bounded (api/machine_reads.py STOP_TIMEOUT_S): a blocked stdout must not keep the DB open.
+            machine_reads.stop_writer()
+        finally:
+            await close_db()
     logger.info("kurrentschrift API stopped")
 
 
@@ -271,14 +281,15 @@ async def record_machine_read(request: Request, call_next):
 
     Production only, and inert everywhere else: a dev run and the test suite
     must not write into the stream the log sink reads. Requests, not reads: the
-    status is on the line rather than filtered on. Synchronous and local — one
-    `logger.info` to stdout, no task and no network call. A handler that raises
+    status is on the line rather than filtered on. Never waits on I/O: the line
+    is a non-blocking put into a bounded queue, and the writer thread started in
+    the lifespan does the stdout write (a full queue drops and counts the line,
+    api/machine_reads.py `LINE_QUEUE`). A handler that raises
     reaches the client as the registered handler's 500, built outside this
     stack, so its line is written here as a 500 before the exception travels on.
     `machine_reads.record` swallows every failure of its own, so the counting
-    can never change or break the response. On a hop path the response says
-    whether its line was written (`X-Machine-Read`), so nginx writes the line
-    of every hop the API did not — one line per hop, never two, never none.
+    can never change or break the response. On a hop nginx writes its own
+    line too; both carry nginx's request id, and the view keeps nginx's.
     """
     if not settings.is_production:
         return await call_next(request)
@@ -287,8 +298,7 @@ async def record_machine_read(request: Request, call_next):
     except Exception:
         machine_reads.record(request, 500)
         raise
-    if machine_reads.record(request, response.status_code) and is_hop_path(request.url.path):
-        response.headers[machine_reads.WRITTEN_HEADER] = "1"
+    machine_reads.record(request, response.status_code)
     return response
 
 

@@ -308,7 +308,7 @@ Wer antwortet, schreibt: die API je Maschinen-Anfrage, die sie beantwortet
 Lese-Routen (`api/machine_reads.py`) —, nginx dasselbe Schema für das, was
 es allein beantwortet: `robots.txt`, `llms.txt`, `sitemap.xml`, die Hülle
 für einen nicht vorgerenderten Crawler, die 301er, die 403 des Site-Gates
-und einen Sprung, der mit 5xx scheiterte (`log_format machine_read` in
+und jeden Sprung zur API, wie er auch ausging (`log_format machine_read` in
 `app/nginx.conf`). Eine Zeile ist eine inhaltsfreie JSON-Zeile mit
 Anbieter (`assistant`), Grund (`kind`: `user_directed` ist ein Mensch, der
 seinen Assistenten bat, die Seite zu öffnen; `index`/`search`/`training`/

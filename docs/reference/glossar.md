@@ -1045,7 +1045,8 @@ Query-Form. Sie existiert, weil Query-Strings zwischen Agent und API
 verloren gehen — → Query-String-Verlust —, und ein Pfad das übersteht.
 Gleicher Eingabevertrag, gleiche Antwort, gleicher enger Bucket
 (`WORD_PATHS` fängt sie, `composition_cost` liest den Text vom Pfad), und
-die Bot-Telemetrie zählt sie unter denselben Assets (`classify_asset`). Ein
+die Maschinenlese-Zeile führt sie unter denselben Routennamen wie die
+Query-Form (`word`, `word_svg`) — den Text schreibt sie nie. Ein
 Text mit Schrägstrich oder auf `.svg` endend bleibt der Query-Form
 vorbehalten — `.svg` am Ende ist in der Pfad-Form immer die Bildform.
 → write-api.md „Endpunkte“, `api/routers/write.py`

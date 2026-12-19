@@ -11,7 +11,8 @@ BigQuery reads through the linked dataset `kurrentschrift.machine_reads_logs`; t
 Who answers, writes. The API is the writer for everything it answers, including the prerendered pages nginx
 fetches from `/seo-proxy/*` for a crawler; nginx is the writer for what it answers without the API (robots.txt,
 llms.txt, sitemap.xml, the SPA shell a crawler it does not prerender receives, a redirect, the site gate's
-refusal) and for a failed hop, which the API cannot see. So the API leaves a 5xx on a proven hop to nginx.
+refusal) and for every hop it proxies, whatever came back. Both write a hop under nginx's request id
+(`hop_line_id`), and the base view keeps nginx's row: the status the crawler actually got.
 
 A line is written when the request is a machine's by one of three signs: a user agent token of `AI_AGENTS`
 (`api/analytics.py`), Cloudflare's verdict (`api/verdict.py`), or the path — every `/seo-proxy/*` request is a
@@ -39,9 +40,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import queue
 import re
 import secrets
 import sys
+import threading
+import time
 from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
@@ -72,8 +76,41 @@ SCHEMA: Literal[1] = 1
 DEFAULT_SERVICE = "kurrentschrift-api"
 
 
+QUEUE_SIZE = 10_000
+"""How many lines may wait for the writer thread: ~4 MB at ~400 bytes a line. Past that a line is dropped and
+counted, never waited for."""
+LINE_QUEUE: queue.Queue[logging.LogRecord] = queue.Queue(maxsize=QUEUE_SIZE)
+"""The lines between the request and stdout. A request only ever does a non-blocking put here; the writer thread
+(started in the app's lifespan, `start_writer`) does the write and the flush. A slow or blocked
+stdout pipe therefore stalls that thread, never the event loop that serves every other request — which matters
+because `/seo-proxy/*` is exempt from the rate limiter and a caller can produce lines as fast as it likes."""
+
+DROPPED = 0
+"""Lines dropped because the queue was full. Each is a read nobody will count."""
+WRITE_FAILURES = 0
+"""Lines the stdout handler failed to write (an error the stream raised on write or flush)."""
+
+
+def _is_power_of_two(n: int) -> bool:
+    return n & (n - 1) == 0
+
+
 class _LineHandler(logging.StreamHandler):
-    """The stdout handler of the lines; its own class so a re-import can tell it is already attached."""
+    """The stdout handler of the lines; its own class so a re-import can tell it is already attached.
+
+    `StreamHandler.emit` catches a failing write or flush and calls `handleError` instead of raising. The stock
+    `handleError` prints a traceback that is easy to miss; this one counts the failure and warns, by the
+    exception's type only, on the 1st, 2nd, 4th, 8th … failure so a broken pipe cannot flood stderr in turn.
+    """
+
+    def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 — the stdlib's name
+        global WRITE_FAILURES
+        WRITE_FAILURES += 1
+        if _is_power_of_two(WRITE_FAILURES):
+            failure = sys.exc_info()[0]
+            warn.warning(
+                "machine read line not written (%s), %d so far", getattr(failure, "__name__", "?"), WRITE_FAILURES
+            )
 
 
 def _stdout_logger() -> logging.Logger:
@@ -191,7 +228,9 @@ class MachineRead(BaseModel):
     revision: Annotated[str, Field(pattern=r"^[a-z0-9-]{1,63}$")]
     source: Source
     line_id: Annotated[str, Field(pattern=r"^[0-9a-f]{16,32}$")]
-    """A per-line random value, for deduplication only: it correlates nothing across requests."""
+    """A per-line random value, for deduplication only: it correlates nothing across requests. On a proven hop it
+    is nginx's `$request_id` of the same crawler request (`hop_line_id`), so the two writers' lines of one hop
+    collapse into one."""
     assistant: Assistant
     kind: Kind
     verified_category: VerifiedCategory | None = None
@@ -354,12 +393,31 @@ def _service() -> tuple[str, str]:
     return service, revision
 
 
-def _build(**fields: Any) -> MachineRead | None:
+HOP_ID_HEADER = "x-hop-id"
+_HOP_ID = re.compile(r"^[0-9a-f]{32}$")
+
+
+def hop_line_id(headers: Mapping[str, str], path: str) -> str | None:
+    """nginx's `$request_id` for this hop, sent as `X-Hop-Id`, or None.
+
+    On a proven hop the API's line takes nginx's id, so when both write the same hop — the API finishes after
+    nginx's 10 s read timeout and nginx writes its 504, or the connection is reset after the API answered — the
+    two lines share one `line_id`, and the base view keeps nginx's, the one the crawler actually got
+    (`api/telemetry/views/01_reads.sql`). Read only beside the proof: otherwise a caller could pick ids and make
+    other reads collapse into its own.
+    """
+    if not hop_proven(headers, path):
+        return None
+    value = (headers.get(HOP_ID_HEADER) or "").strip()
+    return value if _HOP_ID.fullmatch(value) else None
+
+
+def _build(*, line_id: str | None = None, **fields: Any) -> MachineRead | None:
     """`MachineRead(**fields)` with the envelope filled in, or None (and a warning naming the fields) when a value
-    is outside its set."""
+    is outside its set. `line_id` is random unless the hop supplied one."""
     service, revision = _service()
     try:
-        return MachineRead(service=service, revision=revision, line_id=secrets.token_hex(8), **fields)
+        return MachineRead(service=service, revision=revision, line_id=line_id or secrets.token_hex(8), **fields)
     except ValidationError as exc:
         names = sorted({str(error["loc"][0]) for error in exc.errors() if error.get("loc")})
         warn.warning("machine read dropped: fails %s", ", ".join(names))
@@ -369,9 +427,9 @@ def _build(**fields: Any) -> MachineRead | None:
 def classify(request: Request, status: int) -> MachineRead | None:
     """The line for one HTTP request the API answered, or None when it is not written.
 
-    None for a request without any of the three signs (a person's browser); for a HEAD probe; and for a 5xx on a
-    proven hop, which nginx writes because it also sees the hop fail. A 5xx on a hop path WITHOUT the proof is a
-    direct caller's, which no nginx line covers, so it is written here.
+    None for a request without any of the three signs (a person's browser) and for a HEAD probe. A proven hop is
+    written too, under nginx's id: nginx writes every hop it makes as well, and the base view keeps nginx's row,
+    the status the crawler got (`hop_line_id`).
     """
     if request.method == "HEAD":
         return None
@@ -381,11 +439,10 @@ def classify(request: Request, status: int) -> MachineRead | None:
     category = verified_category(headers, path)
     if agent is None and category is None and not is_hop_path(path):
         return None
-    if status >= 500 and hop_proven(headers, path):
-        return None
     surface, route, segments = route_of(path)
     assistant, kind = agent if agent is not None else ("other", "unknown")
     return _build(
+        line_id=hop_line_id(headers, path),
         source=source_of(headers, headers.get("host") or "", path),
         assistant=assistant,
         kind=kind,
@@ -399,20 +456,165 @@ def classify(request: Request, status: int) -> MachineRead | None:
     )
 
 
-def write(record: MachineRead) -> None:
-    """One JSON object on one stdout line, keys sorted, unknown values left out rather than written as null."""
-    logger.info(json.dumps(record.model_dump(mode="json", by_alias=True, exclude_none=True), sort_keys=True))
+def write(record: MachineRead) -> bool:
+    """Queue one JSON object for one stdout line — keys sorted, unknown values left out rather than written as
+    null — and say whether it was queued. Never blocks: a full queue drops the line and counts it (`DROPPED`),
+    warning on the 1st, 2nd, 4th … drop."""
+    global DROPPED
+    if not writer_running():
+        # Nothing would ever write it: no ack, so nginx writes the hop's line itself instead of neither side.
+        _count_drop("no writer thread")
+        return False
+    message = json.dumps(record.model_dump(mode="json", by_alias=True, exclude_none=True), sort_keys=True)
+    entry = logger.makeRecord(LOGGER_NAME, logging.INFO, __file__, 0, message, None, None)
+    try:
+        LINE_QUEUE.put_nowait(entry)
+    except queue.Full:
+        _count_drop("queue full")
+        return False
+    return True
 
 
-WRITTEN_HEADER = "X-Machine-Read"
-"""Set to `1` on a `/seo-proxy/*` response whose line the API wrote. nginx reads it as
-`$upstream_http_x_machine_read` and writes the hop line itself whenever it is missing — a failed hop, a proven
-hop's 5xx the API leaves to nginx, or a refusal by the API zone's edge (WAF, rate limit) that the API never saw —
-so every hop is written exactly once. `@seo_proxy` hides it from the crawler (`proxy_hide_header`)."""
+def _count_drop(reason: str) -> None:
+    """Count a dropped line — nothing else. This runs on the request's thread, where even a warning to stderr is
+    a synchronous write that could block; the writer thread reports the count (`_report_drops`)."""
+    global DROPPED
+    del reason  # kept at the call sites for the reader: queue full, or no writer thread
+    DROPPED += 1
+
+
+DROP_REPORT_INTERVAL_S = 60.0
+_reported_drops = 0
+_last_drop_report = 0.0
+
+
+def _report_drops() -> None:
+    """On the writer thread: warn about new drops, at most once per `DROP_REPORT_INTERVAL_S`."""
+    global _reported_drops, _last_drop_report
+    dropped = DROPPED
+    if dropped == _reported_drops:
+        return
+    now = time.monotonic()
+    if now - _last_drop_report < DROP_REPORT_INTERVAL_S and _last_drop_report:
+        return
+    warn.warning("machine read lines dropped: %d new, %d in all", dropped - _reported_drops, dropped)
+    _reported_drops = dropped
+    _last_drop_report = now
+
+
+# --- The writer thread --------------------------------------------------------------------
+#
+# Our own small thread rather than `logging.handlers.QueueListener`: its `stop()` joins without a timeout, so a
+# blocked stdout would hang the shutdown (and the DB close after it), and an exception from its handler ends the
+# thread silently — after which every ack would promise a line nobody writes.
+
+STOP_TIMEOUT_S = 2.0
+"""How long a shutdown waits for the queue to be written before it gives up on the rest."""
+_POLL_S = 0.2
+
+_writer: threading.Thread | None = None
+_stop = threading.Event()
+
+
+def writer_running() -> bool:
+    """Whether a writer thread is alive to take the next line."""
+    return _writer is not None and _writer.is_alive()
+
+
+def _hand_over(entry: logging.LogRecord) -> None:
+    """One line to the dedicated logger's handlers; an exception from any of them is counted, never fatal."""
+    try:
+        logger.handle(entry)
+    except Exception as exc:  # noqa: BLE001 — the thread must outlive a bad handler
+        global WRITE_FAILURES
+        WRITE_FAILURES += 1
+        if _is_power_of_two(WRITE_FAILURES):
+            warn.warning("machine read line not written (%s), %d so far", type(exc).__name__, WRITE_FAILURES)
+
+
+def _run() -> None:
+    """Write queued lines until stopped; once stopped, write what is still queued and end."""
+    while True:
+        _report_drops()
+        line_queue = LINE_QUEUE
+        try:
+            entry = line_queue.get(timeout=_POLL_S)
+        except queue.Empty:
+            if _stop.is_set():
+                return
+            continue
+        try:
+            if isinstance(entry, logging.LogRecord):
+                _hand_over(entry)
+        finally:
+            line_queue.task_done()
+        if _stop.is_set() and line_queue.empty():
+            return
+
+
+def start_writer() -> None:
+    """Start the thread that writes the queued lines to stdout (idempotent). Called by the app's lifespan."""
+    global _writer
+    if writer_running():
+        return
+    _stop.clear()
+    _writer = threading.Thread(target=_run, name="machine-read-writer", daemon=True)
+    _writer.start()
+
+
+def stop_writer(timeout: float = STOP_TIMEOUT_S) -> bool:
+    """Stop the thread after it wrote what is queued, waiting at most `timeout`; whether it ended.
+
+    Bounded on purpose: with stdout blocked the thread cannot finish, and a shutdown that waited for it would
+    never reach the DB close. A thread still alive is left behind (it is a daemon) and nothing is written here
+    on the calling thread, which would block the same way.
+    """
+    global _writer
+    thread = _writer
+    if thread is None:
+        return True
+    _stop.set()
+    try:
+        LINE_QUEUE.put_nowait(None)  # type: ignore[arg-type] — a wake-up, skipped by the thread
+    except queue.Full:
+        pass  # the thread is busy anyway and sees the stop after the next line
+    thread.join(timeout)
+    if thread.is_alive():
+        # No log line here: stderr may be the very pipe that is blocked, and this is the shutdown path.
+        return False
+    _writer = None
+    drain()
+    return True
+
+
+def flush(timeout: float = 5.0) -> bool:
+    """Wait until every queued line was handed over; whether that happened in time. For tests and checks."""
+    deadline = time.monotonic() + timeout
+    while LINE_QUEUE.unfinished_tasks:
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.005)
+    return True
+
+
+def drain() -> int:
+    """Write every queued line on the calling thread; how many. Only where no writer thread runs."""
+    count = 0
+    while True:
+        try:
+            entry = LINE_QUEUE.get_nowait()
+        except queue.Empty:
+            return count
+        try:
+            if isinstance(entry, logging.LogRecord):
+                _hand_over(entry)
+                count += 1
+        finally:
+            LINE_QUEUE.task_done()
 
 
 def record(request: Request, status: int) -> bool:
-    """`classify` then `write`, in production only; whether a line was written. Never raises, because counting a
+    """`classify` then `write`, in production only; whether a line was queued. Never raises, because counting a
     read must not break it.
 
     The warning names the exception's type and nothing else: its message could carry a header value.
@@ -423,8 +625,7 @@ def record(request: Request, status: int) -> bool:
         line = classify(request, status)
         if line is None:
             return False
-        write(line)
-        return True
+        return write(line)
     except Exception as exc:  # noqa: BLE001 — a count must never take a response down
         warn.warning("machine read failed: %s", type(exc).__name__)
         return False

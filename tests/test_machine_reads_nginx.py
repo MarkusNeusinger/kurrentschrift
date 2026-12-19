@@ -36,25 +36,15 @@ GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.
 PETALBOT = "Mozilla/5.0 (compatible; PetalBot;+https://webmaster.petalsearch.com/site/petalbot)"
 
 
-def writes_a_line(
-    *,
-    user_agent: str,
-    request_uri: str,
-    category: str = "",
-    upstream_status: str = "",
-    written: str = "",
-    method: str = "GET",
-) -> bool:
+def writes_a_line(*, user_agent: str, request_uri: str, category: str = "", method: str = "GET") -> bool:
     """`$log_machine_read` for one request, every map in its key evaluated from the request.
 
-    *written* is `$upstream_http_x_machine_read`: `1` when the API's answer says it wrote the hop's line.
-    """
+    Whether and how the request was proxied is not part of the key: nginx writes every hop
+    (`test_every_proxied_hop_is_nginxs_line_too`)."""
     agent = evaluate("machine_agent", evaluate("machine_who", user_agent))
     key = "|".join(
         [
             method,
-            upstream_status,
-            written,
             evaluate("machine_route", request_uri),
             is_bot(user_agent),
             agent,
@@ -198,8 +188,6 @@ class TestWhoWritesTheLine:
     def test_a_browser_never_writes_one(self, user_agent: str, request_uri: str) -> None:
         assert is_bot(user_agent) == "0", user_agent
         assert not writes_a_line(user_agent=user_agent, request_uri=request_uri)
-        # Not even when the API behind a proxied path failed.
-        assert not writes_a_line(user_agent=user_agent, request_uri=request_uri, upstream_status="502")
 
     def test_a_shell_served_crawler_writes_one(self) -> None:
         """A vendor the table names that has no token in `$is_bot` gets the shell, and a line."""
@@ -218,34 +206,24 @@ class TestWhoWritesTheLine:
         assert writes_a_line(user_agent="Twitterbot/1.0", request_uri=request_uri)
 
     def test_the_gates_refusal_of_a_crawler_is_written(self) -> None:
-        """The site gate answers 403 without proxying, so `$upstream_status` is empty: nginx's line."""
-        assert writes_a_line(user_agent=GOOGLEBOT, request_uri="/impressum", upstream_status="")
+        assert writes_a_line(user_agent=GOOGLEBOT, request_uri="/impressum")
 
-    @pytest.mark.parametrize("upstream_status", ["200", "304", "404", "301", "502, 200", "503"])
-    def test_an_answer_the_api_says_it_wrote_is_the_apis_line(self, upstream_status: str) -> None:
-        """A direct-caller-style 5xx the API wrote itself included: its header says so, and nginx stays out."""
-        assert not writes_a_line(
-            user_agent=GOOGLEBOT, request_uri="/impressum", upstream_status=upstream_status, written="1"
-        )
+    def test_every_proxied_hop_is_nginxs_line_too(self) -> None:
+        """nginx writes every hop — a 200, a 504 after its read timeout, a 499 abandoned hop, a retried "502, 200",
+        a refusal by the API zone's edge — because whether and how it proxied is not in the map's key at all. The
+        API's own line of the hop shares nginx's id (X-Hop-Id), and the base view keeps nginx's row, so a hop
+        counts once with the status the crawler got (test_machine_reads.py TestOneLinePerHop)."""
+        source, _ = _map("log_machine_read")
+        assert source == "$request_method|$machine_route|$is_bot|$machine_agent|$machine_category"
+        assert "upstream" not in source
+        assert writes_a_line(user_agent=GOOGLEBOT, request_uri="/impressum")
 
-    def test_an_abandoned_hop_is_the_apis_line(self) -> None:
-        """`-`: the crawler went away (nginx logs 499) before the answer came; the API still answered and wrote."""
-        assert not writes_a_line(user_agent=GOOGLEBOT, request_uri="/impressum", upstream_status="-")
+    def test_no_ack_header_is_left(self) -> None:
+        """The API's former X-Machine-Read note became pointless once nginx writes every hop."""
+        assert "X-Machine-Read" not in CONF
+        import api.machine_reads as machine_reads
 
-    @pytest.mark.parametrize("upstream_status", ["502", "504", "503", "200, 502", "403", "429"])
-    def test_a_hop_nobody_wrote_is_nginxs_line(self, upstream_status: str) -> None:
-        """A failed hop, a proven hop's 5xx the API leaves to nginx, and the API zone's edge refusing the hop
-        (WAF 403, rate limit 429) before the API saw it: no header, so nginx writes — never none, never two."""
-        assert writes_a_line(user_agent=GOOGLEBOT, request_uri="/impressum", upstream_status=upstream_status)
-
-    def test_the_hop_hides_the_apis_note_from_the_crawler(self) -> None:
-        body = re.search(r"location @seo_proxy \{(.*?)\n    \}", CONF, re.DOTALL)
-        assert body
-        assert "proxy_hide_header X-Machine-Read;" in body.group(1)
-        from api.machine_reads import WRITTEN_HEADER
-
-        assert WRITTEN_HEADER == "X-Machine-Read"
-        assert "$upstream_http_x_machine_read" in _map("log_machine_read")[0]
+        assert not hasattr(machine_reads, "WRITTEN_HEADER")
 
     def test_a_verdict_alone_makes_a_machine_read(self) -> None:
         assert writes_a_line(user_agent="SomeBot/1.0", request_uri="/quiz", category="Monitoring & Analytics")
@@ -255,7 +233,6 @@ class TestWhoWritesTheLine:
     def test_a_head_probe_is_never_written(self, request_uri: str) -> None:
         """Same rule as the API: a probe fetches nothing, and the read that follows is the one counted."""
         assert not writes_a_line(user_agent=GOOGLEBOT, request_uri=request_uri, method="HEAD")
-        assert not writes_a_line(user_agent=GOOGLEBOT, request_uri=request_uri, method="HEAD", upstream_status="502")
 
 
 class TestTheLogLine:
@@ -316,6 +293,14 @@ class TestTheLogLine:
         body = re.search(r"location @seo_proxy \{(.*?)\n    \}", CONF, re.DOTALL)
         assert body, "app/nginx.conf has no @seo_proxy location"
         assert "proxy_set_header X-Forwarded-Host $host;" in body.group(1)
+
+    def test_the_hop_hands_the_api_its_own_line_id(self) -> None:
+        """The API's line of a hop takes nginx's `$request_id`, which is this file's `line_id`, so a hop both
+        writers wrote collapses into one row in the base view."""
+        body = re.search(r"location @seo_proxy \{(.*?)\n    \}", CONF, re.DOTALL)
+        assert body
+        assert "proxy_set_header X-Hop-Id $request_id;" in body.group(1)
+        assert '"line_id":"$request_id"' in CONF
 
     def test_the_hop_verdict_is_the_closed_category(self) -> None:
         """The copy nginx vouches for under the proof is a value of the closed list, never the raw header."""

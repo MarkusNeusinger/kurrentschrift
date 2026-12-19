@@ -145,13 +145,15 @@ def is_run_app(host: str) -> bool:
 
 def source_of(headers: Mapping[str, str], host: str, path: str) -> Source:
     """`live` for a read that came through the edge, `synthetic` for anything else (see the module docstring)."""
+    # The raw Cloud Run address first, on every path: nginx's hop always goes to api.kurrentschrift.ink, so a
+    # proven hop on a `*.run.app` host is something else holding the proof, and nothing there is a reader.
+    if is_run_app(host):
+        return "synthetic"
     if is_hop_path(path):
         if not hop_proven(headers, path):
             return "synthetic"
         relayed = (headers.get("x-prerender-source") or "").strip().lower()
         return "live" if relayed == "live" else "synthetic"
-    if is_run_app(host):
-        return "synthetic"
     # The host alone is not enough: api.kurrentschrift.ink is a Cloud Run domain mapping, reachable past
     # Cloudflare by anyone who sends that Host — on the gate-exempt `/health`, and on every path while the gate
     # is unarmed. Only the edge's (and the apex Worker's) X-Origin-Secret proves the read came through the

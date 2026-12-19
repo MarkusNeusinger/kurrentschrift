@@ -109,10 +109,18 @@ class MachineLines(logging.Handler):
 
     def __init__(self) -> None:
         super().__init__(level=logging.INFO)
-        self.raw: list[str] = []
+        self._raw: list[str] = []
 
     def emit(self, record: logging.LogRecord) -> None:
-        self.raw.append(record.getMessage())
+        self._raw.append(record.getMessage())
+
+    @property
+    def raw(self) -> list[str]:
+        """What was written, once the writer thread has handed over everything queued so far."""
+        from api.machine_reads import flush
+
+        assert flush(), "the machine-read writer did not empty its queue in time"
+        return self._raw
 
     @property
     def lines(self) -> list[dict[str, Any]]:
@@ -122,15 +130,21 @@ class MachineLines(logging.Handler):
 @pytest.fixture
 def machine_lines() -> Iterator[MachineLines]:
     """The machine-read lines of the test. The logger does not propagate (its lines must reach stdout bare), so
-    `caplog` never sees them; this handler hangs on the logger itself."""
-    from api.machine_reads import LOGGER_NAME
+    `caplog` never sees them; this handler hangs on the logger itself.
 
+    The in-process test client runs no lifespan, so this fixture starts the writer thread the lifespan would
+    (without it the API acks nothing and queues nothing) and stops it again."""
+    from api import machine_reads
+
+    machine_reads.stop_writer()
     handler = MachineLines()
-    lines_logger = logging.getLogger(LOGGER_NAME)
+    lines_logger = logging.getLogger(machine_reads.LOGGER_NAME)
     lines_logger.addHandler(handler)
+    machine_reads.start_writer()
     try:
         yield handler
     finally:
+        machine_reads.stop_writer()
         lines_logger.removeHandler(handler)
 
 

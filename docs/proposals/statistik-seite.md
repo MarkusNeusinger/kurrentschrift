@@ -330,12 +330,37 @@ geteilten Links (§5). Die Anbieter-Matrix, `other` und die Proben
 **Blinde Flecken**, auf der Kachel benannt („Abrufe, die den Server
 erreicht haben"): Kanten-Treffer aus dem Cache (`/write/*` mit
 `s-maxage`), von Cloudflare abgewiesene Anfragen. Ein Sprung von nginx zur
-API wird genau einmal geschrieben (gebaut mit PR 3): die API meldet mit
-`X-Machine-Read: 1`, dass sie die Zeile geschrieben hat, und nginx schreibt
-jeden Sprung ohne diese Meldung selbst — auch den, den die Kante der API
-mit WAF-403 oder Rate-Limit-429 abweist, bevor die API ihn sieht. Rest:
-ein Sprung ohne gültigen Beweis (Geheimnis falsch konfiguriert), dessen
-Handler mit einer Ausnahme scheitert, steht zweimal da, beide `synthetic`.
+API zählt genau einmal: nginx schreibt **jeden** Sprung, den es macht — eine
+200, eine 504 nach seiner 10-s-Lesegrenze, eine 499 (Crawler weg), einen
+wiederholten Versuch („502, 200"), eine Abweisung durch die Kante der API
+(WAF-403, Rate-Limit-429) —, die API schreibt jeden, den sie beantwortet;
+beide Zeilen tragen dieselbe `line_id` (nginx reicht `$request_id` als
+`X-Hop-Id` weiter, die API übernimmt sie nur neben dem Beweis), und die
+Basis-View behält nginx' Zeile, den Status, den der Crawler bekam. Eine
+Rückmeldung der API an nginx gibt es dafür nicht mehr (das frühere
+`X-Machine-Read` ist entfernt). Rest: ein Sprung ohne gültigen Beweis
+(Geheimnis falsch konfiguriert) steht zweimal da, beide `synthetic`, unter
+zwei Ids. Die API schreibt ihre Zeilen über eine begrenzte
+Warteschlange (10 000 Zeilen) und einen eigenen Schreib-Thread, damit ein
+stockendes stdout nie den Event-Loop aufhält: ist die Schlange voll oder
+läuft kein Schreib-Thread, fällt die Zeile weg und wird gezählt
+(`DROPPED`, gemeldet vom Schreib-Thread höchstens einmal je Minute, nie
+vom Anfrage-Thread) — bei einem Sprung steht dann nginx' Zeile allein, ein
+anderer Abruf ist verloren. Scheitert das Schreiben selbst, zählt
+`WRITE_FAILURES`. Der Thread
+läuft unter Cloud Runs `--cpu-throttling`: nach der Antwort hat die Instanz
+kaum CPU, eingereihte Zeilen können sich darum bis zur nächsten Anfrage
+verspäten (der Zeitstempel in Cloud Logging ist der des Schreibens; über
+einen Tageswechsel kann ein Abruf so im Folgetag landen), und
+ein SIGKILL oder OOM verliert, was noch in der Schlange liegt. Ein normales
+Herunterfahren schreibt den Rest, wartet aber höchstens 2 s, damit ein
+blockiertes stdout die DB nicht offen hält, und schließt die DB auch, wenn
+der Lifespan mit einer Ausnahme endet. Bleibt der Thread dabei in einem
+blockierten Schreibvorgang hängen, hält er die Sperre des Log-Handlers, und
+Pythons `logging.shutdown()` beim Prozessende kann daran warten; unter Cloud
+Run ist stdout eine Pipe, die die Plattform leert, und spätestens das
+SIGKILL nach der Schonfrist beendet den Prozess — hingenommen, kein Code
+dagegen.
 
 **Kosten.** anyplot rechnet für rund 30 000 Zeilen je Woche (≈ 80 MB im
 Monat) unter 1 $ im Monat (`machine-readers.md` §Cost). Hier ist es ein
@@ -783,10 +808,11 @@ Status-Nachzug hier.
    anyplot: **Ids** heißen `source_id` und `glyph_key` (`source` ist schon
    `live`/`synthetic`); **HEAD** schreibt in beiden Schreibern keine Zeile
    (die bestehende Regel „ein Vorabruf ist kein Lesen" — anyplot zählt ihn
-   als GET); **5xx-Übergabe an nginx** nur auf einem *bewiesenen* Sprung
-   (anyplot: sobald ein Sprung-Header da ist), und nginx entscheidet am
-   Antwort-Header `X-Machine-Read`, ob die API geschrieben hat (anyplot: am
-   Status), so steht auch ein von der API-Kante abgewiesener Sprung da;
+   als GET); **ein Sprung**: nginx schreibt jeden, die API jeden
+   bewiesenen unter nginx' Id, die View behält nginx' Zeile (anyplot: die
+   API lässt nginx die 5xx, nginx schreibt nur sie — ein von der API-Kante
+   abgewiesener oder verspäteter Sprung fiele dort heraus oder doppelt an;
+   so gebaut im Nachzug zu PR 3);
    **`live` abseits des Sprungs** verlangt das `X-Origin-Secret` der Kante
    (anyplot: Host allein); **Fläche `asset`** sind die
    fünf früheren `asset_fetch`-Routen (Buchstabe JSON/SVG, Wort JSON/SVG

@@ -562,8 +562,9 @@ Bot-Challenge, ohne WAF und ohne Rate-Limit aus — **und** reicht einen
 Crawler-UA über `@seo_proxy` an `https://api.kurrentschrift.ink` weiter, wo der
 Edge das API-Geheimnis rechtmäßig stempelt. Das API-Gate kann das nicht sehen:
 Der Request, den es bekommt, kam wirklich durch die Vordertür. Jeder solche
-Umweg kostet einen Prerender-Read auf der API plus das Crawler-Plausible-Event,
-das sie dafür meldet.
+Umweg kostet einen Prerender-Read auf der API plus eine Maschinenlese-Zeile,
+die sie dafür schreibt — `synthetic`, weil der Sprung `X-Prerender-Source:
+synthetic` trägt (§6), also nie öffentlich gezählt.
 
 `app/origin-gate.conf.template` ist dieselbe Mechanik in nginx — **ein**
 Geheimnis, **fünf** Urteile (`off` · `off-seen` · `ok` · `missing` ·
@@ -746,8 +747,10 @@ ist in diesem Pfad aufgegangen.
   Host, der nicht auf `.run.app` endet, sonst `synthetic`; Map
   `$machine_source`) und `X-Prerender-Proof` (Sprung-Beweis aus
   `SEO_HOP_SECRET`, gerendert aus `app/seo-hop.conf.template`; ohne
-  Geheimnis leer, dann geht kein Header mit). Gelesen wird noch nichts —
-  das kommt mit PR 3. `tests/test_app_crawler_path.py` hält Map, Header,
+  Geheimnis leer, dann geht kein Header mit), dazu `X-Forwarded-Host` und
+  `X-Hop-Id`. Gelesen werden sie von `api/verdict.py` und
+  `api/machine_reads.py`, nur neben einem gültigen Beweis (Abschnitt
+  „Maschinenlese-Zeilen" unten). `tests/test_app_crawler_path.py` hält Map, Header,
   Envsubst-Filter, Deploy und die Löschungen des Apex-Workers fest, der
   `app-image`-Job bootet das Image ohne und mit dem Geheimnis.
 - **Inhalt**: `app/src/lib/seo/prerender.ts` rendert aus dem
@@ -888,7 +891,7 @@ Historie ist ohne Export aufgegeben (Eigner, 2026-12-19).
 - **nginx** dasselbe Schema für das, was es allein beantwortet —
   `robots.txt`, `llms.txt`, `sitemap.xml`, die Hülle für einen nicht
   vorgerenderten Crawler, `/lehrbuch` und die Schrägstrich-301, die 403 des
-  Site-Gates — und für einen Sprung, der mit 5xx scheiterte
+  Site-Gates — und für jeden Sprung zur API, wie er auch ausging
   (`log_format machine_read`, `access_log … if=$log_machine_read` auf
   http-Ebene, die Maps `$machine_*` in `app/nginx.conf`; `$machine_who`
   wiederholt `AI_AGENTS` Zeile für Zeile). Statische Dateien nie.
@@ -924,10 +927,17 @@ auf `api.kurrentschrift.ink` nicht; der Beweis ist dort der einzige
 Schutz. Ein `*.run.app`-Host ist `synthetic`, und abseits des Sprungs zählt
 ein Abruf nur `live`, wenn er das `X-Origin-Secret` der Kante trägt — der
 API-Host ist ein Domain-Mapping, mit falschem Host auch an Cloudflare vorbei
-erreichbar. Jeder Sprung steht genau einmal da: schreibt die API die Zeile,
-meldet sie es mit `X-Machine-Read: 1` (nginx blendet den Header vor dem
-Crawler aus); fehlt die Meldung — gescheiterter Sprung, 5xx auf einem
-bewiesenen Sprung, Abweisung durch die Kante der API —, schreibt nginx.
+erreichbar. Jeder Sprung zählt genau einmal: nginx schreibt jeden Sprung,
+den es macht (auch 504, 499, Wiederholung, Abweisung durch die Kante der
+API), die API jeden bewiesenen, den sie beantwortet, unter nginx'
+`$request_id` aus `X-Hop-Id` — die Basis-View behält nginx' Zeile mit dem
+Status, den der Crawler bekam. Die API schreibt nicht im Event-Loop: eine
+begrenzte Warteschlange (`LINE_QUEUE`, 10 000) und ein Schreib-Thread aus
+dem Lifespan; volle Schlange oder kein Thread heißt Zeile verworfen und
+gezählt, gemeldet nur vom Schreib-Thread (höchstens einmal je Minute).
+Unter `--cpu-throttling` können eingereihte Zeilen sich bis zur nächsten
+Anfrage verspäten, ein SIGKILL/OOM verliert sie; das Herunterfahren wartet
+höchstens 2 s und schließt die DB in jedem Fall.
 
 **Wohin.** Senke `machine-reads` (Filter
 `resource.type="cloud_run_revision" AND
