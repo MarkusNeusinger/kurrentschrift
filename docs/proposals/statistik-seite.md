@@ -251,7 +251,7 @@ keine Rolle):
 | Ressource | Name | Anmerkung |
 |---|---|---|
 | Log-Bucket | `machine-reads` in `europe-west4` | Aufbewahrung 3650 Tage (§11 E5), Log Analytics an |
-| Senke | `machine-reads` | Filter: `resource.type="cloud_run_revision"`, `service_name=("kurrentschrift-api" OR "kurrentschrift-app")`, `jsonPayload.log_type="machine_read"` |
+| Senke | `machine-reads` | Filter: `resource.type="cloud_run_revision" AND resource.labels.service_name=("kurrentschrift-api" OR "kurrentschrift-app") AND jsonPayload.log_type="machine_read"` |
 | Ausschluss | auf `_Default`, gleicher Filter | dieselben Bytes nur einmal |
 | Verknüpftes Dataset | `kurrentschrift.machine_reads_logs` | `_AllLogs`, nur lesend |
 | Views-Dataset | `kurrentschrift.machine_reads` | `api/telemetry/views/01_reads.sql`, `02_daily.sql` aus anyplot, Projektname getauscht, `AUDIENCE_SQL` wortgleich (ein Test hält es gleich) |
