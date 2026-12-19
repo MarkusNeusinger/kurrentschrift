@@ -124,19 +124,22 @@ describe('plausibleTransform', () => {
     }
   });
 
-  it('stamps when an event went out, for the app’s visit clock', () => {
-    const fakeWindow: { plausibleSentAt?: number } = {};
-    vi.stubGlobal('window', fakeWindow);
+  it('tells the app’s visit clock of every event that goes out, and of none it drops', () => {
+    const noteSent = vi.fn();
+    vi.stubGlobal('window', { plausibleNoteSent: noteSent });
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-19T12:00:00Z'));
     try {
       transform()({ n: 'Outbound Link: Click', u: 'https://kurrentschrift.ink/federprobe' });
-      expect(fakeWindow.plausibleSentAt).toBe(Date.parse('2026-12-19T12:00:00Z'));
+      expect(noteSent).toHaveBeenCalledExactlyOnceWith(Date.parse('2026-12-19T12:00:00Z'));
 
-      // A dropped event (the admin) went nowhere and stamps nothing.
-      delete fakeWindow.plausibleSentAt;
+      // A dropped event (the admin) went nowhere and tells nothing.
       transform()({ n: 'Outbound Link: Click', u: 'https://kurrentschrift.ink/admin/missing' });
-      expect(fakeWindow.plausibleSentAt).toBeUndefined();
+      expect(noteSent).toHaveBeenCalledTimes(1);
+
+      // Before the app has booted there is no clock to tell, and the event still goes out.
+      vi.stubGlobal('window', {});
+      expect(transform()({ n: 'File Download', u: 'https://kurrentschrift.ink/tafel' })).toBeTruthy();
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();

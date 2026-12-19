@@ -830,8 +830,10 @@ portiert aus anyplot ([`statistik-seite.md`](../proposals/statistik-seite.md)
   ein Zusammenführen über Ladevorgänge Speicher im Browser bräuchte, den
   „keine Cookies" ausschließt (anyplot misst ebenso); in der SPA ist ein
   Neuladen selten. Auch die automatischen Ziele des Skripts (ausgehende
-  Links, Downloads) halten den Besuch der Uhr am Leben — `plausibleTransform`
-  stempelt `window.plausibleSentAt`.
+  Links, Downloads) gehen durch dieselbe Besuchsregel: `plausibleTransform`
+  ruft dafür `window.plausibleNoteSent` (= `noteSent` aus `plausible.ts`) —
+  ein Ziel hält den Besuch am Leben oder eröffnet nach 30 stillen Minuten den
+  neuen, wie bei Plausible.
 - **Stumm nur auf `/admin*`**, zum Zeitpunkt des Sendens aus der Adresse
   gelesen, so wie React Router sie trifft (erstes Segment dekodiert, ohne
   Groß-/Kleinschreibung: `/Admin`, `/%61dmin`); dieselbe Regel verwirft in

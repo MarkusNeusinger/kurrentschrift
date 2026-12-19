@@ -19,8 +19,25 @@ import {
   trackPageview,
 } from './plausible';
 import { noteStayInput, setStayActive, STAY_ACTIONS, STAY_MS } from './stay';
+import shell from '../../../index.html?raw';
 
 const originalLocation = window.location;
+
+/** The shell's own `plausibleTransform` (index.html), compiled from its text. */
+const shellTransform: (payload: { n: string; u?: string }) => unknown = new Function(
+  ['plausibleIsAdminPath', 'plausibleTransform']
+    .map((name) => {
+      const match = shell.match(new RegExp(`function ${name}\\(\\w+\\) \\{[\\s\\S]*?\\n {6}\\}`));
+      if (!match) throw new Error(`index.html has no ${name}`);
+      return match[0];
+    })
+    .join('\n') + '\nreturn plausibleTransform;',
+)();
+
+/** The script sends one of its own goals now, through the shell's transform. */
+function scriptGoal() {
+  shellTransform({ n: 'Outbound Link: Click', u: `https://kurrentschrift.ink${window.location.pathname}` });
+}
 
 /** The browser at `pathname` + `search` on a host: production unless told otherwise. */
 function at(pathname: string, search = '', hostname = 'kurrentschrift.ink') {
@@ -284,19 +301,50 @@ describe('stayed_10s', () => {
   });
 
   it('counts the script’s own events as keeping the visit alive', () => {
-    // An outbound click at minute 20 (stamped by the shell's transform) keeps Plausible's visit
+    // An outbound click at minute 20 (through the shell's transform) keeps Plausible's visit
     // going, so a page at minute 31 is the same visit: its waiting `yes` goes out at once.
     at('/schriftkunde');
     trackPageview();
     vi.advanceTimersByTime(STAY_MS);
     vi.advanceTimersByTime(20 * 60_000);
-    window.plausibleSentAt = Date.now();
+    scriptGoal();
     vi.advanceTimersByTime(11 * 60_000);
     at('/tafel');
     trackPageview();
     noteStayInput('key');
 
     expect(stayed()).toEqual([no(), yes('key', '/tafel')]);
+  });
+
+  it('lets a script goal after a lapsed visit begin the new one, with its own ten seconds', () => {
+    // The first visit stays and acts; then 31 minutes of silence; an outbound click opens a new
+    // visit for Plausible, and it must open one here too, or the next page's ten seconds and
+    // input would never be told.
+    at('/schriftkunde');
+    trackPageview();
+    noteStayInput('click');
+    vi.advanceTimersByTime(STAY_MS);
+    expect(stayed()).toEqual([yes('click')]);
+
+    vi.advanceTimersByTime(31 * 60_000);
+    scriptGoal();
+    at('/tafel');
+    trackPageview();
+    noteStayInput('key');
+    vi.advanceTimersByTime(STAY_MS);
+
+    expect(stayed()).toEqual([yes('click'), yes('key', '/tafel')]);
+  });
+
+  it('registers its one lapse rule for the shell, which tolerates its absence before boot', () => {
+    const hook = window.plausibleNoteSent;
+    expect(typeof hook).toBe('function');
+    try {
+      delete window.plausibleNoteSent;
+      expect(() => scriptGoal()).not.toThrow();
+    } finally {
+      window.plausibleNoteSent = hook;
+    }
   });
 
   it('sends no yes for an input after the visit is over for Plausible', () => {
