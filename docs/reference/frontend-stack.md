@@ -795,6 +795,58 @@ ist in diesem Pfad aufgegangen.
   — neu, [`write-api.md`](write-api.md)), Geometrie und ganzes Wort als
   JSON, das ganze Wort auch als Bild (`/write/word.svg?text=`).
 
+### Besucher-Zählung im Browser (seit 2026-12-19)
+
+Plausible zählt die Besucher über den eigenen Weg `/js/script.js` →
+`/pa/event` (Worker, nur auf `kurrentschrift.ink` geladen, `app/index.html`).
+Die Init-Optionen `autoCapturePageviews: false` und `formSubmissions: false`
+hält `plausibleInit.test.ts` fest; ausgehende Links und Downloads behalten
+die Vorgaben des Skripts. `plausibleTransform` (ebenda, auch getestet)
+nimmt den Ereignissen des Skripts selbst Abfrage und Anker — sie tragen
+sonst `location.href` samt `?text=` — und verwirft einen Referrer von der
+eigenen Seite. Alles Weitere liegt in `app/src/lib/analytics/`,
+portiert aus anyplot ([`statistik-seite.md`](../proposals/statistik-seite.md)
+§6, §10 PR 1):
+
+- **Seitenaufruf von Hand, an einer Stelle:** `VisitTracker` sendet ihn aus
+  einem Layout-Effekt, sobald die Seite steht — gerendert innerhalb des
+  Suspense von `RootBoundary` und an seiner Stelle von
+  `RouteError` (dort nicht während des automatischen Neuladens nach einem
+  veralteten Chunk); ein 404 ist ein Seitenaufruf unter dem angefragten Pfad,
+  eine aus dem Back-Forward-Cache zurückgeholte Seite ebenfalls
+  (`pageshow` mit `persisted`).
+  Gleicher Pfad mit anderer Abfrage ist kein neuer Aufruf, und die gesendete
+  Adresse trägt aus der Abfrage nur `ref`, `source` und `utm_*` — ein in
+  `?text=` getipptes Wort bleibt im Browser.
+- **Geschlossene Event-Menge:** `pageview` und `stayed_10s`, sonst nichts;
+  der Typ von `window.plausible` lässt keinen anderen Namen zu.
+- **`stayed_10s`** (`stay.ts`, `useStay.ts`, wortgleich aus anyplot): nach
+  zehn Sekunden sichtbar und fokussiert ein nicht-interaktives Event mit
+  `input=yes|no` und bei `yes` `actions` aus `move · press · click · touch ·
+  key · wheel` (Zeiger erst ab 4 px Weg); auf ein `no` folgt höchstens ein
+  späteres `yes` bei der ersten echten Eingabe — der Engagierte Besuch.
+  Gemessen wird je Laden des Dokuments: Ein volles Neuladen beginnt Uhr und
+  Eingaben von vorn, obwohl Plausibles 30-Minuten-Besuch weiterläuft, weil
+  ein Zusammenführen über Ladevorgänge Speicher im Browser bräuchte, den
+  „keine Cookies" ausschließt (anyplot misst ebenso); in der SPA ist ein
+  Neuladen selten. Auch die automatischen Ziele des Skripts (ausgehende
+  Links, Downloads) gehen durch dieselbe Besuchsregel: `plausibleTransform`
+  ruft dafür `window.plausibleNoteSent` (= `noteSent` aus `plausible.ts`) —
+  ein Ziel hält den Besuch am Leben oder eröffnet nach 30 stillen Minuten den
+  neuen, wie bei Plausible.
+- **Stumm nur auf `/admin*`**, zum Zeitpunkt des Sendens aus der Adresse
+  gelesen, so wie React Router sie trifft (erstes Segment dekodiert, ohne
+  Groß-/Kleinschreibung: `/Admin`, `/%61dmin`); dieselbe Regel verwirft in
+  `plausibleTransform` auch die Ereignisse des Skripts selbst. Kein
+  Schalter. Nichts liegt im Browser-Speicher, „keine Cookies" bleibt wahr.
+  Folge von E8: Ein Besuch des Eigners zählt mit seinen öffentlichen
+  Seiten; kommen die zehn Sekunden im Admin, geht nichts, und eine Eingabe
+  im Admin davor macht ihn erst zum `yes`, wenn der Moment auf einer
+  öffentlichen Seite kommt.
+
+Plausible selbst braucht dafür das Ziel `stayed_10s` und die Eigenschaften
+`input`, `actions` (Eigner-Schritt S11 im Plan).
+
 ### Bot-Traffic auf einer zweiten Plausible-Site (seit 2026-08-28)
 
 Wer die vorgerenderten Seiten liest, sieht die Besucher-Statistik nie —
@@ -985,7 +1037,7 @@ einen `add_header` ergänzt, ergänzt die `include`-Zeile daneben.
 | `Strict-Transport-Security` | `max-age=15552000` | 180 Tage, **ohne** `includeSubDomains`, **ohne** `preload` (Autor-Entscheid 2026-09-02, wie anyplot) |
 | `X-Content-Type-Options` | `nosniff` | |
 | `X-Frame-Options` | `SAMEORIGIN` | die alte Hälfte von `frame-ancestors` |
-| `Referrer-Policy` | `strict-origin-when-cross-origin` | |
+| `Referrer-Policy` | `strict-origin` | seit 2026-12-19, vorher `strict-origin-when-cross-origin`: das schickte gleichherkünftigen Anfragen die volle Adresse samt `?text=` (Skript-Laden, `/pa/event` → plausible.io); dieselbe Regel als `<meta name="referrer">` in `app/index.html` |
 | `Permissions-Policy` | Geo/Kamera/Mikro/Payment/USB/MIDI/Serial aus | alles Ungenannte behält seine Vorgabe — u. a. `clipboard-write`, das „Link kopieren" braucht. `bluetooth` steht bewusst NICHT drin: Chromium kennt das Token nicht und schreibt dafür „Unrecognized feature" in jede Besucher-Konsole (im Durchgang vom 2026-09-02 gesehen) |
 
 **Die CSP nennt die gemessenen Quellen, nicht die vermuteten.** `script-src`
