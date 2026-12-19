@@ -192,18 +192,14 @@ async def test_head_answers_like_get_with_an_empty_body(api: Harness):
         assert head.headers.get("content-length") == get.headers.get("content-length"), path
 
 
-async def test_head_on_a_seo_page_answers_but_is_not_counted_as_a_read(api: Harness, monkeypatch):
-    """A HEAD probe fetches no page. The counter keys on the REAL method, which
-    is why the middleware sits innermost rather than outermost as in anyplot."""
-    import api.main as api_main
-
-    seen: list[tuple[str, int]] = []
-    monkeypatch.setattr(api_main, "track_bot_fetch", lambda _req, page, status: seen.append((page, status)))
-
+async def test_head_on_a_seo_page_answers_but_is_not_counted_as_a_read(api: Harness, machine_lines, production):
+    """A HEAD probe fetches no page. The machine-read line keys on the REAL
+    method, which is why HeadAsGet sits innermost rather than outermost as in
+    anyplot (api/machine_reads.py)."""
     assert (await api.client.request("HEAD", "/seo-proxy/schriftkunde")).status in (200, 404)
-    assert seen == []
+    assert machine_lines.lines == []
     await api.client.request("GET", "/seo-proxy/schriftkunde")
-    assert [page for page, _ in seen] == ["/schriftkunde"]
+    assert [(line["route"], line["method"]) for line in machine_lines.lines] == [("schriftkunde", "GET")]
 
 
 # ------------------------------------------------------------ forwarded scheme

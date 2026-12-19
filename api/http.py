@@ -23,7 +23,8 @@ NO_STORE = "private, no-store"
 # Assets that exist for assistants and crawlers — the written letter or word
 # as SVG. Cached in the browser only, never at the edge: Cloudflare caches this
 # host by rule, and a cached copy never reaches the middleware that counts the
-# fetch (api/analytics.py asset_fetch) — verified 2026-08-28, three of four
+# fetch (api/machine_reads.py, surface `asset`; until 2026-12-19 the bot site's
+# `asset_fetch`) — verified 2026-08-28, three of four
 # assistant fetches were edge HITs and vanished from the count. The SPA never
 # requests these, so nothing human-facing loses the edge cache. The JSON and
 # crop reads keep CACHE_CONTROL: the Tafel, the hero word and the quiz ride

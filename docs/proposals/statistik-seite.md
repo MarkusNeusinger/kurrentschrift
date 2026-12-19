@@ -5,8 +5,12 @@
 > `stayed_10s`, nichts auf `/admin*`, `page_not_found` entfernt. Gebaut
 > ist auch PR 2, der Sprung-Weg (§3, §10): nginx schickt Urteils-Kopie,
 > `live`/`synthetic` und Sprung-Beweis mit, der Apex-Worker löscht die
-> Client-Kopien (wirksam nach S4) — gelesen wird davon noch nichts. Alles
-> andere fehlt noch: keine Route, keine Tabelle, kein Lesecode. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
+> Client-Kopien (wirksam nach S4). Gebaut ist auch PR 3, die
+> Maschinenlese-Zeilen (§4, §10): `api/verdict.py` liest Urteil und
+> Sprung-Beweis, API und nginx schreiben je Maschinen-Anfrage eine
+> inhaltsfreie Zeile, die Views liegen in `api/telemetry/views/`, die
+> Bot-Site ist im Code stillgelegt. Alles andere fehlt noch: keine
+> Lese-Route, keine Tabelle, keine Seite. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
 > kann … gesichert / nicht gesichert über Cloudflare … und das mit den aktiv
@@ -340,6 +344,9 @@ weil `_AllLogs` sich mit jeder Zeile ändert.
 `track_asset_fetch`, `plausible_bots_domain`, `bot_analytics`, der
 XFF-Zweck in `@seo_proxy`), nachdem der Eigner ihre Historie exportiert hat
 (§11 E7). Damit endet auch das Leck des Worttexts an plausible.io.
+**Nachtrag 2026-12-19 (Eigner):** der CSV-Export (S5) entfällt — die
+Historie der Bot-Site wird ohne Export aufgegeben; stillgelegt ist sie mit
+PR 3.
 
 **Verworfen** (§11 E2):
 
@@ -655,15 +662,15 @@ Laufzeit-Account `kurrentschrift-runtime@kurrentschrift.iam.gserviceaccount.com`
 | S2 | Transform-Rule anlegen: eine Regel, Ausdruck `true`, Set `X-Verified-Bot-Category` ← `cf.verified_bot_category`, Phase `http_request_late_transform`. Ob Free das Feld füllt, entscheidet erst S13 (Googlebot-Zeilen); fehlt das Urteil dort, das Regelpaar aus §3 Teil 1 nachziehen. Kein PR hängt an der Antwort | Cloudflare | vor PR 3 (dem ersten, der die Header liest); vorher harmlos |
 | S3 | Secret `SEO_HOP_SECRET` (Zufallswert, nie mit `echo`) in Secret Manager anlegen und dem Laufzeit-Account `secretAccessor` geben — mehr nicht: an die Dienste hängen ihn `--update-secrets` in `app/cloudbuild.yaml` (PR 2) und `api/cloudbuild.yaml` (PR 3), nie ein manuelles `gcloud run services update` (klont den unbeförderten Kandidaten). Nicht das Origin-Geheimnis (§3 Teil 3). **Formprüfung vor dem Deploy von PR 2**, die nur Zahlen druckt: `gcloud secrets versions access latest --secret=SEO_HOP_SECRET --project=kurrentschrift \| grep -cE '^[0-9a-f]{64}$'` → `1` (genau 64 Hex-Zeichen, nichts, was das Template bräche), und dasselbe mit `\| wc -c` → `64` (kein Zeilenumbruch, der den Header zerbräche). Sonst eine neue Version, ohne Umbruch, und die alte deaktivieren | Secret Manager, IAM | vor PR 2 — ein Deploy mit fehlendem Secret scheitert, einer mit falsch geformtem schickt einen kaputten Beweis |
 | S4 | Apex-Worker aus der gespiegelten `.js` neu deployen (vier Header-Löschungen: `X-Verified-Bot-Category` und die drei `X-Prerender-*`) | Cloudflare Workers | direkt nach PR 2 |
-| S5 | Historie von `bots.kurrentschrift.ink` als CSV exportieren | plausible.io | vor PR 3 |
+| S5 | ~~Historie von `bots.kurrentschrift.ink` als CSV exportieren~~ — **entfällt** (Eigner, 2026-12-19): die Historie wird ohne Export aufgegeben | plausible.io | — |
 | S6 | BigQuery-API im Projekt aktivieren; `roles/bigquery.jobUser` für den Laufzeit-Account (anyplots Account hatte die Rolle schon, dieser vermutlich nicht) | GCP | vor PR 3 |
 | S7 | Log-Bucket `machine-reads` (`europe-west4`, `--retention-days=3650`, `--enable-analytics`, ohne `--locked`, damit die Aufbewahrung änderbar bleibt), Senke `machine-reads` mit dem Filter aus §4, Ausschluss auf `_Default` | Cloud Logging | **vor dem Merge von PR 3** — eine Zeile vor der Senke landet 30 Tage in `_Default` und nie in BigQuery |
 | S8 | Bucket verknüpfen (`gcloud logging links create machine_reads_logs --bucket=machine-reads --location=europe-west4 --project=kurrentschrift` → `kurrentschrift.machine_reads_logs`), Views-Dataset `kurrentschrift:machine_reads` anlegen, `api/telemetry/views/0*.sql` ausführen, `READER` für den Laufzeit-Account auf beiden Datasets (Zugriffsliste per `bq show` → bearbeiten → `bq update --source`; vorher sichern) | BigQuery | nach dem Merge von PR 3, vor PR 5 |
 | S9 | **entfällt** — der Dataset-Name ist kein Geheimnis: PR 5 setzt `_MACHINE_READS_DATASET: kurrentschrift.machine_reads` als Vorgabe in die Substitutionen von `api/cloudbuild.yaml`, kein Trigger-Eingriff. Die Nummer bleibt frei, damit S10–S13 ihre Namen behalten | — | — |
-| S10 | Bot-Site löschen — unumkehrbar, darum vorher prüfen, dass es wirklich `bots.kurrentschrift.ink` ist und nicht `kurrentschrift.ink`, und dass der CSV-Export aus S5 vorliegt | plausible.io | nach dem Deploy von PR 3 |
+| S10 | Bot-Site löschen — unumkehrbar, darum vorher prüfen, dass es wirklich `bots.kurrentschrift.ink` ist und nicht `kurrentschrift.ink` (ein CSV-Export entfällt, S5). Vorher in der Site nachsehen, dass seit dem Deploy von PR 3 kein `bot_fetch`/`asset_fetch` mehr ankommt | plausible.io | nach dem Deploy von PR 3 |
 | S11 | Plausible: Ziel `stayed_10s`, Eigenschaften `input`, `actions`; `page_not_found` + `path`/`source` löschen, sobald nichts mehr ankommt; Site-Zeitzone ablesen | plausible.io | nach PR 1 |
 | S12 | Prüfen, ob der Plausible-Tarif die Stats-API enthält; Schlüssel anlegen — er gilt kontoweit, liest also auch anyplots Sites, darum nur als Secret; `PLAUSIBLE_API_KEY` in Secret Manager (nie mit `echo`), Accessor für den Laufzeit-Account | plausible.io, Secret Manager | vor PR 6 |
-| S13 | Tag-eins-Prüfung, nach anyplots Liste: (a) die `page`-Zeilen von Googlebot tragen ein Urteil — sonst füllt Free das Feld nicht, und S2 bekommt das Regelpaar; (b) ein gefälschter Urteils-Header mit einem Nicht-Google-UA (AhrefsBot) auf `kurrentschrift.ink/impressum` landet unverifiziert; (c) ein direkter Abruf von `api.kurrentschrift.ink/seo-proxy/…` mit selbst gesetzten `X-Prerender-*` landet `synthetic`; (d) die Zeilen sind `jsonPayload`, kein `textPayload`, und stehen im Bucket, nicht in `_Default`; (e) eine Slack-/LinkedIn-Vorschau landet verifiziert | `gcloud logging read`, `bq query`, Admin-Route | nach PR 3 bzw. PR 4 |
+| S13 | Tag-eins-Prüfung, nach anyplots Liste: (a) die `page`-Zeilen von Googlebot tragen ein Urteil — sonst füllt Free das Feld nicht, und S2 bekommt das Regelpaar; (b) ein gefälschter Urteils-Header mit einem Nicht-Google-UA (AhrefsBot) auf `kurrentschrift.ink/impressum` landet unverifiziert; (c) ein direkter Abruf von `api.kurrentschrift.ink/seo-proxy/…` mit selbst gesetzten `X-Prerender-*` landet `synthetic`; (d) die Zeilen sind `jsonPayload`, kein `textPayload`, und stehen im Bucket, nicht in `_Default`; (e) eine Slack-/LinkedIn-Vorschau landet verifiziert. **(d) zuerst, gleich nach dem Deploy von PR 3** (Absicherung): `gcloud logging read 'jsonPayload.log_type="machine_read"' --project=kurrentschrift --bucket=machine-reads --location=europe-west4 --view=_AllLogs --freshness=1h --limit=3` muss Zeilen zeigen, sobald ein Crawler oder `curl -A Googlebot https://kurrentschrift.ink/robots.txt` die Seite erreicht hat. **Kommt dort binnen einer Stunde nichts an, sofort den Ausschluss auf `_Default` entfernen, damit keine Zeile verloren geht:** `gcloud logging sinks update _Default --project=kurrentschrift --remove-exclusions=machine-reads` — dann liegen die Zeilen wenigstens 30 Tage in `_Default`, und die Senke wird in Ruhe repariert | `gcloud logging read`, `bq query`, Admin-Route | (d) direkt nach dem Deploy von PR 3, der Rest nach PR 3 bzw. PR 4 |
 
 Die Migration `0033_link_shares` läuft über den `kurrentschrift-migrate`-Job
 im Deploy von PR 4a (automatisch, aber gegen die geteilte DB; vorher
@@ -746,6 +753,37 @@ Status-Nachzug hier.
    Wert); die Kante entfernt `X-Prerender-*` auf `api.kurrentschrift.ink`
    nicht, der Beweis ist dort also der einzige Schutz. Die Formprüfung
    des Geheimnisses gehört schon vor den Deploy von PR 2 (§9 S3).
+   **Gebaut (2026-12-19)**, ohne S5 (Eigner: kein Export). `api/verdict.py`
+   (`hop_proven`, `verified_category`, `source_of`; Kategorie-Liste =
+   Cloudflares 17 plus `verified`, Unbekanntes wird `other`),
+   `api/machine_reads.py` (Modell, Logger `kurrentschrift.machine_reads`,
+   Routen-Tabelle, `AUDIENCE_SQL` mit einer ausdrücklichen Zeile für
+   `verified` → `other`, also Faltung allein über `kind`), Middleware
+   `record_machine_read` an der Stelle von `record_bot_fetch`, nur in
+   Produktion; `SEO_HOP_SECRET` in der bestehenden
+   `--update-secrets`-Zeile von `api/cloudbuild.yaml`. nginx: `log_format
+   machine_read`, `access_log … if=$log_machine_read` auf http-Ebene, die
+   Maps `$machine_who` (= `AI_AGENTS`), `$machine_agent`, `$machine_kind`,
+   `$machine_category` (auch `verified`), `$machine_route`,
+   `$machine_surface` (über `$is_bot`, anyplots `$prerender` ist nicht
+   portiert), `$machine_host`, `$machine_method`, `$log_machine_read`;
+   `$hop_bot_category` reicht jetzt den geschlossenen `$machine_category`
+   weiter statt des Rohwerts, und `@seo_proxy` sendet `X-Forwarded-Host`
+   (von der API nur mit Beweis gelesen). Abweichungen vom Plan und von
+   anyplot: **Ids** heißen `source_id` und `glyph_key` (`source` ist schon
+   `live`/`synthetic`); **HEAD** schreibt in beiden Schreibern keine Zeile
+   (die bestehende Regel „ein Vorabruf ist kein Lesen" — anyplot zählt ihn
+   als GET); **5xx-Übergabe an nginx** nur auf einem *bewiesenen* Sprung
+   (anyplot: sobald ein Sprung-Header da ist); **Fläche `asset`** sind die
+   fünf früheren `asset_fetch`-Routen (Buchstabe JSON/SVG, Wort JSON/SVG
+   in Query- und Pfad-Form, Tafel-Ausschnitt), der Batch-Read und die
+   Wortproben-Ausschnitte sind `api`; Hop-Pfad ist nur `/seo-proxy/*`
+   (Sitemap und `llms.txt` liefert nginx hier selbst). `visitor_ip` ist mit
+   der Bot-Site entfernt. Geprüft: `tests/test_machine_reads.py`,
+   `tests/test_machine_reads_nginx.py`, die angepassten Middleware-Tests in
+   `test_api_http.py`/`test_api_origin_gate.py`, ein Schritt
+   „Machine-read lines" im App-Image-Job. Offen: S8 (Views ausführen), S10,
+   S13 (d) direkt nach dem Deploy — mit dem Rückweg aus der S13-Zeile.
 4. **Geteilte Links** — braucht PR 3 (`api/verdict.py`). In zwei Schritten,
    weil App und API getrennt deployen und eine Vorschau sonst kurz auf eine
    404 zeigte: **4a** (API) `/og/{page}.png` mit `private, no-store`,

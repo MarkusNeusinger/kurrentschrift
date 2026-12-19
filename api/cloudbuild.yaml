@@ -143,7 +143,17 @@ steps:
       # rollout reaches step (c). The cost of `--update-secrets` is that a
       # binding dropped from this line is no longer removed automatically —
       # worth it against a gate that turns itself off.
-      - "--update-secrets=DATABASE_URL=DATABASE_URL:latest,ADMIN_TOKEN=ADMIN_TOKEN:latest,CF_ACCESS_TEAM_DOMAIN=CF_ACCESS_TEAM_DOMAIN:latest,CF_ACCESS_AUD=CF_ACCESS_AUD:latest"
+      #
+      # SEO_HOP_SECRET (last in the list) is the crawler hop's proof, the same
+      # secret the site's nginx sends as X-Prerender-Proof (app/cloudbuild.yaml).
+      # Only with it does the API believe the hop's verdict copy and its `live`
+      # (api/verdict.py); without it every crawler page read counts
+      # `synthetic`. `:latest` like the app: after a rotation the two services
+      # may briefly hold different versions, and the reads in between count
+      # `synthetic` — fewer, never forged. The secret exists since plan step S3
+      # (docs/proposals/statistik-seite.md §9); Cloud Run refuses a deploy that
+      # names a missing one.
+      - "--update-secrets=DATABASE_URL=DATABASE_URL:latest,ADMIN_TOKEN=ADMIN_TOKEN:latest,CF_ACCESS_TEAM_DOMAIN=CF_ACCESS_TEAM_DOMAIN:latest,CF_ACCESS_AUD=CF_ACCESS_AUD:latest,SEO_HOP_SECRET=SEO_HOP_SECRET:latest"
       - "--execution-environment=gen2"
       # ^|^ alt delimiter: ADMIN_ALLOWED_EMAILS_RAW contains @ and may contain ,
       - "--set-env-vars=^|^ENVIRONMENT=production|ADMIN_ALLOWED_EMAILS_RAW=${_ADMIN_ALLOWED_EMAILS}"

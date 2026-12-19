@@ -1,11 +1,15 @@
 """Request-scoped helpers shared across routers and middleware.
 
-Mirrors `api/request_context.py` in the sister project anyplot. Two functions
-that answer OPPOSITE questions about the same request and must never be merged:
+Mirrors `api/request_context.py` in the sister project anyplot.
 `rate_limit_key` keys both token buckets (`api/rate_limit.py`) and builds from
-the RIGHTMOST forwarded entry, `visitor_ip` keys analytics and takes the
-leftmost. Each docstring says why. `network_of` is the unit the key counts a
-client in: an IPv4 address itself, an IPv6 address its /64.
+the RIGHTMOST forwarded entry; its docstring says why. `network_of` is the unit
+the key counts a client in: an IPv4 address itself, an IPv6 address its /64.
+
+Until 2026-12-19 a second function, `visitor_ip`, took the LEFTMOST entry for
+the bot Plausible site, which needed the crawler's address. That site is
+retired and nothing on the API reports an address anywhere any more (the
+machine-read line holds none, api/machine_reads.py), so the function went with
+it — the leftmost entry is client-written and must not be reused for anything.
 """
 
 import ipaddress
@@ -14,8 +18,8 @@ from fastapi import Request
 
 
 def rate_limit_key(request: Request) -> str:
-    """The bucket key for rate limiting — deliberately not `visitor_ip`, and
-    deliberately not a single header either.
+    """The bucket key for rate limiting — deliberately not the leftmost
+    forwarded entry, and deliberately not a single header either.
 
     Two headers, joined, because neither alone is both trustworthy AND
     per-client on both paths this service is reachable on:
@@ -106,48 +110,11 @@ def network_of(ip: str) -> str:
     return str(address)
 
 
-def visitor_ip(request: Request) -> str:
-    """Resolve the IP to report to analytics.
-
-    Plausible documents that it uses "the first valid IP address from the
-    list" and that "if you forward a server, hosting provider, or CDN IP
-    address instead of the actual visitor IP, Plausible's bot filtering will
-    drop the event". So this takes the LEFTMOST valid forwarded entry — the
-    actual visitor — never the rightmost, which is our own infrastructure and
-    would get every event silently discarded (anyplot found out by sending
-    probe events and watching them vanish).
-
-    Spoofing is not a concern in this direction: a forged value skews a
-    geolocation bucket, where forging the rate-limit key would lock people out.
-
-    Order: the leftmost valid `x-forwarded-for` entry FIRST — then
-    `cf-connecting-ip`, then the socket peer. Not the other way round, as
-    anyplot has it: on this host the crawler reads arrive through the site's
-    nginx (Cloud Run app → Cloudflare → this API), so `cf-connecting-ip` is
-    that container's Google egress address, and Plausible drops events
-    forwarded with a hosting-provider IP — verified 2026-08-28 with probe
-    events (34.90.x / 35.204.x dropped, a home IP kept): nearly every crawler
-    read vanished. nginx forwards the crawler in `x-forwarded-for`
-    (app/nginx.conf `@seo_proxy`); for a direct client behind Cloudflare the
-    leftmost entry and `cf-connecting-ip` are the same address anyway.
-    """
-    for entry in request.headers.get("x-forwarded-for", "").split(","):
-        candidate = entry.strip()
-        if _is_ip(candidate):
-            return candidate
-    cf_ip = request.headers.get("cf-connecting-ip", "").strip()
-    if _is_ip(cf_ip):
-        return cf_ip
-    return request.client.host if request.client else ""
-
-
 def _is_ip(value: str) -> bool:
     """Whether the token is a real address.
 
-    Proxies do insert non-addresses — `unknown` is the classic — and Plausible
-    uses "the first **valid** IP address from the list". Forwarding a
-    non-address gets the event discarded or mis-located, so a malformed entry
-    is skipped rather than passed on.
+    Proxies do insert non-addresses — `unknown` is the classic — so a malformed
+    forwarded entry is skipped rather than taken as a key.
     """
     if not value:
         return False
