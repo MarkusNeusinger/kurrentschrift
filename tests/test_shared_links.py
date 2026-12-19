@@ -27,6 +27,7 @@ from sqlalchemy.exc import ProgrammingError
 from starlette.requests import Request
 
 from api import shared_links
+from api.analytics import detect_ai_agent
 from api.machine_reads import OG_ROUTES, Route, route_of
 from api.routers import og
 from api.shared_links import HEAD_SCOPE_KEY, OG_PAGES, OTHER, SHARE_PLATFORMS, fetch_facts, record_share, share_platform
@@ -176,6 +177,13 @@ class TestSharePlatform:
         names = {*SHARE_PLATFORMS, OTHER}
         for user_agent in ("'; DROP TABLE link_shares; --", "x" * 5000, "slackbot\nplatform=evil", "ＷhatsApp"):
             assert share_platform(user_agent) in names
+
+    @pytest.mark.parametrize(("token", "platform"), shared_links.SHARE_TOKENS)
+    def test_no_share_token_is_taken_by_the_ai_agent_table_first(self, token: str, platform: str) -> None:
+        """`record_share` asks `detect_ai_agent` before `share_platform`: a token it claims is a dead row (anyplot's
+        `showyoubot` was one — its `youbot` is You.com's crawler)."""
+        assert detect_ai_agent(token) is None, f"{token!r} is read as an AI agent, so {platform} never counts"
+        assert share_platform(token) == platform
 
     def test_every_platform_name_fits_the_column(self) -> None:
         assert {"whatsapp", "whatsapp-lite", "slack", "teams", "github", "imessage"} <= SHARE_PLATFORMS
@@ -348,6 +356,102 @@ class TestRecordShare:
         assert not shared_links._WRITES
 
 
+class TestTheShutdown:
+    """The writes in flight are settled before the DB closes, bounded, and nothing new starts after."""
+
+    @pytest.fixture(autouse=True)
+    def _reopen(self, monkeypatch):
+        # `settle` closes the counter for the process; the fixture puts the flag back after each test.
+        monkeypatch.setattr(shared_links, "_closing", False)
+
+    async def test_a_write_in_flight_finishes_before_the_db_closes(self, counted: AsyncMock, production) -> None:
+        release = asyncio.Event()
+        finished: list[str] = []
+
+        async def slow(*_key: object) -> None:
+            await release.wait()
+            finished.append("written")
+
+        counted.side_effect = slow
+        record_share(_request(SLACK), page="home")
+        asyncio.get_running_loop().call_later(0.05, release.set)
+        assert await shared_links.settle(timeout=2) == 0
+        assert finished == ["written"]
+        assert not shared_links._WRITES
+
+    async def test_a_stalled_write_is_cancelled_after_the_timeout(self, counted: AsyncMock, production) -> None:
+        async def stalled(*_key: object) -> None:
+            await asyncio.Event().wait()
+
+        counted.side_effect = stalled
+        record_share(_request(SLACK), page="home")
+        record_share(_request(SLACK), page="quiz")
+        assert await shared_links.settle(timeout=0.05) == 2
+        await asyncio.sleep(0)
+        assert not shared_links._WRITES
+
+    async def test_nothing_starts_after_the_settle(self, counted: AsyncMock, production) -> None:
+        """A late write would reach `get_db_context()` after `close_db()` and open a new engine."""
+        assert await shared_links.settle() == 0
+        assert record_share(_request(SLACK), page="home") is False
+        await _settle()
+        counted.assert_not_called()
+
+    async def test_the_lifespan_settles_before_it_closes_the_db_and_reports_after(self, caplog) -> None:
+        import logging
+
+        import api.main as api_main
+        from api import machine_reads
+
+        order: list[str] = []
+
+        async def settle() -> int:
+            order.append("settle")
+            return 3
+
+        def stop_writer() -> bool:
+            order.append("stop_writer")
+            machine_reads.SHUTDOWN_UNWRITTEN = 5
+            return True
+
+        async def close_db() -> None:
+            order.append("close_db")
+
+        with (
+            patch.object(api_main, "is_db_configured", return_value=False),
+            patch.object(api_main, "close_db", side_effect=close_db),
+            patch.object(shared_links, "settle", side_effect=settle),
+            patch.object(machine_reads, "start_writer"),
+            patch.object(machine_reads, "stop_writer", side_effect=stop_writer),
+            patch.object(machine_reads, "SHUTDOWN_UNWRITTEN", 0),
+            caplog.at_level(logging.WARNING, logger="api.main"),
+        ):
+            manager = api_main.lifespan(api_main.app)
+            await manager.__aenter__()
+            await manager.__aexit__(None, None, None)
+        assert order == ["settle", "stop_writer", "close_db"]
+        assert "machine read lines not written at shutdown: 5" in caplog.text
+        assert "share counts cancelled at shutdown: 3" in caplog.text
+
+    async def test_the_db_closes_even_when_the_settle_raises(self) -> None:
+        import api.main as api_main
+        from api import machine_reads
+
+        with (
+            patch.object(api_main, "is_db_configured", return_value=False),
+            patch.object(api_main, "close_db") as close_db,
+            patch.object(shared_links, "settle", side_effect=RuntimeError("settle-failed")),
+            patch.object(machine_reads, "start_writer"),
+            patch.object(machine_reads, "stop_writer") as stop,
+        ):
+            manager = api_main.lifespan(api_main.app)
+            await manager.__aenter__()
+            with pytest.raises(RuntimeError, match="settle-failed"):
+                await manager.__aexit__(None, None, None)
+        stop.assert_called_once()
+        close_db.assert_awaited_once()
+
+
 class TestTheRoute:
     """`GET /og/{page}.png` through the app."""
 
@@ -356,9 +460,9 @@ class TestTheRoute:
         card = b"\x89PNG\r\n\x1a\nnot-really-a-card"
         (tmp_path / "og.png").write_bytes(card)
         monkeypatch.setattr(settings, "og_image_path", tmp_path / "og.png")
-        og._card.cache_clear()
+        og.clear_card()
         yield card
-        og._card.cache_clear()
+        og.clear_card()
 
     async def test_every_page_serves_the_card_uncached_and_counts(self, api, counted, production, _card) -> None:
         etag = '"' + hashlib.sha256(_card).hexdigest()[:32] + '"'
@@ -396,11 +500,21 @@ class TestTheRoute:
 
     async def test_a_missing_card_is_a_404_and_counts_nothing(self, api, counted, production, tmp_path, monkeypatch):
         monkeypatch.setattr(settings, "og_image_path", tmp_path / "gone.png")
-        og._card.cache_clear()
+        og.clear_card()
         res = await api.client.request("GET", "/og/home.png", headers={**EDGE, "User-Agent": SLACK})
         assert res.status == 404
         await _settle()
         counted.assert_not_called()
+
+    async def test_a_missing_card_is_looked_for_again(self, api, counted, production, tmp_path, monkeypatch) -> None:
+        """A miss is not kept for the life of the process: once the file is there, the next request serves it."""
+        monkeypatch.setattr(settings, "og_image_path", tmp_path / "late.png")
+        og.clear_card()
+        headers = {**EDGE, "User-Agent": SLACK}
+        assert (await api.client.request("GET", "/og/home.png", headers=headers)).status == 404
+        (tmp_path / "late.png").write_bytes(b"\x89PNG late")
+        res = await api.client.request("GET", "/og/home.png", headers=headers)
+        assert (res.status, res.body) == (200, b"\x89PNG late")
 
     async def test_a_head_probe_is_answered_and_counts_nothing(self, api: Harness, counted, production) -> None:
         head = await api.client.request("HEAD", "/og/home.png", headers={**EDGE, "User-Agent": SLACK})

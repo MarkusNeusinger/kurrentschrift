@@ -590,7 +590,8 @@ def stop_writer(timeout: float = STOP_TIMEOUT_S) -> bool:
     never reach the DB close. A thread still alive is left behind (it is a daemon) and nothing is written here
     on the calling thread, which would block the same way.
     """
-    global _writer
+    global _writer, SHUTDOWN_UNWRITTEN
+    SHUTDOWN_UNWRITTEN = 0
     thread = _writer
     if thread is None:
         return True
@@ -601,14 +602,21 @@ def stop_writer(timeout: float = STOP_TIMEOUT_S) -> bool:
         pass  # the thread is busy anyway and sees the stop after the next line
     thread.join(timeout)
     if thread.is_alive():
-        # No log line here: stderr may be the very pipe that is blocked, and this is the shutdown path.
+        # No log line here: stderr may be the very pipe that is blocked, and this is the shutdown path. The lines
+        # still queued behind the stuck write are reported by the lifespan, after the DB is closed.
+        SHUTDOWN_UNWRITTEN = sum(1 for entry in list(LINE_QUEUE.queue) if entry is not None)
         return False
     _writer = None
     # The thread writes everything queued before it ends (`_run`), inside the budget above. Whatever is left now
     # — a line put after it ended, or a thread that died early — is counted as dropped, never written here: a
     # write on this thread would block on the same stdout the timeout exists for, and the DB close waits behind it.
-    discard()
+    SHUTDOWN_UNWRITTEN = discard()
     return True
+
+
+SHUTDOWN_UNWRITTEN = 0
+"""How many lines the last `stop_writer` left unwritten: discarded (and counted in `DROPPED`) after the thread
+ended, or still queued behind a thread stuck in a write. The lifespan logs it once, after the DB is closed."""
 
 
 def flush(timeout: float = 5.0) -> bool:

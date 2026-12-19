@@ -375,7 +375,9 @@ höchstens 2 s, damit ein blockiertes stdout die DB nicht offen hält, und
 schließt die DB auch, wenn der Lifespan mit einer Ausnahme endet. Was danach
 noch in der Schlange liegt (der Thread war schon tot), wird als `DROPPED`
 gezählt und nie auf dem Lifespan-Thread geschrieben — ein Schreibversuch
-dort hinge am selben stdout wie der Thread (Review PR 3). Bleibt der Thread dabei in einem
+dort hinge am selben stdout wie der Thread (Review PR 3). Wie viele Zeilen
+so liegen blieben (verworfen oder hinter einem hängenden Schreibvorgang),
+meldet der Lifespan einmal, nach dem Schließen der DB. Bleibt der Thread dabei in einem
 blockierten Schreibvorgang hängen, hält er die Sperre des Log-Handlers, und
 Pythons `logging.shutdown()` beim Prozessende kann daran warten; unter Cloud
 Run ist stdout eine Pipe, die die Plattform leert, und spätestens das
@@ -470,6 +472,15 @@ Bild-Abruf schreibt zusätzlich seine Maschinenlese-Zeile (`surface=og`,
   Migration `0033_link_shares`, Schlüssel `(day, platform, verified, page,
   source)` + `fetches`, CHECK auf `page`, keine Id-Spalten; öffentlich nur
   `live`. „Meistgeteilt" nennt Seiten.
+- Der Zähler schreibt nach der Antwort im Hintergrund — darum gilt für ihn
+  dieselbe Verspätung unter `--cpu-throttling` wie für die
+  Maschinenlese-Zeilen (§4): ein Upsert kann bis zur nächsten Anfrage oder
+  bis zum SIGTERM liegen. Der Tag (`day`) wird beim Abruf festgelegt, nicht
+  beim Schreiben, ein verspäteter Upsert landet also nie im Folgetag. Beim
+  Herunterfahren wartet der Lifespan **vor** `close_db()` höchstens 2 s auf
+  die laufenden Upserts, bricht den Rest ab (geloggt als Anzahl) und nimmt
+  keine neuen mehr an — sonst öffnete ein später Upsert über
+  `get_db_context()` mitten im Herunterfahren eine neue Engine.
 - Freitext-Zustände (`/federprobe?text=…`, `/lesen/vergleichen?text=…`)
   werden nie gespeichert — die Bild-URL trägt sie gar nicht.
 - Erwartung ehrlich: einstellig je Monat (Referrer-Spuren: LinkedIn 3,
@@ -856,7 +867,8 @@ Status-Nachzug hier.
    **4a gebaut (2026-12-19).** Route `api/routers/og.py` (öffentlich,
    hinter dem Origin-Gate wie jede Lese-Route, nicht ausgenommen), Karte
    `app/public/og.png` über `settings.og_image_path`, im Image per
-   `COPY`; starkes `ETag` aus den Bytes, damit eine bedingte Anfrage
+   `COPY` (der App-Image-Job in `ci.yml` prüft Datei und Auslieferung);
+   starkes `ETag` aus den Bytes, damit eine bedingte Anfrage
    wirklich 304 bekommen kann; unbekannter Schlüssel und fehlende Karte →
    404, ungezählt. `api/shared_links.py` mit `OG_PAGES` (Schlüssel →
    Route), anyplots Plattform-Tabelle und Schreibgrenzen wörtlich;

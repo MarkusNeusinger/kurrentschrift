@@ -14,11 +14,17 @@
   platform (closed list, WhatsApp told from the apps that borrow its name),
   Cloudflare's verdict, page and source (`live` through the edge or
   `synthetic`); no address, no user agent. AI fetchers and HEAD probes count
-  nothing, only production writes (the database is shared), at most two pool
-  connections and 256 pending writes, and a failure is logged by its type and
-  never touches the image. The fetch also writes its machine-read line under
-  surface `og`, named by the page key. Counting starts once the app points
-  `og:image` at these URLs (the next step).
+  nothing (anyplot's `showyoubot` row is left out: the AI table reads it as
+  You.com's crawler first), only production writes (the database is
+  shared), at most two pool connections and 256 pending writes, and a
+  failure is logged by its type and never touches the image. The day is
+  fixed at the fetch; at shutdown the lifespan waits at most 2 s for the
+  writes in flight before it closes the DB, cancels the rest and starts no
+  new one. A missing card is looked for again on the next request, and the
+  CI image job checks the card is in the image and served. The fetch also
+  writes its machine-read line under surface `og`, named by the page key.
+  Counting starts once the app points `og:image` at these URLs (the next
+  step).
 
 ### Fixed
 
@@ -27,7 +33,8 @@
   the lifespan thread, where a blocked stdout would have bypassed the 2 s
   stop budget and kept the DB from closing; the thread itself still writes
   everything queued before it ends, and a raising drop report no longer ends
-  it early.
+  it early. How many lines were left unwritten is logged once by the
+  lifespan, after the DB is closed.
 - **The statistics plan states nginx's hop rule and the wrong-secret case
   correctly.** nginx writes every hop, not only failed ones; with a wrong hop
   secret nginx's row stays `live` and only the API's is `synthetic`; the

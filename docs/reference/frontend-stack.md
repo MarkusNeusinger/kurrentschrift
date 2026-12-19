@@ -941,7 +941,8 @@ Unter `--cpu-throttling` können eingereihte Zeilen sich bis zur nächsten
 Anfrage verspäten, ein SIGKILL/OOM verliert sie; das Herunterfahren lässt
 den Thread den Rest schreiben, wartet höchstens 2 s, zählt danach noch
 Liegendes als verworfen (nie ein Schreibversuch auf dem Lifespan-Thread)
-und schließt die DB in jedem Fall.
+und schließt die DB in jedem Fall; die Zahl der liegengebliebenen Zeilen
+loggt der Lifespan einmal, nach dem Schließen der DB.
 
 **Wohin.** Senke `machine-reads` (Filter
 `resource.type="cloud_run_revision" AND

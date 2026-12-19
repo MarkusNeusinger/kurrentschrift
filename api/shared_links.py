@@ -110,7 +110,8 @@ SHARE_TOKENS: tuple[tuple[str, str], ...] = (
     ("quora link preview", "quora"),
     ("outbrain", "outbrain"),
     ("rogerbot", "rogerbot"),
-    ("showyoubot", "showyoubot"),
+    # Not anyplot's ("showyoubot", "showyoubot"): `detect_ai_agent` reads its `youbot` as You.com's crawler and
+    # takes the fetch first, so the row could never be reached (a test runs every token through it).
 )
 
 # Apple's Messages app, told by its two borrowed names (`share_platform`).
@@ -139,6 +140,13 @@ _WRITE_SLOTS = asyncio.Semaphore(WRITE_CONNECTIONS)
 MAX_PENDING_WRITES = 256
 """Writes in flight or waiting. A fetch beyond that is not counted: this many waiting is a flood, and a count lost
 in a flood costs less than a queue without an end."""
+
+SETTLE_TIMEOUT_S = 2.0
+"""How long a shutdown waits for the writes in flight before it cancels the rest (`settle`)."""
+
+_closing = False
+"""Set by `settle`: once the shutdown has waited for the writes, no new one starts — a write that reached
+`get_db_context()` after `close_db()` would initialise a fresh engine during the shutdown."""
 
 HEAD_SCOPE_KEY = "kurrentschrift.head_probe"
 """Set on the ASGI scope by `api.main.HeadAsGetMiddleware` when it turns a HEAD into the GET the router serves: the
@@ -208,7 +216,7 @@ def record_share(request: Request, *, page: str) -> bool:
     wrapped too, so a header that trips a check costs the count and never the image.
     """
     try:
-        if not settings.is_production or page not in SHARE_PAGES:
+        if not settings.is_production or page not in SHARE_PAGES or _closing:
             return False
         if request.scope.get(HEAD_SCOPE_KEY):
             return False
@@ -227,3 +235,25 @@ def record_share(request: Request, *, page: str) -> bool:
     except Exception as exc:  # noqa: BLE001 — a count must never take the image down
         logger.warning("share not counted (non-critical): %s", type(exc).__name__)
         return False
+
+
+async def settle(timeout: float = SETTLE_TIMEOUT_S) -> int:
+    """At shutdown, before `close_db()`: wait at most `timeout` for the writes in flight, cancel the rest, and
+    refuse new ones; how many were cancelled (each a share not counted).
+
+    Under Cloud Run's `--cpu-throttling` a write scheduled after the response can sit until the next request or
+    the SIGTERM; without this the DB would close under it, and a write that started late would open a new engine
+    (`get_db_context` initialises one when none is there). Bounded like the machine-read writer's stop.
+    """
+    global _closing
+    _closing = True
+    pending = set(_WRITES)
+    if not pending:
+        return 0
+    _done, unfinished = await asyncio.wait(pending, timeout=timeout)
+    for write in unfinished:
+        write.cancel()
+    if unfinished:
+        # Let the cancellations run their cleanup (the session's rollback) before the engine goes away.
+        await asyncio.wait(unfinished, timeout=0.5)
+    return len(unfinished)

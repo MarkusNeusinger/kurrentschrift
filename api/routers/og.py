@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from functools import lru_cache
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
@@ -36,14 +35,30 @@ router = APIRouter(tags=["seo"])
 MEDIA_TYPE = "image/png"
 
 
-@lru_cache(maxsize=1)
+_cached: tuple[bytes, str] | None = None
+
+
 def _card() -> tuple[bytes, str] | None:
-    """The card's bytes and their strong ETag, read once per process (the file changes only with a deploy)."""
+    """The card's bytes and their strong ETag, read once per process (the file changes only with a deploy).
+
+    Only a card that was found is kept: a miss is asked again on the next request (one `stat`), so a file that
+    was briefly unreadable does not turn into a 404 for the life of the instance.
+    """
+    global _cached
+    if _cached is not None:
+        return _cached
     path = settings.og_image_path
     if not path.is_file():
         return None
     body = path.read_bytes()
-    return body, f'"{hashlib.sha256(body).hexdigest()[:32]}"'
+    _cached = (body, f'"{hashlib.sha256(body).hexdigest()[:32]}"')
+    return _cached
+
+
+def clear_card() -> None:
+    """Forget the cached card (tests that point `og_image_path` elsewhere)."""
+    global _cached
+    _cached = None
 
 
 def etag_matches(if_none_match: str | None, etag: str) -> bool:

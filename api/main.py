@@ -25,7 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 
-from api import machine_reads  # noqa: E402
+from api import machine_reads, shared_links  # noqa: E402
 from api.body_bounds import BODY_BOUNDS  # noqa: E402
 from api.body_limit import BodyLimitMiddleware, rules_for  # noqa: E402
 from api.http import NO_STORE, no_query_string_body  # noqa: E402
@@ -55,7 +55,6 @@ from api.routers import (  # noqa: E402
     write_router,
 )
 from api.security_headers import SECURITY_HEADERS_STR, SecurityHeadersMiddleware  # noqa: E402
-from api.shared_links import HEAD_SCOPE_KEY  # noqa: E402
 from api.version import APP_VERSION  # noqa: E402
 from core.config import settings  # noqa: E402
 from core.database import close_db, init_db, is_db_configured  # noqa: E402
@@ -96,7 +95,7 @@ class HeadAsGetMiddleware:
         if scope["type"] != "http" or scope["method"] != "HEAD":
             await self.app(scope, receive, send)
             return
-        scope = {**scope, "method": "GET", HEAD_SCOPE_KEY: True}
+        scope = {**scope, "method": "GET", shared_links.HEAD_SCOPE_KEY: True}
 
         # Body chunks are emptied but their `more_body` sequencing is kept —
         # forcing an early end while a streaming response keeps sending would
@@ -159,11 +158,22 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        unsettled = 0
         try:
-            # Bounded (api/machine_reads.py STOP_TIMEOUT_S): a blocked stdout must not keep the DB open.
-            machine_reads.stop_writer()
+            # The share counts still in flight need the DB: wait for them (bounded, api/shared_links.py
+            # SETTLE_TIMEOUT_S) and refuse new ones BEFORE it closes, or a late one would open a fresh engine.
+            unsettled = await shared_links.settle()
         finally:
-            await close_db()
+            try:
+                # Bounded (api/machine_reads.py STOP_TIMEOUT_S): a blocked stdout must not keep the DB open.
+                machine_reads.stop_writer()
+            finally:
+                await close_db()
+                # Reported only now, with the DB closed: a log write can block on the same stderr as the lines.
+                if machine_reads.SHUTDOWN_UNWRITTEN:
+                    logger.warning("machine read lines not written at shutdown: %d", machine_reads.SHUTDOWN_UNWRITTEN)
+                if unsettled:
+                    logger.warning("share counts cancelled at shutdown: %d", unsettled)
     logger.info("kurrentschrift API stopped")
 
 

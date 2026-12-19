@@ -19,7 +19,7 @@ from unittest.mock import patch
 import pytest
 from starlette.requests import Request
 
-from api import machine_reads, verdict
+from api import machine_reads, shared_links, verdict
 from api.machine_reads import AUDIENCE_SQL, CATEGORY_VALUES, MachineRead, classify, record, route_of
 from api.verdict import FALLBACK_VERDICT, VERIFIED_CATEGORIES, hop_proven, source_of, verified_category
 from core.config import settings
@@ -760,11 +760,19 @@ class TestTheMiddleware:
         # Stop at once: the thread writes what is queued before it ends, so a fresh line still lands …
         assert machine_reads.stop_writer() is True
         assert machine_lines.raw == ["{}"]
-        # … and only what is left behind a dead thread is discarded and counted.
+        assert machine_reads.SHUTDOWN_UNWRITTEN == 0
+        # … and only what is left behind a dead thread is discarded, counted, and reported to the lifespan.
+        import threading
+
+        dead = threading.Thread(target=lambda: None)
+        dead.start()
+        dead.join()
+        machine_reads._writer = dead  # not monkeypatch: its teardown would orphan the writer started below
         machine_reads.LINE_QUEUE.put_nowait(entry)
-        assert machine_reads.stop_writer() is True  # no thread: nothing to join
-        assert machine_reads.discard() == 1
+        assert machine_reads.stop_writer() is True
+        assert machine_reads.SHUTDOWN_UNWRITTEN == 1
         assert machine_reads.DROPPED == 1
+        assert machine_reads.LINE_QUEUE.empty()
         assert machine_lines.raw == ["{}"]
         machine_reads.start_writer()
 
@@ -818,9 +826,12 @@ class TestTheMiddleware:
         try:
             assert record(_request("/seo-proxy/quiz", _hop()), 200) is True
             assert entered.wait(5)
+            assert record(_request("/seo-proxy/tafel", _hop()), 200) is True  # queued behind the stuck write
             started = time.monotonic()
             assert machine_reads.stop_writer(timeout=0.3) is False
             assert time.monotonic() - started < 2
+            # Reported to the lifespan, which logs it after the DB close; the wake-up sentinel is not a line.
+            assert machine_reads.SHUTDOWN_UNWRITTEN == 1
         finally:
             release.set()
             assert machine_reads.stop_writer(timeout=5) is True
@@ -870,6 +881,7 @@ class TestTheLifespan:
         with (
             patch.object(api_main, "is_db_configured", return_value=False),
             patch.object(api_main, "close_db") as close_db,
+            patch.object(shared_links, "settle", return_value=0),
             patch.object(machine_reads, "start_writer") as start,
             patch.object(machine_reads, "stop_writer") as stop,
         ):
@@ -889,6 +901,7 @@ class TestTheLifespan:
         with (
             patch.object(api_main, "is_db_configured", return_value=False),
             patch.object(api_main, "close_db") as close_db,
+            patch.object(shared_links, "settle", return_value=0),
             patch.object(machine_reads, "start_writer"),
             patch.object(machine_reads, "stop_writer", side_effect=RuntimeError("stop-failed")),
         ):
