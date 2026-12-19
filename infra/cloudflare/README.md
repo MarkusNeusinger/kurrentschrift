@@ -112,7 +112,7 @@ Dashboard: Rules → Transform Rules → Modify Request Header.
 | Phase | `http_request_late_transform`, beside the rule that sets `X-Origin-Secret` |
 | Expression | `true` |
 | Action | **Set**, dynamic: request header `X-Verified-Bot-Category` ← field `cf.verified_bot_category` |
-| Rule ID, since | fill in once it exists |
+| Rule ID, since | `18bfbc763565428bb4d1599a58adec9a` (name `verified-bot-category`, position 2 after the `X-Origin-Secret` rule; the dashboard shows the expression `true` as "All incoming requests"), since 2026-12-19 |
 
 Cloudflare fills `cf.verified_bot_category` only for a verified bot, and a Set
 with an empty value removes the header — so because the expression matches
