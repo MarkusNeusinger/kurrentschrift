@@ -246,7 +246,7 @@ def test_the_crawler_hop_gives_up_long_before_nginxs_minute() -> None:
 # attaches it; the apex Worker deletes the client's copies on the one path the Transform Rules skip.
 
 HOP_HEADERS = {
-    "X-Prerender-Bot-Category": "$http_x_verified_bot_category",
+    "X-Prerender-Bot-Category": "$hop_bot_category",
     "X-Prerender-Source": "$machine_source",
     "X-Prerender-Proof": "$seo_hop_proof",
 }
@@ -268,9 +268,23 @@ def _code(text: str) -> str:
 
 
 def _proxying_locations() -> dict[str, str]:
-    """Every `location` of nginx.conf that hands a request on, by its head, comments dropped."""
+    """Every `location` of nginx.conf that hands a request on, by its head, comments dropped.
+
+    A brace counter rather than an indentation pattern, so a location nested or indented differently is still
+    found — a hop the regex missed would be a hop no test asks about.
+    """
     code = _code(CONF)
-    blocks = dict(re.findall(r"^    location ([^{\n]+?) *\{(.*?)\n    \}", code, re.DOTALL | re.MULTILINE))
+    blocks: dict[str, str] = {}
+    for match in re.finditer(r"^\s*location\s+([^{\n]+?)\s*\{", code, re.MULTILINE):
+        depth = 0
+        for i in range(match.end() - 1, len(code)):
+            if code[i] == "{":
+                depth += 1
+            elif code[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    blocks[match.group(1)] = code[match.end() : i]
+                    break
     return {head: body for head, body in blocks.items() if re.search(r"^\s*proxy_pass\s", body, re.MULTILINE)}
 
 
@@ -324,6 +338,21 @@ def test_the_raw_origin_is_synthetic_even_with_the_secret(host: str, match: str)
     """The deploy smoke and the daily bot check carry the origin secret (they must, to pass the armed gate) and
     knock on `run.app` with crawler user agents — about 600 reads in 28 days that are not readers."""
     assert evaluate("machine_source", f"{match}:{host}") == "synthetic"
+
+
+def test_the_verdict_travels_only_beside_a_live_read() -> None:
+    """Off the edge the caller writes X-Verified-Bot-Category itself, and the hop would carry it next to a genuine
+    proof; only through the edge has the Transform Rule overwritten or removed it."""
+    source, entries = _map("hop_bot_category")
+    assert source == "$machine_source"
+    assert dict(entries) == {"default": "", "live": "$http_x_verified_bot_category"}
+    assert evaluate("hop_bot_category", "live") == "$http_x_verified_bot_category"
+    for host in (EDGE_HOST, *RUN_APP_HOSTS):
+        # A client-sent verdict on any read that is not live: the category nginx forwards is empty, i.e. no header.
+        source_value = evaluate("machine_source", f"0:{host}")
+        assert evaluate("hop_bot_category", source_value) == "", host
+    for host in RUN_APP_HOSTS:
+        assert evaluate("hop_bot_category", evaluate("machine_source", f"1:{host}")) == "", host
 
 
 def test_the_proof_is_rendered_from_the_environment_and_nowhere_else() -> None:

@@ -78,7 +78,8 @@ steps:
       - "--concurrency"
       - "80"
       # The crawler hop's proof (app/seo-hop.conf.template → X-Prerender-Proof
-      # on @seo_proxy). Here and in api/cloudbuild.yaml, never attached by a
+      # on @seo_proxy). Attached here (and, from the statistics plan's PR 3, in
+      # api/cloudbuild.yaml too), never by a
       # hand-run `gcloud run services update`, which would clone the latest,
       # possibly unpromoted candidate (infra/cloudflare/README.md, "Arming, in
       # full"). `--update-secrets`, not `--set-secrets`: the latter would strip

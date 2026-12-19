@@ -4,7 +4,8 @@
   `app/nginx.conf` now sets three headers on its hop to
   `https://api.kurrentschrift.ink/seo-proxy/…`, each replacing whatever copy
   the client sent: `X-Prerender-Bot-Category` (Cloudflare's verified-bot
-  verdict, which the edge drops on that hop), `X-Prerender-Source` (`live`
+  verdict, which the edge drops on that hop — copied only for a `live` read,
+  because off the edge the caller writes it), `X-Prerender-Source` (`live`
   only when the request carried the edge's origin secret and did not arrive
   on a `*.run.app` address, otherwise `synthetic`, so the deploy smoke and
   the daily bot check never count as readers) and `X-Prerender-Proof`, the

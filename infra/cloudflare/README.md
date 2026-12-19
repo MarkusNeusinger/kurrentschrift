@@ -135,7 +135,9 @@ No code depends on which of the two is live: the API's category list (PR 3)
 is Cloudflare's strings plus `verified`.
 
 **Who reads it.** Nothing yet. The site's nginx copies it on its hop to the API
-as `X-Prerender-Bot-Category` (`app/nginx.conf` `@seo_proxy`), because the rule
+as `X-Prerender-Bot-Category` (`app/nginx.conf` `@seo_proxy`) — only for a
+read that counts `live`, since off the edge the caller writes the header
+itself — because the rule
 also fires on that hop — the app container is no verified bot — and removes
 the header there; the API reads both in the plan's PR 3. The apex Worker
 deletes both, since its subrequest skips this rule (see [The Worker](#the-worker)).

@@ -10,6 +10,9 @@
 # along. The origin secret cannot tell the two apart: the edge stamps
 # `X-Origin-Secret` on EVERY request to the API host, a direct caller's
 # included — it proves "came through the edge", not "came from this nginx".
+# The proof says no more than that: nginx sends it on EVERY hop, `synthetic`
+# ones included, and vouches for a verdict copy only beside `live`
+# (`$hop_bot_category` in `nginx.conf` is empty otherwise).
 #
 # WHY A TEMPLATE. nginx cannot read the environment, and only files under
 # `/etc/nginx/templates/` are rendered by the base image's envsubst entrypoint

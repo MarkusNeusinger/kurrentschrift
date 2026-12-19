@@ -739,7 +739,9 @@ ist in diesem Pfad aufgegangen.
 - **Sprung-Header** (seit 2026-12-19, [`statistik-seite.md`](../proposals/statistik-seite.md)
   §3 Teil 3, §10 PR 2): `@seo_proxy` setzt per `proxy_set_header` — das
   ersetzt eine mitgebrachte Kopie des Clients — `X-Prerender-Bot-Category`
-  (das Cloudflare-Urteil, auf dem Sprung sonst verloren),
+  (das Cloudflare-Urteil, auf dem Sprung sonst verloren — nur neben
+  `live`, Map `$hop_bot_category`; abseits der Kante schreibt der
+  Aufrufer den Header selbst),
   `X-Prerender-Source` (`live` nur mit `$origin_gate_match` = 1 und einem
   Host, der nicht auf `.run.app` endet, sonst `synthetic`; Map
   `$machine_source`) und `X-Prerender-Proof` (Sprung-Beweis aus
