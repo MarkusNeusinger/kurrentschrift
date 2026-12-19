@@ -112,6 +112,8 @@ export function RouteError() {
   const { stale, reloading } = useStaleChunkReload(error);
   // This surface replaces RootBoundary, so it carries the visit count in its
   // place: an error page and a 404 are pageviews under the address asked for.
+  // Not while the stale-chunk reload is under way: the reloaded document
+  // counts the address itself, and counting it here too would double it.
   return (
     <>
       {isRouteErrorResponse(error) && error.status === 404 ? (
@@ -119,7 +121,7 @@ export function RouteError() {
       ) : (
         <RouteErrorPage stale={stale} reloading={reloading} />
       )}
-      <VisitTracker />
+      {!reloading && <VisitTracker />}
     </>
   );
 }

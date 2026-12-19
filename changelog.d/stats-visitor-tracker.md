@@ -16,9 +16,12 @@
 - **Pageviews are sent by hand, from one place.** `autoCapturePageviews: false`
   and `formSubmissions: false` in `app/index.html`; the root route's
   `VisitTracker` records each navigation once, after the page's own layout,
-  and only on `kurrentschrift.ink`. The address sent keeps only the campaign
-  parameters of the query, so a word typed into the Federprobe or the
-  Lesart page (`?text=`) no longer travels to Plausible.
+  and only on `kurrentschrift.ink`; a page restored from the back-forward
+  cache counts again, a stale-chunk reload does not count twice. The address
+  sent keeps only the campaign parameters of the query, the script's own
+  outbound-link and download events lose their query in a `transformRequest`,
+  and a referrer from the site itself is dropped, so a word typed into the
+  Federprobe or the Lesart page (`?text=`) no longer travels to Plausible.
 - **Nothing is counted on `/admin*`.** The owner's visits to the public pages
   count like anyone's (owner decision E8); there is no switch and nothing is
   stored in the browser, so „keine Cookies" stays true.

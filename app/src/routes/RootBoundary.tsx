@@ -28,9 +28,12 @@ function ScrollToTop() {
 // the element the root errorElement replaces — see ReleaseReloadGuard.tsx for
 // why, and for the workbench, which releases from its own layer instead.
 //
-// `VisitTracker` comes last and outside the boundary: its pageview runs after
-// the scroll reset and the page's own layout effects, and it still runs while
-// a lazy page is loading, so the pageview is never held back by a chunk.
+// `VisitTracker` comes last: its pageview runs after the scroll reset and the
+// page's own layout effects. Outside the boundary, it also runs on the FIRST
+// load while the page's chunk is still coming (the fallback commits). On a
+// later navigation React Router renders inside startTransition, so a lazy page
+// that suspends holds the whole commit, the tracker included: that pageview
+// is sent late, once the chunk is in — never lost.
 export function RootBoundary() {
   return (
     <>

@@ -801,13 +801,19 @@ Plausible zählt die Besucher über den eigenen Weg `/js/script.js` →
 `/pa/event` (Worker, nur auf `kurrentschrift.ink` geladen, `app/index.html`).
 Die Init-Optionen `autoCapturePageviews: false` und `formSubmissions: false`
 hält `plausibleInit.test.ts` fest; ausgehende Links und Downloads behalten
-die Vorgaben des Skripts. Alles Weitere liegt in `app/src/lib/analytics/`,
+die Vorgaben des Skripts. `plausibleTransform` (ebenda, auch getestet)
+nimmt den Ereignissen des Skripts selbst Abfrage und Anker — sie tragen
+sonst `location.href` samt `?text=` — und verwirft einen Referrer von der
+eigenen Seite. Alles Weitere liegt in `app/src/lib/analytics/`,
 portiert aus anyplot ([`statistik-seite.md`](../proposals/statistik-seite.md)
 §6, §10 PR 1):
 
 - **Seitenaufruf von Hand, an einer Stelle:** `VisitTracker` sendet ihn aus
   einem Layout-Effekt, gerendert von `RootBoundary` und an seiner Stelle von
-  `RouteError`; ein 404 ist ein Seitenaufruf unter dem angefragten Pfad.
+  `RouteError` (dort nicht während des automatischen Neuladens nach einem
+  veralteten Chunk); ein 404 ist ein Seitenaufruf unter dem angefragten Pfad,
+  eine aus dem Back-Forward-Cache zurückgeholte Seite ebenfalls
+  (`pageshow` mit `persisted`).
   Gleicher Pfad mit anderer Abfrage ist kein neuer Aufruf, und die gesendete
   Adresse trägt aus der Abfrage nur `ref`, `source` und `utm_*` — ein in
   `?text=` getipptes Wort bleibt im Browser.
@@ -820,7 +826,10 @@ portiert aus anyplot ([`statistik-seite.md`](../proposals/statistik-seite.md)
   späteres `yes` bei der ersten echten Eingabe — der Engagierte Besuch.
 - **Stumm nur auf `/admin*`**, zum Zeitpunkt des Sendens aus der Adresse
   gelesen; kein Schalter. Nichts liegt im Browser-Speicher, „keine Cookies"
-  bleibt wahr.
+  bleibt wahr. Folge von E8: Ein Besuch des Eigners zählt mit seinen
+  öffentlichen Seiten; kommen die zehn Sekunden im Admin, geht nichts, und
+  eine Eingabe im Admin davor macht ihn erst zum `yes`, wenn der Moment auf
+  einer öffentlichen Seite kommt.
 
 Plausible selbst braucht dafür das Ziel `stayed_10s` und die Eigenschaften
 `input`, `actions` (Eigner-Schritt S11 im Plan).

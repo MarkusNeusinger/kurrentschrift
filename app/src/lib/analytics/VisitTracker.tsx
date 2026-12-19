@@ -8,11 +8,12 @@
 // own layout effects have run when the pageview goes out, and Plausible's script, which closes
 // the page being left with this call, still measures that page's scroll depth against its own
 // height (anyplot #13046). The pathname alone keys it: a query change on the same page is not a
-// new pageview (`trackPageview`).
-import { useLayoutEffect } from 'react';
+// new pageview (`trackPageview`). A page the browser restores from its back-forward cache runs
+// no effect again, so `pageshow` with `persisted` records it (`trackRestoredPageview`).
+import { useEffect, useLayoutEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { trackPageview } from './plausible';
+import { trackPageview, trackRestoredPageview } from './plausible';
 import { useStay } from './useStay';
 
 export function VisitTracker() {
@@ -20,6 +21,13 @@ export function VisitTracker() {
   useLayoutEffect(() => {
     trackPageview();
   }, [pathname]);
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) trackRestoredPageview();
+    };
+    window.addEventListener('pageshow', restored);
+    return () => window.removeEventListener('pageshow', restored);
+  }, []);
   useStay();
   return null;
 }

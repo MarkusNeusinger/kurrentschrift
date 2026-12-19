@@ -119,6 +119,21 @@ describe('VisitTracker', () => {
     expect(window.plausible).not.toHaveBeenCalled();
   });
 
+  it('records a page the browser restores from its back-forward cache, and nothing else', () => {
+    renderApp('/impressum');
+    const pageshow = (persisted: boolean) =>
+      act(() => {
+        const event = new Event('pageshow');
+        Object.defineProperty(event, 'persisted', { value: persisted });
+        window.dispatchEvent(event);
+      });
+
+    pageshow(false); // a fresh load: already counted
+    expect(pageviews()).toEqual(['/impressum']);
+    pageshow(true);
+    expect(pageviews()).toEqual(['/impressum', '/impressum']);
+  });
+
   it('sends nothing off the live host', () => {
     jsdom.reconfigure({ url: 'http://localhost:3000/' });
     renderApp('/impressum');

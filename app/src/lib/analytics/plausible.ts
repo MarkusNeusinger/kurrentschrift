@@ -18,7 +18,8 @@
  *   module's memory, so the privacy page's „keine Cookies" stays true.
  * - The address sent carries no query but the campaign parameters Plausible reads. Some pages
  *   keep the visitor's typed word in the query (`/federprobe?text=`, `/lesen/vergleichen?text=`);
- *   it never leaves the browser through this module.
+ *   it never leaves the browser through this module, and the script's own outbound-link and
+ *   download events lose their query in `plausibleTransform` (index.html).
  */
 
 import { beginStay, endStay, type StayAction } from './stay';
@@ -173,6 +174,16 @@ function sendStayed(actions: readonly StayAction[]): void {
   } catch {
     // An analytics call is never the reason a page fails.
   }
+}
+
+/**
+ * Records the page again after the browser brought it back from its back-forward cache: the
+ * visitor came back to it, which is a pageview, though the address is the last one sent. The
+ * script's own `pageshow` pageview belongs to the auto-capture this app turns off.
+ */
+export function trackRestoredPageview(): void {
+  lastPageviewPath = '';
+  trackPageview();
 }
 
 /**

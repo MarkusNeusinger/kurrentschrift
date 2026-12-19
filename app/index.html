@@ -160,15 +160,29 @@
          off; and no form-submission goal, so the set of events stays the
          app's closed one (src/lib/analytics/plausible.ts). The served script
          defaults both to ON, so dropping an option here silently turns it
-         back on — plausibleInit.test.ts pins them. -->
+         back on — plausibleInit.test.ts pins them.
+         plausibleTransform runs on every payload the script sends (its `u`
+         address, `r` referrer): the script's own outbound-link and download
+         events carry `location.href`, which on /federprobe and
+         /lesen/vergleichen holds the typed word in `?text=`, so their address
+         loses query and hash; and a referrer from this site itself (a
+         document navigation between its pages) is dropped, since it can
+         carry the same query and Plausible ignores a self-referral anyway. The
+         pageview's address is the app's own (campaign parameters only) and
+         stays as it is. -->
     <script>
       window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+      function plausibleTransform(p) {
+        if (p.n !== 'pageview' && p.u) p.u = p.u.split(/[?#]/)[0];
+        if (p.r && /^https?:\/\/(www\.)?kurrentschrift\.ink([/:?#]|$)/i.test(p.r)) p.r = null;
+        return p;
+      }
       if (location.hostname === 'kurrentschrift.ink') {
         var s = document.createElement('script');
         s.async = true;
         s.src = '/js/script.js';
         document.head.appendChild(s);
-        plausible.init({ autoCapturePageviews: false, formSubmissions: false, endpoint: '/pa/event' });
+        plausible.init({ autoCapturePageviews: false, formSubmissions: false, endpoint: '/pa/event', transformRequest: plausibleTransform });
       }
     </script>
   </head>
