@@ -39,10 +39,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import queue
 import re
 import secrets
 import sys
 from collections.abc import Mapping
+from logging.handlers import QueueListener
 from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
@@ -72,8 +74,41 @@ SCHEMA: Literal[1] = 1
 DEFAULT_SERVICE = "kurrentschrift-api"
 
 
+QUEUE_SIZE = 10_000
+"""How many lines may wait for the writer thread: ~4 MB at ~400 bytes a line. Past that a line is dropped and
+counted, never waited for."""
+LINE_QUEUE: queue.Queue[logging.LogRecord] = queue.Queue(maxsize=QUEUE_SIZE)
+"""The lines between the request and stdout. A request only ever does a non-blocking put here; the one thread of
+`QueueListener` (started in the app's lifespan, `start_writer`) does the write and the flush. A slow or blocked
+stdout pipe therefore stalls that thread, never the event loop that serves every other request — which matters
+because `/seo-proxy/*` is exempt from the rate limiter and a caller can produce lines as fast as it likes."""
+
+DROPPED = 0
+"""Lines dropped because the queue was full. Each is a read nobody will count."""
+WRITE_FAILURES = 0
+"""Lines the stdout handler failed to write (an error the stream raised on write or flush)."""
+
+
+def _is_power_of_two(n: int) -> bool:
+    return n & (n - 1) == 0
+
+
 class _LineHandler(logging.StreamHandler):
-    """The stdout handler of the lines; its own class so a re-import can tell it is already attached."""
+    """The stdout handler of the lines; its own class so a re-import can tell it is already attached.
+
+    `StreamHandler.emit` catches a failing write or flush and calls `handleError` instead of raising. The stock
+    `handleError` prints a traceback that is easy to miss; this one counts the failure and warns, by the
+    exception's type only, on the 1st, 2nd, 4th, 8th … failure so a broken pipe cannot flood stderr in turn.
+    """
+
+    def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 — the stdlib's name
+        global WRITE_FAILURES
+        WRITE_FAILURES += 1
+        if _is_power_of_two(WRITE_FAILURES):
+            failure = sys.exc_info()[0]
+            warn.warning(
+                "machine read line not written (%s), %d so far", getattr(failure, "__name__", "?"), WRITE_FAILURES
+            )
 
 
 def _stdout_logger() -> logging.Logger:
@@ -191,7 +226,9 @@ class MachineRead(BaseModel):
     revision: Annotated[str, Field(pattern=r"^[a-z0-9-]{1,63}$")]
     source: Source
     line_id: Annotated[str, Field(pattern=r"^[0-9a-f]{16,32}$")]
-    """A per-line random value, for deduplication only: it correlates nothing across requests."""
+    """A per-line random value, for deduplication only: it correlates nothing across requests. On a proven hop it
+    is nginx's `$request_id` of the same crawler request (`hop_line_id`), so the two writers' lines of one hop
+    collapse into one."""
     assistant: Assistant
     kind: Kind
     verified_category: VerifiedCategory | None = None
@@ -354,12 +391,31 @@ def _service() -> tuple[str, str]:
     return service, revision
 
 
-def _build(**fields: Any) -> MachineRead | None:
+HOP_ID_HEADER = "x-hop-id"
+_HOP_ID = re.compile(r"^[0-9a-f]{32}$")
+
+
+def hop_line_id(headers: Mapping[str, str], path: str) -> str | None:
+    """nginx's `$request_id` for this hop, sent as `X-Hop-Id`, or None.
+
+    On a proven hop the API's line takes nginx's id, so when both write the same hop — the API finishes after
+    nginx's 10 s read timeout and nginx writes its 504, or the connection is reset after the API answered — the
+    two lines share one `line_id`, and the base view keeps nginx's, the one the crawler actually got
+    (`api/telemetry/views/01_reads.sql`). Read only beside the proof: otherwise a caller could pick ids and make
+    other reads collapse into its own.
+    """
+    if not hop_proven(headers, path):
+        return None
+    value = (headers.get(HOP_ID_HEADER) or "").strip()
+    return value if _HOP_ID.fullmatch(value) else None
+
+
+def _build(*, line_id: str | None = None, **fields: Any) -> MachineRead | None:
     """`MachineRead(**fields)` with the envelope filled in, or None (and a warning naming the fields) when a value
-    is outside its set."""
+    is outside its set. `line_id` is random unless the hop supplied one."""
     service, revision = _service()
     try:
-        return MachineRead(service=service, revision=revision, line_id=secrets.token_hex(8), **fields)
+        return MachineRead(service=service, revision=revision, line_id=line_id or secrets.token_hex(8), **fields)
     except ValidationError as exc:
         names = sorted({str(error["loc"][0]) for error in exc.errors() if error.get("loc")})
         warn.warning("machine read dropped: fails %s", ", ".join(names))
@@ -386,6 +442,7 @@ def classify(request: Request, status: int) -> MachineRead | None:
     surface, route, segments = route_of(path)
     assistant, kind = agent if agent is not None else ("other", "unknown")
     return _build(
+        line_id=hop_line_id(headers, path),
         source=source_of(headers, headers.get("host") or "", path),
         assistant=assistant,
         kind=kind,
@@ -399,20 +456,79 @@ def classify(request: Request, status: int) -> MachineRead | None:
     )
 
 
-def write(record: MachineRead) -> None:
-    """One JSON object on one stdout line, keys sorted, unknown values left out rather than written as null."""
-    logger.info(json.dumps(record.model_dump(mode="json", by_alias=True, exclude_none=True), sort_keys=True))
+def write(record: MachineRead) -> bool:
+    """Queue one JSON object for one stdout line — keys sorted, unknown values left out rather than written as
+    null — and say whether it was queued. Never blocks: a full queue drops the line and counts it (`DROPPED`),
+    warning on the 1st, 2nd, 4th … drop."""
+    global DROPPED
+    message = json.dumps(record.model_dump(mode="json", by_alias=True, exclude_none=True), sort_keys=True)
+    entry = logger.makeRecord(LOGGER_NAME, logging.INFO, __file__, 0, message, None, None)
+    try:
+        LINE_QUEUE.put_nowait(entry)
+    except queue.Full:
+        DROPPED += 1
+        if _is_power_of_two(DROPPED):
+            warn.warning("machine read line dropped, queue full, %d so far", DROPPED)
+        return False
+    return True
+
+
+class _ToLogger(logging.Handler):
+    """The listener's one handler: hands each queued line to the dedicated logger, whose handlers do the write
+    (stdout in production, and whatever a test hangs on it)."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        logger.handle(record)
+
+
+_listener: QueueListener | None = None
+
+
+def start_writer() -> None:
+    """Start the thread that writes the queued lines to stdout (idempotent). Called by the app's lifespan."""
+    global _listener
+    if _listener is None:
+        _listener = QueueListener(LINE_QUEUE, _ToLogger())
+        _listener.start()
+
+
+def stop_writer() -> None:
+    """Write what is still queued and stop the thread. A shutdown with a full queue writes the rest here."""
+    global _listener
+    if _listener is not None:
+        try:
+            _listener.stop()
+        except queue.Full:
+            pass  # no room for the stop signal; the thread is a daemon and the drain below writes the rest
+        _listener = None
+    drain()
+
+
+def drain() -> int:
+    """Write every queued line now, on the calling thread; how many. The tests' way to read the queue, and the
+    last step of `stop_writer`."""
+    count = 0
+    while True:
+        try:
+            entry = LINE_QUEUE.get_nowait()
+        except queue.Empty:
+            return count
+        if isinstance(entry, logging.LogRecord):
+            logger.handle(entry)
+            count += 1
 
 
 WRITTEN_HEADER = "X-Machine-Read"
-"""Set to `1` on a `/seo-proxy/*` response whose line the API wrote. nginx reads it as
+"""Set to `1` on a `/seo-proxy/*` response whose line the API queued. nginx reads it as
 `$upstream_http_x_machine_read` and writes the hop line itself whenever it is missing — a failed hop, a proven
-hop's 5xx the API leaves to nginx, or a refusal by the API zone's edge (WAF, rate limit) that the API never saw —
-so every hop is written exactly once. `@seo_proxy` hides it from the crawler (`proxy_hide_header`)."""
+hop's 5xx the API leaves to nginx, a line dropped because the queue was full, or a refusal by the API zone's edge
+(WAF, rate limit) that the API never saw — so every hop is written exactly once. `@seo_proxy` hides it from the
+crawler (`proxy_hide_header`). The header means *queued*, not *on stdout*: a line the writer thread then fails
+to write is lost, and counted in `WRITE_FAILURES`."""
 
 
 def record(request: Request, status: int) -> bool:
-    """`classify` then `write`, in production only; whether a line was written. Never raises, because counting a
+    """`classify` then `write`, in production only; whether a line was queued. Never raises, because counting a
     read must not break it.
 
     The warning names the exception's type and nothing else: its message could carry a header value.
@@ -423,8 +539,7 @@ def record(request: Request, status: int) -> bool:
         line = classify(request, status)
         if line is None:
             return False
-        write(line)
-        return True
+        return write(line)
     except Exception as exc:  # noqa: BLE001 — a count must never take a response down
         warn.warning("machine read failed: %s", type(exc).__name__)
         return False

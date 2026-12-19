@@ -16,16 +16,14 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from fastapi.routing import APIRoute
 from starlette.requests import Request
 
 from api import machine_reads, verdict
 from api.machine_reads import AUDIENCE_SQL, CATEGORY_VALUES, MachineRead, classify, record, route_of
-from api.main import app
 from api.verdict import FALLBACK_VERDICT, VERIFIED_CATEGORIES, hop_proven, source_of, verified_category
 from core.config import settings
 from tests.api_harness import Harness
-from tests.test_api_public_surface import PUBLIC
+from tests.test_api_public_surface import PUBLIC, _get_routes
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -147,16 +145,24 @@ class TestRouteTable:
 
     def test_every_public_get_route_has_a_name(self) -> None:
         """Every route `tests/test_api_public_surface.py` lists as PUBLIC, or its reads land as `other`."""
-        samples = {"source_id": "v0-loth-1866", "glyph_key": "e", "style_id": "kurrent", "text": "lesen"}
+        # Real samples, so `{route:path}` expands to a page this site has (a made-up one would be `other`).
+        samples = {
+            "source_id": "v0-loth-1866",
+            "glyph_key": "e",
+            "style_id": "kurrent",
+            "text": "lesen",
+            "sample_id": "7",
+            "route": "schriftkunde",
+        }
+        # `_get_routes` flattens the included routers that recent FastAPI keeps as lazy wrappers in `app.routes`;
+        # a plain walk over `app.routes` would skip them and check almost nothing.
+        checked = sorted(_get_routes() & PUBLIC - self.UNNAMED)
+        assert checked == sorted(PUBLIC - self.UNNAMED), "a PUBLIC route is missing from the app's GET routes"
         unnamed = []
-        for api_route in app.routes:
-            if not isinstance(api_route, APIRoute) or "GET" not in api_route.methods:
-                continue
-            if api_route.path not in PUBLIC or api_route.path in self.UNNAMED:
-                continue
-            path = re.sub(r"\{(\w+)(:path)?\}", lambda m: samples.get(m.group(1), "x"), api_route.path)
+        for template in checked:
+            path = re.sub(r"\{(\w+)(:path)?\}", lambda m: samples.get(m.group(1), "x"), template)
             if route_of(path)[1] == "other":
-                unnamed.append(api_route.path)
+                unnamed.append(template)
         assert not unnamed, f"public GET routes without a machine-read route name: {unnamed}"
 
     def test_the_ten_prerendered_pages_have_a_name(self) -> None:
@@ -420,6 +426,45 @@ class TestSourceAndHost:
         assert line is not None
         assert line["source"] == "synthetic"
 
+    def test_a_proven_hop_on_the_raw_origin_is_synthetic(self) -> None:
+        """nginx's hop goes to api.kurrentschrift.ink; whoever brings the proof to `*.run.app` is no reader."""
+        line = _line("/seo-proxy/impressum", _hop(), host=RUN_APP)
+        assert line is not None
+        assert line["source"] == "synthetic"
+
+
+class TestOneLinePerHop:
+    """nginx passes its `$request_id` as X-Hop-Id; the API's line of a proven hop takes it, so a hop both writers
+    wrote has one line_id, and the base view keeps nginx's row."""
+
+    NGINX_ID = "0123456789abcdef0123456789abcdef"
+
+    def test_a_proven_hop_takes_nginxs_id(self) -> None:
+        line = _line("/seo-proxy/impressum", _hop(**{"X-Hop-Id": self.NGINX_ID}))
+        assert line is not None
+        assert line["line_id"] == self.NGINX_ID
+
+    @pytest.mark.parametrize("hop_id", ["", "short", "0123456789ABCDEF0123456789ABCDEF", "g" * 32, "a" * 33])
+    def test_a_malformed_id_falls_back_to_a_random_one(self, hop_id: str) -> None:
+        line = _line("/seo-proxy/impressum", _hop(**{"X-Hop-Id": hop_id}))
+        assert line is not None
+        assert line["line_id"] != hop_id
+        assert re.fullmatch(r"[0-9a-f]{16}", line["line_id"])
+
+    def test_without_the_proof_the_id_is_ignored(self) -> None:
+        """Otherwise a caller could pick ids and collapse other reads into its own."""
+        headers = {"User-Agent": GOOGLEBOT, "X-Hop-Id": self.NGINX_ID, "X-Prerender-Proof": "forged"}
+        line = _line("/seo-proxy/impressum", headers)
+        assert line is not None
+        assert line["line_id"] != self.NGINX_ID
+        line = _line("/styles", {"User-Agent": GOOGLEBOT, "X-Hop-Id": self.NGINX_ID, "X-Prerender-Proof": HOP_SECRET})
+        assert line is not None
+        assert line["line_id"] != self.NGINX_ID
+
+    def test_the_base_view_keeps_nginxs_row_of_a_shared_id(self) -> None:
+        reads = (ROOT / "api" / "telemetry" / "views" / "01_reads.sql").read_text(encoding="utf-8")
+        assert "ORDER BY IF(JSON_VALUE(json_payload.writer) = 'nginx', 0, 1), timestamp" in reads
+
     def test_an_unknown_site_host_is_other(self) -> None:
         line = _line("/seo-proxy/impressum", _hop(**{"X-Forwarded-Host": "evil.example"}))
         assert line is not None
@@ -610,16 +655,62 @@ class TestTheMiddleware:
         [line] = machine_lines.lines
         assert line["source"] == "synthetic"
 
-    async def test_a_logging_failure_never_changes_the_response(self, api, machine_lines, production, caplog):
+    async def test_a_failing_stdout_never_changes_the_response_and_is_counted(
+        self, api, machine_lines, production, caplog, monkeypatch
+    ):
+        """A real stream that raises, not a mocked logger: `StreamHandler.emit` swallows the error, so it must be
+        counted and warned about, and the request never even waits for the write."""
+
+        class BrokenPipe:
+            def write(self, _text: str) -> int:
+                raise OSError("stdout-gone-marker")
+
+            def flush(self) -> None:
+                raise OSError("stdout-gone-marker")
+
+        line_handler = next(h for h in machine_reads.logger.handlers if isinstance(h, machine_reads._LineHandler))
+        monkeypatch.setattr(line_handler, "stream", BrokenPipe())
+        monkeypatch.setattr(machine_reads, "WRITE_FAILURES", 0)
         baseline = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
-        with (
-            patch.object(machine_reads.logger, "info", side_effect=OSError("stdout-gone-marker")),
-            caplog.at_level(logging.WARNING, logger="api.machine_reads"),
-        ):
+        with caplog.at_level(logging.WARNING, logger="api.machine_reads"):
             res = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
+            machine_reads.drain()
         assert (res.status, res.body) == (baseline.status, baseline.body)
+        # The ack means "queued": the request is answered before any write is tried.
+        assert res.headers.get("x-machine-read") == "1"
+        assert machine_reads.WRITE_FAILURES == 2
         assert "OSError" in caplog.text
         assert "stdout-gone-marker" not in caplog.text
+
+    async def test_a_full_queue_drops_the_line_counts_it_and_sends_no_ack(
+        self, api, machine_lines, production, monkeypatch
+    ):
+        """Never block: with no room the line is dropped and counted, and without the ack nginx writes the hop."""
+        import queue
+
+        full: queue.Queue = queue.Queue(maxsize=1)
+        full.put_nowait("occupied")
+        monkeypatch.setattr(machine_reads, "LINE_QUEUE", full)
+        monkeypatch.setattr(machine_reads, "DROPPED", 0)
+        res = await api.client.request("GET", "/seo-proxy/impressum", headers=_hop())
+        assert res.status == 200
+        assert "x-machine-read" not in res.headers
+        assert machine_reads.DROPPED == 1
+
+    def test_the_writer_thread_writes_the_queue_and_stops_cleanly(self, machine_lines, production) -> None:
+        import time
+
+        machine_reads.start_writer()
+        try:
+            machine_reads.start_writer()  # idempotent
+            assert record(_request("/seo-proxy/quiz", _hop()), 200) is True
+            deadline = time.monotonic() + 5
+            while not machine_lines._raw and time.monotonic() < deadline:
+                time.sleep(0.01)
+        finally:
+            machine_reads.stop_writer()
+        assert [line["route"] for line in machine_lines.lines] == ["quiz"]
+        assert machine_reads._listener is None
 
     async def test_a_classification_failure_never_changes_the_response(self, api, machine_lines, production):
         with patch.object(machine_reads, "route_of", side_effect=RuntimeError("boom")):

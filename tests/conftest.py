@@ -109,10 +109,19 @@ class MachineLines(logging.Handler):
 
     def __init__(self) -> None:
         super().__init__(level=logging.INFO)
-        self.raw: list[str] = []
+        self._raw: list[str] = []
 
     def emit(self, record: logging.LogRecord) -> None:
-        self.raw.append(record.getMessage())
+        self._raw.append(record.getMessage())
+
+    @property
+    def raw(self) -> list[str]:
+        """What was written, after writing what is still queued (the lines leave through a queue whose thread
+        only the app's lifespan starts, and the in-process test client runs no lifespan)."""
+        from api.machine_reads import drain
+
+        drain()
+        return self._raw
 
     @property
     def lines(self) -> list[dict[str, Any]]:
@@ -123,8 +132,16 @@ class MachineLines(logging.Handler):
 def machine_lines() -> Iterator[MachineLines]:
     """The machine-read lines of the test. The logger does not propagate (its lines must reach stdout bare), so
     `caplog` never sees them; this handler hangs on the logger itself."""
-    from api.machine_reads import LOGGER_NAME
+    import queue
 
+    from api.machine_reads import LINE_QUEUE, LOGGER_NAME
+
+    # A line an earlier test queued without reading it is not this test's.
+    while True:
+        try:
+            LINE_QUEUE.get_nowait()
+        except queue.Empty:
+            break
     handler = MachineLines()
     lines_logger = logging.getLogger(LOGGER_NAME)
     lines_logger.addHandler(handler)

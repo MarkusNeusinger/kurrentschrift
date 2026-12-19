@@ -317,6 +317,14 @@ class TestTheLogLine:
         assert body, "app/nginx.conf has no @seo_proxy location"
         assert "proxy_set_header X-Forwarded-Host $host;" in body.group(1)
 
+    def test_the_hop_hands_the_api_its_own_line_id(self) -> None:
+        """The API's line of a hop takes nginx's `$request_id`, which is this file's `line_id`, so a hop both
+        writers wrote collapses into one row in the base view."""
+        body = re.search(r"location @seo_proxy \{(.*?)\n    \}", CONF, re.DOTALL)
+        assert body
+        assert "proxy_set_header X-Hop-Id $request_id;" in body.group(1)
+        assert '"line_id":"$request_id"' in CONF
+
     def test_the_hop_verdict_is_the_closed_category(self) -> None:
         """The copy nginx vouches for under the proof is a value of the closed list, never the raw header."""
         assert dict(_map("hop_bot_category")[1]) == {"default": "", "live": "$machine_category"}

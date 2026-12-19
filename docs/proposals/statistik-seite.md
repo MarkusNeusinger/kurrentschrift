@@ -336,6 +336,18 @@ jeden Sprung ohne diese Meldung selbst — auch den, den die Kante der API
 mit WAF-403 oder Rate-Limit-429 abweist, bevor die API ihn sieht. Rest:
 ein Sprung ohne gültigen Beweis (Geheimnis falsch konfiguriert), dessen
 Handler mit einer Ausnahme scheitert, steht zweimal da, beide `synthetic`.
+Schreiben beide denselben Sprung — die API antwortet erst nach nginx'
+10-s-Lesegrenze (nginx schreibt seine 504), oder die Verbindung bricht nach
+der Antwort ab —, tragen beide Zeilen dieselbe `line_id` (nginx reicht
+`$request_id` als `X-Hop-Id` weiter, die API übernimmt sie nur neben dem
+Beweis), und die Basis-View behält nginx' Zeile, den Status, den der
+Crawler bekam. Die API schreibt ihre Zeilen über eine begrenzte
+Warteschlange (10 000 Zeilen) und einen eigenen Schreib-Thread, damit ein
+stockendes stdout nie den Event-Loop aufhält: ist die Schlange voll, fällt
+die Zeile weg und wird gezählt (`DROPPED`), ohne `X-Machine-Read` — einen
+Sprung schreibt dann nginx; ein anderer Abruf ist verloren. Scheitert das
+Schreiben selbst, zählt `WRITE_FAILURES`; `X-Machine-Read: 1` heißt darum
+„eingereiht", nicht „geschrieben".
 
 **Kosten.** anyplot rechnet für rund 30 000 Zeilen je Woche (≈ 80 MB im
 Monat) unter 1 $ im Monat (`machine-readers.md` §Cost). Hier ist es ein

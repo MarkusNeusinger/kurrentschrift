@@ -562,8 +562,9 @@ Bot-Challenge, ohne WAF und ohne Rate-Limit aus — **und** reicht einen
 Crawler-UA über `@seo_proxy` an `https://api.kurrentschrift.ink` weiter, wo der
 Edge das API-Geheimnis rechtmäßig stempelt. Das API-Gate kann das nicht sehen:
 Der Request, den es bekommt, kam wirklich durch die Vordertür. Jeder solche
-Umweg kostet einen Prerender-Read auf der API plus das Crawler-Plausible-Event,
-das sie dafür meldet.
+Umweg kostet einen Prerender-Read auf der API plus eine Maschinenlese-Zeile,
+die sie dafür schreibt — `synthetic`, weil der Sprung `X-Prerender-Source:
+synthetic` trägt (§6), also nie öffentlich gezählt.
 
 `app/origin-gate.conf.template` ist dieselbe Mechanik in nginx — **ein**
 Geheimnis, **fünf** Urteile (`off` · `off-seen` · `ok` · `missing` ·
@@ -746,8 +747,10 @@ ist in diesem Pfad aufgegangen.
   Host, der nicht auf `.run.app` endet, sonst `synthetic`; Map
   `$machine_source`) und `X-Prerender-Proof` (Sprung-Beweis aus
   `SEO_HOP_SECRET`, gerendert aus `app/seo-hop.conf.template`; ohne
-  Geheimnis leer, dann geht kein Header mit). Gelesen wird noch nichts —
-  das kommt mit PR 3. `tests/test_app_crawler_path.py` hält Map, Header,
+  Geheimnis leer, dann geht kein Header mit), dazu `X-Forwarded-Host` und
+  `X-Hop-Id`. Gelesen werden sie von `api/verdict.py` und
+  `api/machine_reads.py`, nur neben einem gültigen Beweis (Abschnitt
+  „Maschinenlese-Zeilen" unten). `tests/test_app_crawler_path.py` hält Map, Header,
   Envsubst-Filter, Deploy und die Löschungen des Apex-Workers fest, der
   `app-image`-Job bootet das Image ohne und mit dem Geheimnis.
 - **Inhalt**: `app/src/lib/seo/prerender.ts` rendert aus dem
@@ -928,6 +931,12 @@ erreichbar. Jeder Sprung steht genau einmal da: schreibt die API die Zeile,
 meldet sie es mit `X-Machine-Read: 1` (nginx blendet den Header vor dem
 Crawler aus); fehlt die Meldung — gescheiterter Sprung, 5xx auf einem
 bewiesenen Sprung, Abweisung durch die Kante der API —, schreibt nginx.
+Schreiben trotzdem beide (die API antwortet nach nginx' 10-s-Grenze), teilen
+die Zeilen über `X-Hop-Id` dieselbe `line_id`, und die View behält nginx'.
+Die API schreibt nicht im Event-Loop: eine begrenzte Warteschlange
+(`LINE_QUEUE`, 10 000) und ein Schreib-Thread aus dem Lifespan; volle
+Schlange heißt Zeile verworfen und gezählt, `X-Machine-Read` heißt
+„eingereiht".
 
 **Wohin.** Senke `machine-reads` (Filter
 `resource.type="cloud_run_revision" AND

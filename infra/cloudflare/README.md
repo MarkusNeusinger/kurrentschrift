@@ -251,7 +251,9 @@ crawler user agent sent there is relayed by `@seo_proxy` to
 `https://api.kurrentschrift.ink`, where the edge stamps the API's secret
 legitimately. The API gate cannot see that: the request it receives really did
 come through the front door. Every such relay is a prerender read on the API
-plus the crawler Plausible event it reports, on someone else's terms.
+plus the machine-read line it writes, on someone else's terms — a `synthetic`
+line, since the hop says `X-Prerender-Source: synthetic` for anything off the
+edge, so it never counts in public (`api/verdict.py`).
 
 `app/origin-gate.conf.template` is the enforcing half. It is a template because
 nginx cannot read the environment; the base image already ships the official

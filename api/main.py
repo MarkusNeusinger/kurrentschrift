@@ -147,7 +147,11 @@ async def lifespan(_app: FastAPI):
             logger.exception("Failed to initialise database")
     else:
         logger.warning("No DATABASE_URL / INSTANCE_CONNECTION_NAME — running without DB")
+    # The machine-read lines leave the event loop through a bounded queue; this thread writes them to stdout
+    # (api/machine_reads.py `LINE_QUEUE`), and the stop writes what is still queued.
+    machine_reads.start_writer()
     yield
+    machine_reads.stop_writer()
     await close_db()
     logger.info("kurrentschrift API stopped")
 
@@ -271,14 +275,17 @@ async def record_machine_read(request: Request, call_next):
 
     Production only, and inert everywhere else: a dev run and the test suite
     must not write into the stream the log sink reads. Requests, not reads: the
-    status is on the line rather than filtered on. Synchronous and local — one
-    `logger.info` to stdout, no task and no network call. A handler that raises
+    status is on the line rather than filtered on. Never waits on I/O: the line
+    is a non-blocking put into a bounded queue, and the writer thread started in
+    the lifespan does the stdout write (a full queue drops and counts the line,
+    api/machine_reads.py `LINE_QUEUE`). A handler that raises
     reaches the client as the registered handler's 500, built outside this
     stack, so its line is written here as a 500 before the exception travels on.
     `machine_reads.record` swallows every failure of its own, so the counting
     can never change or break the response. On a hop path the response says
-    whether its line was written (`X-Machine-Read`), so nginx writes the line
-    of every hop the API did not — one line per hop, never two, never none.
+    whether its line was queued (`X-Machine-Read`), so nginx writes the line
+    of every hop the API did not — one line per hop; where both still write
+    one (a late or broken hop), the shared `line_id` collapses them in the view.
     """
     if not settings.is_production:
         return await call_next(request)
