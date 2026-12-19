@@ -119,6 +119,15 @@ describe('VisitTracker', () => {
     expect(window.plausible).not.toHaveBeenCalled();
   });
 
+  it.each(['/Admin/buchstaben', '/%61dmin/buchstaben'])(
+    'sends nothing on %s, which the router matches to the admin',
+    (path) => {
+      renderApp(path);
+      expect(pageLaidOut).toHaveBeenCalledWith('admin');
+      expect(window.plausible).not.toHaveBeenCalled();
+    },
+  );
+
   it('records a page the browser restores from its back-forward cache, and nothing else', () => {
     renderApp('/impressum');
     const pageshow = (persisted: boolean) =>

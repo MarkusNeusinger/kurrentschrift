@@ -169,10 +169,21 @@
          document navigation between its pages) is dropped, since it can
          carry the same query and Plausible ignores a self-referral anyway. The
          pageview's address is the app's own (campaign parameters only) and
-         stays as it is. -->
+         stays as it is. And on the admin nothing goes out at all: the app's
+         own events check isAdminPath (plausible.ts) when they send, and the
+         script's own events are dropped here by the same rule
+         (plausibleIsAdminPath — first segment decoded, case-insensitive, as
+         React Router matches it; plausibleInit.test.ts holds both to one
+         table). A falsy return makes the script drop the payload. -->
     <script>
       window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+      function plausibleIsAdminPath(path) {
+        var first = String(path).split('/')[1] || '';
+        try { first = decodeURIComponent(first); } catch (e) {}
+        return first.toLowerCase() === 'admin';
+      }
       function plausibleTransform(p) {
+        if (p.u && plausibleIsAdminPath(p.u.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '').split(/[?#]/)[0])) return null;
         if (p.n !== 'pageview' && p.u) p.u = p.u.split(/[?#]/)[0];
         if (p.r && /^https?:\/\/(www\.)?kurrentschrift\.ink([/:?#]|$)/i.test(p.r)) p.r = null;
         return p;

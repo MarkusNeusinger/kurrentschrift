@@ -24,7 +24,9 @@
   Federprobe or the Lesart page (`?text=`) no longer travels to Plausible.
 - **Nothing is counted on `/admin*`.** The owner's visits to the public pages
   count like anyone's (owner decision E8); there is no switch and nothing is
-  stored in the browser, so „keine Cookies" stays true.
+  stored in the browser, so „keine Cookies" stays true. The rule matches the
+  path the way React Router does (`/Admin`, `/%61dmin`) and also drops the
+  script's own outbound-link and download events there.
 - **The privacy paragraph names the ten-second count.** `analyticsBeforeLink`
   on `/impressum` now says what is counted (yes or no and the kind of input,
   never what was typed or where), in the wording of `statistik-seite.md` §8.2.

@@ -4,11 +4,12 @@
 // back on: `autoCapturePageviews` would double every pageview the app records itself
 // (`VisitTracker`), and `formSubmissions` would add a goal outside the closed event set.
 // Ported from the sibling repo (anyplot `app/src/analytics/plausibleInit.test.ts`), plus the
-// request transform that keeps a typed word out of the script's own events.
+// request transform that keeps a typed word and the admin out of the script's own events.
 
 import { describe, expect, it } from 'vitest';
 
 import shell from '../../../index.html?raw';
+import { isAdminPath } from './plausible';
 
 function initOptions(): string {
   const match = shell.match(/plausible\.init\(\{([^}]*)\}\)/);
@@ -23,12 +24,42 @@ interface Payload {
   p?: Record<string, string>;
 }
 
-/** The shell's `plausibleTransform`, compiled from its own source text. */
-function transform(): (payload: Payload) => Payload {
-  const match = shell.match(/function plausibleTransform\(p\) \{[\s\S]*?\n {6}\}/);
-  if (!match) throw new Error('index.html has no plausibleTransform(p) function');
-  return new Function(`${match[0]}\nreturn plausibleTransform;`)();
+/** A function of the shell's inline script, by name, as source text. */
+function shellFunction(name: string, param: string): string {
+  const match = shell.match(new RegExp(`function ${name}\\(${param}\\) \\{[\\s\\S]*?\\n {6}\\}`));
+  if (!match) throw new Error(`index.html has no ${name}(${param}) function`);
+  return match[0];
 }
+
+/** The shell's two functions, compiled from their own source text. */
+function compiled(): {
+  transform: (payload: Payload) => Payload | null;
+  isAdmin: (path: string) => boolean;
+} {
+  return new Function(
+    `${shellFunction('plausibleIsAdminPath', 'path')}\n${shellFunction('plausibleTransform', 'p')}\n` +
+      'return { transform: plausibleTransform, isAdmin: plausibleIsAdminPath };',
+  )();
+}
+
+const transform = () => compiled().transform;
+
+/** The one table both admin rules answer to (React Router: decoded, case-insensitive). */
+const ADMIN_CASES: Array<[string, boolean]> = [
+  ['/admin', true],
+  ['/admin/', true],
+  ['/admin/buchstaben', true],
+  ['/admin/missing', true],
+  ['/Admin/buchstaben', true],
+  ['/ADMIN', true],
+  ['/%61dmin/buchstaben', true],
+  ['/%41DMIN', true],
+  ['/', false],
+  ['/administration', false],
+  ['/impressum', false],
+  ['/schreiben/admin', false],
+  ['/%E0%A4%A', false],
+];
 
 describe('Plausible init in index.html', () => {
   it('keeps the form-submission auto-goal off', () => {
@@ -93,7 +124,24 @@ describe('plausibleTransform', () => {
     }
   });
 
-  it('never drops a payload', () => {
+  it('drops nothing on the public pages', () => {
     expect(transform()({ n: 'stayed_10s', u: 'https://kurrentschrift.ink/tafel' })).toBeTruthy();
+    expect(transform()({ n: 'Outbound Link: Click', u: 'https://kurrentschrift.ink/administration' })).toBeTruthy();
+  });
+
+  it('drops every event sent from the admin, in any spelling the router accepts', () => {
+    for (const path of ['/admin/missing', '/Admin/buchstaben', '/%61dmin/buchstaben?x=1']) {
+      expect(
+        transform()({ n: 'Outbound Link: Click', u: `https://kurrentschrift.ink${path}`, p: { url: 'https://github.com/' } }),
+      ).toBeNull();
+    }
+    expect(transform()({ n: 'File Download', u: 'https://kurrentschrift.ink/ADMIN#x' })).toBeNull();
+  });
+});
+
+describe('the admin rule', () => {
+  it.each(ADMIN_CASES)('%s is the admin: %s — in the app and in the shell alike', (path, admin) => {
+    expect(isAdminPath(path)).toBe(admin);
+    expect(compiled().isAdmin(path)).toBe(admin);
   });
 });

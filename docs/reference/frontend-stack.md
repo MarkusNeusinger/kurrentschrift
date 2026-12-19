@@ -809,7 +809,8 @@ portiert aus anyplot ([`statistik-seite.md`](../proposals/statistik-seite.md)
 §6, §10 PR 1):
 
 - **Seitenaufruf von Hand, an einer Stelle:** `VisitTracker` sendet ihn aus
-  einem Layout-Effekt, gerendert von `RootBoundary` und an seiner Stelle von
+  einem Layout-Effekt, sobald die Seite steht — gerendert innerhalb des
+  Suspense von `RootBoundary` und an seiner Stelle von
   `RouteError` (dort nicht während des automatischen Neuladens nach einem
   veralteten Chunk); ein 404 ist ein Seitenaufruf unter dem angefragten Pfad,
   eine aus dem Back-Forward-Cache zurückgeholte Seite ebenfalls
@@ -825,11 +826,14 @@ portiert aus anyplot ([`statistik-seite.md`](../proposals/statistik-seite.md)
   key · wheel` (Zeiger erst ab 4 px Weg); auf ein `no` folgt höchstens ein
   späteres `yes` bei der ersten echten Eingabe — der Engagierte Besuch.
 - **Stumm nur auf `/admin*`**, zum Zeitpunkt des Sendens aus der Adresse
-  gelesen; kein Schalter. Nichts liegt im Browser-Speicher, „keine Cookies"
-  bleibt wahr. Folge von E8: Ein Besuch des Eigners zählt mit seinen
-  öffentlichen Seiten; kommen die zehn Sekunden im Admin, geht nichts, und
-  eine Eingabe im Admin davor macht ihn erst zum `yes`, wenn der Moment auf
-  einer öffentlichen Seite kommt.
+  gelesen, so wie React Router sie trifft (erstes Segment dekodiert, ohne
+  Groß-/Kleinschreibung: `/Admin`, `/%61dmin`); dieselbe Regel verwirft in
+  `plausibleTransform` auch die Ereignisse des Skripts selbst. Kein
+  Schalter. Nichts liegt im Browser-Speicher, „keine Cookies" bleibt wahr.
+  Folge von E8: Ein Besuch des Eigners zählt mit seinen öffentlichen
+  Seiten; kommen die zehn Sekunden im Admin, geht nichts, und eine Eingabe
+  im Admin davor macht ihn erst zum `yes`, wenn der Moment auf einer
+  öffentlichen Seite kommt.
 
 Plausible selbst braucht dafür das Ziel `stayed_10s` und die Eigenschaften
 `input`, `actions` (Eigner-Schritt S11 im Plan).

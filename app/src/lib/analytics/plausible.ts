@@ -79,9 +79,21 @@ export function inProduction(): boolean {
   return typeof window !== 'undefined' && window.location.hostname === SITE_HOST;
 }
 
-/** Whether a path is the admin's: `/admin` and everything under it. */
+/**
+ * Whether a path is the admin's: `/admin` and everything under it, matched the way React Router
+ * matches it — the first segment decoded and case-insensitive, so `/Admin/buchstaben` and
+ * `/%61dmin/buchstaben`, which render the workbench, are the admin too. The shell's
+ * `plausibleIsAdminPath` (index.html) is the same rule for the script's own events;
+ * `plausibleInit.test.ts` holds the two to one table.
+ */
 export function isAdminPath(pathname: string): boolean {
-  return pathname === '/admin' || pathname.startsWith('/admin/');
+  let first = pathname.split('/')[1] ?? '';
+  try {
+    first = decodeURIComponent(first);
+  } catch {
+    // A malformed escape: the router cannot decode it either, and it matches no admin route.
+  }
+  return first.toLowerCase() === 'admin';
 }
 
 /**

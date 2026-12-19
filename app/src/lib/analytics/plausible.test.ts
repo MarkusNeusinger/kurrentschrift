@@ -95,7 +95,15 @@ describe('the closed set', () => {
   });
 
   it('is silent on the admin and nowhere else', () => {
-    for (const path of ['/admin', '/admin/', '/admin/buchstaben', '/admin/eigenhand']) {
+    for (const path of [
+      '/admin',
+      '/admin/',
+      '/admin/buchstaben',
+      '/admin/eigenhand',
+      // React Router matches case-insensitively and decodes segments: these render the workbench.
+      '/Admin/buchstaben',
+      '/%61dmin/buchstaben',
+    ]) {
       expect(isAdminPath(path)).toBe(true);
     }
     for (const path of ['/', '/administration', '/impressum', '/schreiben/uebungsblatt']) {

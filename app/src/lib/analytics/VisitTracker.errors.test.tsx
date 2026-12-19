@@ -131,6 +131,15 @@ describe('VisitTracker on the error surface', () => {
     expect(pageviews()).toEqual(['/']);
   });
 
+  it('counts nothing on a first load whose chunk is stale: the reloaded document counts it once', async () => {
+    // The root surface's fallback commits first; the tracker sits inside the boundary, so it
+    // sends nothing until the page itself commits — which a stale chunk never does.
+    await open([{ path: 'b', element: failingChunk(staleError()) }], '/b');
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(pageviews()).toEqual([]);
+  });
+
   it('counts the error page of a failing navigation once when no reload follows', async () => {
     await open(
       [
