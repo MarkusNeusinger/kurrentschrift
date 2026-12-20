@@ -1335,9 +1335,12 @@ eine Erneuerung im Hintergrund, nach 6 h verfallen; das Admin-Detail
 höchstens 5 s wartet (`WAIT_S`); ein neuer UTC-Tag erneuert im
 Hintergrund wie eine abgelaufene Stunde. Dazu die **negative
 Kurz-Speicherung**: ein Fehler wird 45 s gemerkt (`RETRY_AFTER_S`, eine
-nicht fertig gewordene BigQuery-Abfrage 5 min), so lange antwortet jeder
-Abruf `unavailable`, ohne BigQuery oder die Datenbank erneut zu fragen —
-anyplot merkt sich keinen Fehler.
+nicht fertig gewordene BigQuery-Abfrage 5 min, ein von Plausible
+abgewiesener Schlüssel oder eine Ratenbremse 10 min bzw. `Retry-After`),
+so lange antwortet jeder Abruf `unavailable`, ohne BigQuery, Plausible
+oder die Datenbank erneut zu fragen — anyplot merkt sich keinen Fehler.
+Die Besuche-Kachel erneuert am neuen Tag der Plausible-Site-Zeitzone statt
+am UTC-Tag.
 → proposals/statistik-seite.md §7, frontend-stack.md §6
 
 **Engagierter Besuch** *(engaged visitor)* — ein Besucher, der
@@ -1347,8 +1350,14 @@ Reihenfolge. Gezählt wird ja/nein und die Art, nie Inhalt. *Technisch:*
 Plausible-Event `stayed_10s` mit `input=yes|no` und `actions`,
 nicht-interaktiv, gesendet von `app/src/lib/analytics/plausible.ts` mit
 `stay.ts`/`useStay.ts` aus anyplot (#13100, #13277); nichts auf `/admin*`.
-*Geplant:* die Kachel in endgültiger Form vom ersten Tag an (Tage vor
-`ENGAGED_SINCE` „nicht gezählt"). → proposals/statistik-seite.md §6
+Gelesen (seit 2026-12-20, PR 6) von `GET /stats/visitors`
+(`api/plausible_visitors.py`): je Tag der Plausible-Site-Zeitzone die
+eindeutigen Besucher mit `input=yes`, höchstens die Tagesbesucher. Ein Tag
+vor `ENGAGED_SINCE` (2026-12-20, der erste volle Tag des Events) ist
+**nicht gezählt** (`engaged: null`, nicht 0), ebenso jeder Tag, wenn die
+Abfrage scheitert; die Summen zählen nur gezählte Tage
+(`totals.counted_days`). *Geplant:* die Kachel in endgültiger Form vom
+ersten Tag an. → proposals/statistik-seite.md §6, frontend-stack.md §6
 
 ---
 

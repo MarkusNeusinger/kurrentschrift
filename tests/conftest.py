@@ -110,6 +110,8 @@ async def api(monkeypatch):
 
     monkeypatch.setattr(stats_router, "is_db_configured", lambda: False)
     monkeypatch.setattr(settings, "machine_reads_dataset", None)
+    # Likewise no Plausible key, so no suite reaches the Stats API with one a `.env` names.
+    monkeypatch.setattr(settings, "plausible_api_key", None)
     monkeypatch.setattr(settings, "admin_token", ADMIN_TOKEN)
     write_limiter.reset()
     public_limiter.reset()

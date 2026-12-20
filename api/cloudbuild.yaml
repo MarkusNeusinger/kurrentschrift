@@ -163,7 +163,17 @@ steps:
       # `synthetic` — fewer, never forged. The secret exists since plan step S3
       # (docs/proposals/statistik-seite.md §9); Cloud Run refuses a deploy that
       # names a missing one.
-      - "--update-secrets=DATABASE_URL=DATABASE_URL:latest,ADMIN_TOKEN=ADMIN_TOKEN:latest,CF_ACCESS_TEAM_DOMAIN=CF_ACCESS_TEAM_DOMAIN:latest,CF_ACCESS_AUD=CF_ACCESS_AUD:latest,SEO_HOP_SECRET=SEO_HOP_SECRET:latest"
+      #
+      # PLAUSIBLE_API_KEY feeds the visitors tile (`GET /stats/visitors`,
+      # api/plausible_visitors.py). The key is account-wide — it reads
+      # anyplot's sites too — so it is a secret, never a plain variable. It must
+      # exist, with `secretAccessor` for the runtime account, BEFORE this line
+      # first deploys (plan step S12, docs/proposals/statistik-seite.md §9):
+      # Cloud Run refuses a deploy that names a missing secret, and the build
+      # would fail at this step — the candidate never serves, but no later
+      # deploy succeeds until S12 is done. The tile's site, time zone and
+      # `ENGAGED_SINCE` are not secrets and keep their defaults in core/config.py.
+      - "--update-secrets=DATABASE_URL=DATABASE_URL:latest,ADMIN_TOKEN=ADMIN_TOKEN:latest,CF_ACCESS_TEAM_DOMAIN=CF_ACCESS_TEAM_DOMAIN:latest,CF_ACCESS_AUD=CF_ACCESS_AUD:latest,SEO_HOP_SECRET=SEO_HOP_SECRET:latest,PLAUSIBLE_API_KEY=PLAUSIBLE_API_KEY:latest"
       - "--execution-environment=gen2"
       # ^|^ alt delimiter: ADMIN_ALLOWED_EMAILS_RAW contains @ and may contain ,
       - "--set-env-vars=^|^ENVIRONMENT=production|ADMIN_ALLOWED_EMAILS_RAW=${_ADMIN_ALLOWED_EMAILS}|MACHINE_READS_DATASET=${_MACHINE_READS_DATASET}"

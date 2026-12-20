@@ -18,8 +18,12 @@
 > `GET /stats/machine-readers` und `GET /stats/shared-links`, für den
 > Eigner `GET /stats/detail`, BigQuery über den REST-Weg
 > (`api/machine_reads_query.py`), der Prozess-Cache mit negativer
-> Kurz-Speicherung (`api/stats_cache.py`). Alles andere fehlt noch: keine
-> Besuche-Route (PR 6), keine Seite (PR 7). **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
+> Kurz-Speicherung (`api/stats_cache.py`). Gebaut ist auch PR 6, die
+> Lese-API für Besuche (2026-12-20): öffentlich `GET /stats/visitors` über
+> die Plausible-Stats-API v2 (`api/plausible_visitors.py`), engagierte
+> Besucher ab `ENGAGED_SINCE` = 2026-12-20; zu mergen erst nach S12,
+> denn der Deploy verlangt das Secret `PLAUSIBLE_API_KEY`. Es fehlt noch
+> die Seite (PR 7). **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
 > kann … gesichert / nicht gesichert über Cloudflare … und das mit den aktiv
@@ -1045,6 +1049,39 @@ Status-Nachzug hier.
 6. **Lese-API für Besuche** (nach S12) — `/stats/visitors` über die
    Stats-API v2, `ENGAGED_SINCE`, Secret in `--update-secrets`. Prüft: Port
    der neun anyplot-Fälle (`tests/test_api_stats.py`).
+   **Gebaut (2026-12-20)** in `api/plausible_visitors.py`, die Route in
+   `api/routers/stats.py` auf demselben Prozess-Cache und denselben
+   Cache-Köpfen wie PR 5. Zwei Abfragen zugleich über `[heute−27, heute]`
+   der Site-Zeitzone: eindeutige Besucher und Besuche je Tag, und die mit
+   `stayed_10s` + `input=yes`. **Antwort-Form:** `status`, `days` (28),
+   `timezone`, `engaged_since`, `points` (je Tag `visitors`, `visits`,
+   `engaged` — `null` heißt „nicht gezählt"), `totals` (`engaged`,
+   `visitors`, `counted_days`), `generated_at`. Einstellungen in
+   `core/config.py`: `plausible_api_key` (Secret), `plausible_site_id`
+   (`kurrentschrift.ink`), `plausible_api_url`, `plausible_timezone`
+   (`Europe/Zurich`), `engaged_since` (2026-12-20, Eigner); nur der
+   Schlüssel steht in `api/cloudbuild.yaml`, die übrigen tragen ihre
+   Vorgabe im Code, damit es nur eine Stelle gibt. **`ENGAGED_SINCE`:** wie
+   anyplot ist `engaged` vor dem Datum `null`, und nach §7 zählen beide
+   Summen in `totals` nur gezählte Tage — auch die Zeile „alle Besucher",
+   die so nie ungezählte Tage gegen gezählte stellt; die Tagesbesucher
+   davor stehen in `points` weiter bereit. Scheitert nur die zweite
+   Abfrage, bleibt die Antwort `ok` mit `engaged` = `null` an jedem Tag
+   (die Verfallsregel aus §7) und wird wie jede `ok`-Antwort eine Stunde
+   gehalten. **Abweichungen von anyplot:** die drei Status statt
+   `points: []` für „keine Daten"; `timezone` und `totals` in der Antwort;
+   Zeitzone, Site und Datum als Einstellungen statt Modul-Konstanten; ein
+   abgewiesener Schlüssel (401/403) oder eine Ratenbremse (429) wird
+   10 min gemerkt bzw. so lange `Retry-After` sagt (höchstens 1 h), jeder
+   andere Fehler 45 s (anyplot merkt keinen Fehler); die Log-Zeile nennt
+   Status und Anfang der Plausible-Antwort, nie die Anfrage mit dem
+   Schlüssel. Die Maschinenlese-Zeile nennt die Route `stats_visitors`.
+   Anyplots Fälle sind es heute zehn, nicht neun (die Tages-Fälle
+   dreifach parametrisiert); alle zehn sind portiert, dazu Abweisung,
+   Cache und Schlüssel-Schutz. **Vor dem Merge:** S12 — ohne das Secret
+   scheitert der Deploy-Schritt (der Kandidat dient nie, aber kein
+   späterer Deploy gelingt, bis S12 erledigt ist). Danach einmal
+   `/stats/visitors` gegen Produktion lesen.
 7. **Die Seite** — `/statistik`, drei Kacheln in endgültiger Form, Footer,
    `seo.ts` (`noindex`), Prerender, Design-System-Routenzeile,
    `analyticsAfterLink`. Geht live, sobald PR 5 und 6 stehen — sie wartet

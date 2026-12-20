@@ -4,6 +4,7 @@ Loaded once at process start from the checkout's `.env` + environment
 variables. Import the singleton: `from core.config import settings`.
 """
 
+from datetime import date
 from pathlib import Path
 
 from pydantic import field_validator
@@ -77,6 +78,25 @@ class Settings(BaseSettings):
     # rights, `unavailable` (docs/proposals/statistik-seite.md §4).
     machine_reads_dataset: str | None = None
 
+    # The visitors tile (`GET /stats/visitors`, api/plausible_visitors.py) reads
+    # the Plausible Stats API v2. The key is account-wide — it reads anyplot's
+    # sites too — so it lives in Secret Manager only and reaches the service via
+    # `--update-secrets` in api/cloudbuild.yaml (docs/proposals/statistik-seite.md
+    # §9 S12). UNSET MEANS `not_configured`: every local run and every test, so
+    # nothing here ever calls Plausible by accident.
+    plausible_api_key: str | None = None
+    plausible_site_id: str = "kurrentschrift.ink"
+    plausible_api_url: str = "https://plausible.io/api/v2/query"
+    # The Plausible site's reporting time zone: its `time:day` buckets and
+    # `date_range` dates are days of this zone, so the tile's today is taken
+    # here. It must match the site's setting in Plausible (plan §9 S11).
+    plausible_timezone: str = "Europe/Zurich"
+    # The first FULL day of the `stayed_10s` event in that zone (owner decision,
+    # plan §6, §11 E9) — the tracker (plan PR 1) shipped on 2026-12-19, and a
+    # partly measured day would count too few. Days before it carry no engaged
+    # number and stay out of both sums. `ENGAGED_SINCE` overrides it.
+    engaged_since: date = date(2026, 12, 20)
+
     # ------------------------------------------------------------------ Rate limit
     # Two token buckets per client, both in `api/rate_limit.py`, narrow first.
     #
@@ -142,7 +162,7 @@ class Settings(BaseSettings):
     # newline while an HTTP header physically cannot transport one — the
     # X-Admin-Token break-glass path then rejects every request with 401 and no
     # token value can ever fix it. Strip at the source rather than at each use
-    # site; whitespace is meaningless in all six Secret-Manager-backed values,
+    # site; whitespace is meaningless in all seven Secret-Manager-backed values,
     # and `origin_secret` and `seo_hop_secret` are compared against a header for
     # exactly the same reason the ADMIN_TOKEN incident of 2026-08 happened.
     @field_validator(
@@ -152,6 +172,7 @@ class Settings(BaseSettings):
         "admin_token",
         "origin_secret",
         "seo_hop_secret",
+        "plausible_api_key",
         mode="after",
     )
     @classmethod

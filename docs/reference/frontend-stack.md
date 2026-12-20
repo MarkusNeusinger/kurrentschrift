@@ -976,13 +976,14 @@ Logging-Volumen.
 
 ### Statistik-Routen der API (seit 2026-12-20)
 
-Die Lese-Hälfte zu Maschinenlese-Zeilen und geteilten Links (Bauplan
-[`statistik-seite.md`](../proposals/statistik-seite.md) §7, PR 5;
-`api/routers/stats.py`). Zwei öffentliche Routen, je eine Kachel, die für
-sich lädt und scheitert, und eine für den Eigner ohne eigene Oberfläche
-(§11 E4). Jede Antwort trägt `status`: `ok`, `not_configured` (kein
-Dataset-Name bzw. keine Datenbank) oder `unavailable` (der Dienst antwortet
-nicht, Tabelle oder Dataset fehlen, keine Rechte). **Cache-Control:**
+Die Lese-Hälfte zu Besuchen, Maschinenlese-Zeilen und geteilten Links
+(Bauplan [`statistik-seite.md`](../proposals/statistik-seite.md) §7, PR 5
+und PR 6; `api/routers/stats.py`). Drei öffentliche Routen, je eine
+Kachel, die für sich lädt und scheitert, und eine für den Eigner ohne
+eigene Oberfläche (§11 E4). Jede Antwort trägt `status`: `ok`,
+`not_configured` (kein Plausible-Schlüssel, kein Dataset-Name bzw. keine
+Datenbank) oder `unavailable` (der Dienst antwortet nicht oder weist ab,
+Tabelle oder Dataset fehlen, keine Rechte). **Cache-Control:**
 `STATS_CACHE` = `public, max-age=300, stale-while-revalidate=3600`
 (`api/http.py`) nur auf `ok`, jeder andere Status `private, no-store` —
 ein Ausfall landet nie für fünf Minuten an der Kante (anyplot stempelt nach
@@ -990,9 +991,35 @@ dem Pfad, egal welcher Status).
 
 | Route | Quelle | Antwort |
 |---|---|---|
+| `GET /stats/visitors` | Plausible-Stats-API v2, Site `kurrentschrift.ink` | `status`, `days` (28), `timezone` (`Europe/Zurich` — die Tage der Plausible-Site, nicht UTC), `engaged_since`, `points[]` je Tag mit `visitors`, `visits`, `engaged` (`null` = nicht gezählt), `totals` (`engaged`, `visitors`, `counted_days` — nur über gezählte Tage), `generated_at` |
 | `GET /stats/machine-readers` | BigQuery, `_AllLogs` von `<MACHINE_READS_DATASET>_logs` | `status`, `days` (28), `points[]` je UTC-Tag mit `for_person`, `index_training`, `search`, `unverified`, `totals` (dieselben vier), `generated_at` |
 | `GET /stats/shared-links` | Postgres `link_shares` | `status`, `window_days` (28), `verified` (Hauptzahl), `unverified` (eigene Zeile, nie hineingerechnet), `days[]` je UTC-Tag mit beiden, `platforms[]` (`platform`, `verified`, `unverified`), `pages[]` (`page`, `route`, `verified`, `unverified`) — nur Einträge mit mindestens einem verifizierten Abruf, `generated_at` |
 | `GET /stats/detail?days=7\|28` | beides, `require_admin` | `days`, `machine_readers` (Summen, `synthetic`, Anbieter-Matrix je Anbieter und Art mit allen Flächen, 404 und den fünf häufigsten `Fläche:Route`, Tageszeilen mit `seo`, `preview`, `other`), `shared_links` (öffentliche Zahlen, `other`, `other_verified`, `synthetic`, `rows[]` je Seite, Plattform und Herkunft) |
+
+**Die Besuche** (`api/plausible_visitors.py`, Port von anyplots
+`/insights/visitors`): zwei Abfragen zugleich über dasselbe ausdrückliche
+Fenster `[heute−27, heute]` der Site-Zeitzone (Plausibles Vorgabe `28d`
+endet gestern) — eindeutige Besucher und Besuche je Tag, und die
+eindeutigen Besucher mit `stayed_10s` und `input=yes` (gefiltert nach dem
+Event-Namen, nicht dem Ziel, das im Dashboard umbenannt werden kann).
+`engaged` ist höchstens `visitors`; ein Tag ohne Zeile in einer Antwort,
+die kam, zählt 0. Vor `ENGAGED_SINCE` (Vorgabe 2026-12-20, der erste volle
+Tag des Events) und an jedem Tag, wenn die zweite Abfrage scheitert, ist
+`engaged` `null` — „nicht gezählt", nicht 0 — und die Summen in `totals`
+zählen nur Tage mit Wert, beide: die Zeile „alle Besucher" vergleicht so
+nie einen gemessenen Teil mit einem ungemessenen Ganzen. Beide Summen
+addieren TÄGLICHE eindeutige Besucher (wie anyplot). Ohne
+`PLAUSIBLE_API_KEY` `not_configured`; scheitert die erste Abfrage, fehlt
+die Zeitzonen-Datenbank oder weist Plausible ab, `unavailable` — gemerkt
+45 s, ein abgewiesener Schlüssel (401/403) oder eine Ratenbremse (429)
+10 min bzw. so lange `Retry-After` sagt, höchstens 1 h. Der Schlüssel
+steht nur im `Authorization`-Kopf, nie in einer Log-Zeile; er gilt
+kontoweit (liest auch anyplots Sites) und kommt darum nur als Secret über
+`--update-secrets` in `api/cloudbuild.yaml` — das Secret muss vor dem
+ersten Deploy existieren (Bauplan §9 S12). Site, Zeitzone und
+`ENGAGED_SINCE` sind keine Geheimnisse und haben ihre Vorgaben in
+`core/config.py` (`PLAUSIBLE_SITE_ID`, `PLAUSIBLE_TIMEZONE`,
+`ENGAGED_SINCE` überschreiben sie).
 
 **Was öffentlich zählt.** Maschinenleser: `live`, von Cloudflare
 verifiziert, bedient (2xx/304), auf den Flächen `page`, `shell`, `asset`,
@@ -1050,7 +1077,8 @@ noch sofort hinaus, während eine Erneuerung im Hintergrund das neue
 Fenster rechnet — nach dem Tageswechsel kann die Kachel also eine Weile
 das Fenster von gestern zeigen; unter `--cpu-throttling` wird eine
 Erneuerung womöglich erst mit einem späteren Abruf fertig (so gewollt,
-begrenzt durch das Verfallen). Im schlimmsten Fall (jede Erneuerung
+begrenzt durch das Verfallen). Die Besuche-Kachel wechselt ihren Tag um
+Mitternacht der Site-Zeitzone statt UTC. Im schlimmsten Fall (jede Erneuerung
 scheitert) sind öffentliche Zahlen mit der Altphase der Kante rund sieben
 Stunden alt, nie älter.
 

@@ -178,6 +178,7 @@ Route = Literal[
     "lesarten",
     "lesarten_dictionary",
     # the statistics tiles (`/stats/detail` is admin-gated, so `other` like every admin route)
+    "stats_visitors",
     "stats_machine_readers",
     "stats_shared_links",
     "openapi",
@@ -326,6 +327,7 @@ API_ROUTES: tuple[tuple[re.Pattern[str], Surface, Route], ...] = (
     (re.compile(r"^/quiz-words$"), "api", "quiz_words"),
     (re.compile(r"^/lesarten$"), "api", "lesarten"),
     (re.compile(r"^/lesarten/dictionary$"), "api", "lesarten_dictionary"),
+    (re.compile(r"^/stats/visitors$"), "api", "stats_visitors"),
     (re.compile(r"^/stats/machine-readers$"), "api", "stats_machine_readers"),
     (re.compile(r"^/stats/shared-links$"), "api", "stats_shared_links"),
     (re.compile(r"^/openapi\.json$"), "api", "openapi"),
