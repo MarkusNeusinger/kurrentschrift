@@ -18,7 +18,7 @@ import re
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
-from typing import get_args
+from typing import Any, get_args
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -36,6 +36,7 @@ from api.shared_links import (
     OTHER,
     SHARE_PLATFORMS,
     SHARE_TOKENS,
+    SharedLinksResponse,
     detail_numbers,
     fetch_facts,
     public_numbers,
@@ -729,15 +730,31 @@ class TestTheNumbers:
         assert sum(day.verified for day in numbers.days) == 1
 
     def test_a_forged_fetch_moves_only_the_side_line(self) -> None:
-        """A forged messenger fetch is always unverified (the edge's verdict cannot be brought along): whatever its
-        number, it changes no main number and puts no page above one a verified fetch named."""
-        honest = [(TODAY, "slack", True, "lesen", "live", 1)]
-        forged = [*honest, (TODAY, "whatsapp-lite", False, "quiz", "live", 1000)]
+        """A forged messenger fetch is always unverified (the edge's verdict cannot be brought along): 10,000 of
+        them — on a page and a platform of their own, and on ones a verified fetch already named — change no public
+        number but the unverified ones: no main number, no entry, no order."""
+        honest = [(TODAY, "slack", True, "lesen", "live", 2), (TODAY, "linkedin", True, "home", "live", 1)]
+        forged = [
+            *honest,
+            (TODAY, "whatsapp-lite", False, "quiz", "live", 5_000),
+            (TODAY, "linkedin", False, "home", "live", 5_000),
+        ]
         before, after = public_numbers(honest, today=TODAY), public_numbers(forged, today=TODAY)
-        assert after.verified == before.verified == 1
-        assert after.unverified == 1000
-        assert [page.page for page in after.pages] == ["lesen", "quiz"]
-        assert [platform.platform for platform in after.platforms] == ["slack", "whatsapp-lite"]
+        assert after.unverified == 10_000
+
+        def without_side_line(numbers: SharedLinksResponse) -> dict[str, Any]:
+            body = numbers.model_dump(exclude={"generated_at", "unverified"})
+            for entry in (*body["days"], *body["platforms"], *body["pages"]):
+                entry.pop("unverified")
+            return body
+
+        assert without_side_line(after) == without_side_line(before)
+        assert [page.page for page in after.pages] == ["lesen", "home"]
+        assert [platform.platform for platform in after.platforms] == ["slack", "linkedin"]
+
+    def test_an_entry_with_unverified_shares_only_is_not_listed(self) -> None:
+        numbers = public_numbers([(TODAY, "whatsapp", False, "tafel", "live", 3)], today=TODAY)
+        assert (numbers.verified, numbers.unverified, numbers.platforms, numbers.pages) == (0, 3, [], [])
 
     def test_other_and_synthetic_stay_out_of_the_public_numbers(self) -> None:
         rows = [(TODAY, OTHER, True, "home", "live", 4), (TODAY, "slack", True, "home", "synthetic", 5)]

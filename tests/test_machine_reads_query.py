@@ -11,6 +11,8 @@ preview image (`og`) never counts in the tile — it is a share (Fable review of
 from __future__ import annotations
 
 import re
+import threading
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, get_args
@@ -20,6 +22,7 @@ import pytest
 from api import machine_reads_query
 from api.machine_reads import AUDIENCE_SQL, Surface
 from api.machine_reads_query import (
+    DEDUP_MARGIN,
     DEDUP_ORDER,
     DEDUP_PARTITION,
     DETAIL_WINDOWS,
@@ -29,6 +32,7 @@ from api.machine_reads_query import (
     SERVED,
     MachineReadsUnavailable,
     QueryIncomplete,
+    QueryTruncated,
     decode_rows,
     detail_sql,
     detail_start,
@@ -161,9 +165,21 @@ class TestQueries:
     def test_prune_to_the_window_before_they_deduplicate(self, build) -> None:
         sql = build(DATASET)
         assert f"`{DATASET}_logs._AllLogs`" in sql
-        assert sql.index("timestamp >= @since") < sql.index("QUALIFY ROW_NUMBER()")
         assert "JSON_VALUE(json_payload.log_type) = 'machine_read'" in sql
         assert "CURRENT_TIMESTAMP" not in sql and "CURRENT_DATE" not in sql
+
+    @pytest.mark.parametrize("build", [public_sql, detail_sql])
+    def test_deduplicate_with_a_margin_and_cut_the_window_after(self, build) -> None:
+        """Both lines of a hop that straddles the window's start reach the `QUALIFY`, so the query keeps the row
+        the view keeps (nginx's) and counts the hop in the window exactly when the view's row falls in it."""
+        sql = build(DATASET)
+        margin = f"timestamp >= TIMESTAMP_SUB(@since, INTERVAL {DEDUP_MARGIN})"
+        qualify = sql.index("QUALIFY ROW_NUMBER()")
+        assert sql.index(margin) < qualify  # partitions pruned before the deduplication
+        assert sql.index("WHERE ts >= @since") > qualify  # the window cut after it
+        assert "timestamp >= @since" not in sql
+        # Every count reads the cut lines, never the margin.
+        assert sql.count("FROM deduplicated") == 1
 
     def test_the_tile_counts_verified_served_live_reads_on_page_shell_and_asset(self) -> None:
         sql = public_sql(DATASET)
@@ -181,8 +197,8 @@ class TestQueries:
 
     def test_the_unverified_count_takes_only_a_named_vendor_in_the_tiles_audiences(self) -> None:
         assert (
-            "COUNTIF(verified_category IS NULL AND assistant != 'other' "
-            "AND audience IN ('for_person', 'index_training', 'search')) AS unverified"
+            "COUNTIF(verified_category IS NULL AND assistant NOT IN ('other', 'unknown') "
+            "AND audience IN ('for_person', 'index_training', 'search'))\n    AS unverified"
         ) in public_sql(DATASET)
         assert PUBLIC_AUDIENCES == ("for_person", "index_training", "search")
 
@@ -192,10 +208,18 @@ class TestQueries:
         assert live_cte in sql
         # After the `live` CTE, only the synthetic total reads `lines`; every other count reads `live`.
         rest = sql.split(live_cte, 1)[1]
-        assert rest.count("FROM lines") == 1 and "COUNTIF(source = 'synthetic') FROM lines" in rest
+        # `synthetic` is every line that is not live, so live + synthetic is every line of the window.
+        assert rest.count("FROM lines") == 1 and "COUNTIF(source IS DISTINCT FROM 'live') FROM lines" in rest
         assert "status BETWEEN" not in sql  # every status: the matrix has a 404 column
         assert "surface IN (" not in sql  # every surface
         assert "PARTITION BY assistant, kind ORDER BY COUNT(*) DESC, key) <= 5" in sql
+
+    def test_a_line_without_a_vendor_or_purpose_still_has_a_vendor_row(self) -> None:
+        """The vendor rows group by both; a NULL in either would drop the line from every row but not the totals."""
+        for build in (public_sql, detail_sql):
+            sql = build(DATASET)
+            assert "IFNULL(JSON_VALUE(json_payload.assistant), 'unknown') AS assistant" in sql
+            assert "IFNULL(JSON_VALUE(json_payload.kind), 'unknown') AS kind" in sql
 
     def test_the_owner_query_counts_each_surface_apart(self) -> None:
         sql = detail_sql(DATASET)
@@ -399,9 +423,16 @@ class TestRestAnswer:
         }
         assert decode_rows(answer) == [{"share": 0.5, "flag": True, "none": None}]
 
-    def test_an_unfinished_job_is_a_failure(self) -> None:
-        with pytest.raises(QueryIncomplete):
+    def test_an_unfinished_job_is_a_failure_kept_longer(self) -> None:
+        with pytest.raises(QueryIncomplete) as raised:
             decode_rows({"jobComplete": False})
+        # The process cache keeps it five minutes, not 45 s: the job billed its scan and would be slow again.
+        assert raised.value.retry_after_s == 300.0
+
+    def test_a_cut_answer_fails_loudly(self) -> None:
+        """A second page of rows is never read; an answer that has one is refused rather than shown cut."""
+        with pytest.raises(QueryTruncated):
+            decode_rows({"jobComplete": True, "schema": {"fields": []}, "rows": [], "pageToken": "next"})
 
     def test_feeds_the_detail(self) -> None:
         class Rest:
@@ -465,7 +496,43 @@ class TestTheClient:
         client = object.__new__(machine_reads_query.BigQueryRest)
         client._session = Session()  # type: ignore[attr-defined]
         client._url = machine_reads_query.QUERY_URL.format(project="kurrentschrift")  # type: ignore[attr-defined]
+        client._lock = threading.Lock()  # type: ignore[attr-defined]
         assert client.rows("SELECT 1", datetime(2026, 11, 23, tzinfo=UTC)) == []
         assert sent["url"].endswith("/projects/kurrentschrift/queries")
         assert sent["body"]["useLegacySql"] is False
         assert sent["body"]["queryParameters"][0]["parameterValue"]["value"] == "2026-11-23 00:00:00+00:00"
+        # The bucket's region, and a bill cap: a query that would scan more fails instead of running.
+        assert sent["body"]["location"] == "europe-west4"
+        assert sent["body"]["maximumBytesBilled"] == str(1 << 30)
+
+    def test_calls_on_one_client_do_not_overlap(self) -> None:
+        """The session is shared by the request pool's threads; `requests` does not promise that is safe."""
+        inside = 0
+        overlapped = False
+
+        class Answer:
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict[str, Any]:
+                return {"jobComplete": True, "schema": {"fields": []}, "rows": []}
+
+        class Session:
+            def post(self, url: str, json: dict[str, Any], timeout: float) -> Answer:
+                nonlocal inside, overlapped
+                inside += 1
+                overlapped = overlapped or inside > 1
+                time.sleep(0.01)
+                inside -= 1
+                return Answer()
+
+        client = object.__new__(machine_reads_query.BigQueryRest)
+        client._session = Session()  # type: ignore[attr-defined]
+        client._url = "https://example.invalid"  # type: ignore[attr-defined]
+        client._lock = threading.Lock()  # type: ignore[attr-defined]
+        threads = [threading.Thread(target=client.rows, args=("SELECT 1", NOW)) for _ in range(5)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert not overlapped

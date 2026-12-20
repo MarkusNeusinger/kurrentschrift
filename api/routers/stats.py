@@ -15,8 +15,10 @@ page, platform and source, `other` included.
 Every answer carries a `status`: `ok`, `not_configured` (no dataset name, no database) or `unavailable` (the
 service did not answer, the table is not there yet, no permission). `STATS_CACHE` goes on an `ok` answer only;
 every other status is `NO_STORE`, so neither the browser nor the edge keeps an outage. Behind both sits the process
-cache (`api/stats_cache.py`): an hour per tile with a background refresh, ten minutes for the owner's detail, and a
-failure kept for `RETRY_AFTER_S` so an outage does not send every load to the service again. Counts only — every
+cache (`api/stats_cache.py`): an hour per tile with a background refresh (and one at the turn of the UTC day),
+ten minutes for the owner's detail, a cold miss answered `unavailable` after `WAIT_S` rather than holding a request
+slot for a whole query, and a failure kept briefly so an outage does not send every load to the service again.
+Counts only — every
 key is a closed name or a validated id, never an address, a user agent, a query or a requested word.
 """
 
@@ -60,9 +62,14 @@ def _stamp(response: Response, answer_status: str) -> None:
     response.headers["Cache-Control"] = STATS_CACHE if answer_status == "ok" else NO_STORE
 
 
-def _today() -> str:
-    # The windows start at 00:00 UTC; a key per day makes a new day query anew instead of serving yesterday's.
-    return datetime.now(UTC).date().isoformat()
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _window(now: datetime) -> str:
+    # The windows end on the current UTC day. The day is the kept answer's `window`, not part of its key: after
+    # midnight yesterday's answer is still served at once while one background refresh computes today's.
+    return now.date().isoformat()
 
 
 def _dataset() -> str | None:
@@ -81,14 +88,16 @@ async def get_machine_readers(response: Response) -> MachineReadersResponse:
     if dataset is None:
         answer = machine_reads_query.empty_public("not_configured")
     else:
+        now = _now()
 
         async def fetch() -> MachineReadersResponse:
-            return await run_in_threadpool(lambda: read_public(query_client(dataset), dataset))
+            return await run_in_threadpool(lambda: read_public(query_client(dataset), dataset, now=now))
 
         try:
             answer = await cached(
-                f"machine-readers:{_today()}",
+                "machine-readers",
                 fetch,
+                window=_window(now),
                 refresh_after=PUBLIC_REFRESH_AFTER_S,
                 expire_after=PUBLIC_EXPIRE_AFTER_S,
             )
@@ -108,10 +117,16 @@ async def get_shared_links(response: Response) -> SharedLinksResponse:
     if not is_db_configured():
         answer = shared_links.empty_public("not_configured")
     else:
+        now = _now()
+
+        async def fetch() -> SharedLinksResponse:
+            return await shared_links.load_public(now.date())
+
         try:
             answer = await cached(
-                f"shared-links:{_today()}",
-                shared_links.load_public,
+                "shared-links",
+                fetch,
+                window=_window(now),
                 refresh_after=PUBLIC_REFRESH_AFTER_S,
                 expire_after=PUBLIC_EXPIRE_AFTER_S,
             )
@@ -134,12 +149,18 @@ async def _machine_detail(days: int) -> MachineReadsDetail:
     if dataset is None:
         return machine_reads_query.empty_detail("not_configured", days)
 
+    now = _now()
+
     async def fetch() -> MachineReadsDetail:
-        return await run_in_threadpool(lambda: read_detail(query_client(dataset), dataset, days))
+        return await run_in_threadpool(lambda: read_detail(query_client(dataset), dataset, days, now=now))
 
     try:
         return await cached(
-            f"detail:machine-readers:{days}:{_today()}", fetch, refresh_after=DETAIL_TTL_S, expire_after=DETAIL_TTL_S
+            f"detail:machine-readers:{days}",
+            fetch,
+            window=_window(now),
+            refresh_after=DETAIL_TTL_S,
+            expire_after=DETAIL_TTL_S,
         )
     except Exception:  # noqa: BLE001 — logged by the cache, by type
         return machine_reads_query.empty_detail("unavailable", days)
@@ -149,12 +170,18 @@ async def _shares_detail(days: int) -> SharedLinksDetail:
     if not is_db_configured():
         return shared_links.empty_detail("not_configured", days)
 
+    now = _now()
+
     async def fetch() -> SharedLinksDetail:
-        return await shared_links.load_detail(days)
+        return await shared_links.load_detail(days, now.date())
 
     try:
         return await cached(
-            f"detail:shared-links:{days}:{_today()}", fetch, refresh_after=DETAIL_TTL_S, expire_after=DETAIL_TTL_S
+            f"detail:shared-links:{days}",
+            fetch,
+            window=_window(now),
+            refresh_after=DETAIL_TTL_S,
+            expire_after=DETAIL_TTL_S,
         )
     except Exception:  # noqa: BLE001 — logged by the cache, by type
         return shared_links.empty_detail("unavailable", days)

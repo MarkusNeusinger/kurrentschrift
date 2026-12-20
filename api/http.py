@@ -43,7 +43,10 @@ STATUS_CACHE = "public, max-age=30"
 # The statistics tiles (`/stats/machine-readers`, `/stats/shared-links`): five
 # minutes in the browser and at the edge, then served stale for up to an hour
 # while one revalidation runs — the numbers are per day, and the process keeps
-# its own answer for an hour anyway (api/stats_cache.py). Not CACHE_CONTROL,
+# its own answer for an hour anyway (api/stats_cache.py). Worst case, when every
+# refresh fails: the process serves an answer up to six hours old before it
+# expires, and the edge's stale phase adds an hour on top, so a visitor can see
+# numbers about seven hours old — never older. Not CACHE_CONTROL,
 # whose `s-maxage=86400` would freeze a day's numbers at the edge for a day.
 # ONLY on an `ok` answer: `not_configured` and `unavailable` go out NO_STORE,
 # so a passing outage is never what the edge hands the next visitor for five

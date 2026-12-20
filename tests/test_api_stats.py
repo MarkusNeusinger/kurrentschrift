@@ -8,6 +8,8 @@ detail is admin-gated and carries all of it. BigQuery is a fake; Postgres is the
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -112,6 +114,30 @@ class TestMachineReaders:
             assert response.headers["cache-control"] == NO_STORE
         assert len(bigquery[0].calls) == 1
 
+    async def test_a_slow_query_answers_unavailable_after_the_wait_and_keeps_its_answer(
+        self, api: Harness, bigquery, monkeypatch
+    ) -> None:
+        """A cold miss holds its request slot `WAIT_S` at most, not the query's whole timeout."""
+        release = threading.Event()
+
+        class Slow(FakeQuery):
+            def rows(self, sql: str, since: datetime) -> list[dict[str, Any]]:
+                release.wait(5)
+                return super().rows(sql, since)
+
+        bigquery[0] = Slow()
+        monkeypatch.setattr(stats_cache, "WAIT_S", 0.05)
+        response = await api.client.request("GET", "/stats/machine-readers")
+        assert response.json()["status"] == "unavailable"
+        assert response.headers["cache-control"] == NO_STORE
+        release.set()
+        for _ in range(100):
+            if stats_cache._values:
+                break
+            await asyncio.sleep(0.01)
+        response = await api.client.request("GET", "/stats/machine-readers")
+        assert response.json()["status"] == "ok" and len(bigquery[0].calls) == 1
+
     async def test_no_client_is_unavailable(self, api: Harness, bigquery) -> None:
         bigquery[0] = None  # type: ignore[call-overload]
         response = await api.client.request("GET", "/stats/machine-readers")
@@ -168,10 +194,14 @@ class TestSharedLinks:
         # 3 slack + 1 linkedin verified; the 2 whatsapp fetches stand apart; `other` and the probe are not here.
         assert (body["verified"], body["unverified"]) == (4, 2)
         assert body["days"][-1] == {"date": _today().isoformat(), "verified": 3, "unverified": 2}
-        assert [entry["platform"] for entry in body["platforms"]] == ["slack", "linkedin", "whatsapp"]
+        # WhatsApp has unverified fetches only: its count is in the side line, the platform is the owner's to see.
+        assert body["platforms"] == [
+            {"platform": "slack", "verified": 3, "unverified": 0},
+            {"platform": "linkedin", "verified": 1, "unverified": 0},
+        ]
         assert body["pages"] == [
-            {"page": "lesen", "route": "/lesen", "shares": 3, "verified": 3},
-            {"page": "home", "route": "/", "shares": 3, "verified": 1},
+            {"page": "lesen", "route": "/lesen", "verified": 3, "unverified": 0},
+            {"page": "home", "route": "/", "verified": 1, "unverified": 2},
         ]
         assert "other" not in {entry["platform"] for entry in body["platforms"]}
         assert "quiz" not in {entry["page"] for entry in body["pages"]}

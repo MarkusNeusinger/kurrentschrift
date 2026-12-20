@@ -740,9 +740,9 @@ Laufzeit-Account `kurrentschrift-runtime@kurrentschrift.iam.gserviceaccount.com`
 | S3 | Secret `SEO_HOP_SECRET` (Zufallswert, nie mit `echo`) in Secret Manager anlegen und dem Laufzeit-Account `secretAccessor` geben — mehr nicht: an die Dienste hängen ihn `--update-secrets` in `app/cloudbuild.yaml` (PR 2) und `api/cloudbuild.yaml` (PR 3), nie ein manuelles `gcloud run services update` (klont den unbeförderten Kandidaten). Nicht das Origin-Geheimnis (§3 Teil 3). **Formprüfung vor dem Deploy von PR 2**, die nur Zahlen druckt: `gcloud secrets versions access latest --secret=SEO_HOP_SECRET --project=kurrentschrift \| grep -cE '^[0-9a-f]{64}$'` → `1` (genau 64 Hex-Zeichen, nichts, was das Template bräche), und dasselbe mit `\| wc -c` → `64` (kein Zeilenumbruch, der den Header zerbräche). Sonst eine neue Version, ohne Umbruch, und die alte deaktivieren | Secret Manager, IAM | vor PR 2 — ein Deploy mit fehlendem Secret scheitert, einer mit falsch geformtem schickt einen kaputten Beweis |
 | S4 | Apex-Worker aus der gespiegelten `.js` neu deployen (vier Header-Löschungen: `X-Verified-Bot-Category` und die drei `X-Prerender-*`) | Cloudflare Workers | direkt nach PR 2 |
 | S5 | ~~Historie von `bots.kurrentschrift.ink` als CSV exportieren~~ — **entfällt** (Eigner, 2026-12-19): die Historie wird ohne Export aufgegeben | plausible.io | — |
-| S6 | BigQuery-API im Projekt aktivieren; `roles/bigquery.jobUser` für den Laufzeit-Account (anyplots Account hatte die Rolle schon, dieser vermutlich nicht) | GCP | vor PR 3 |
+| S6 | BigQuery-API im Projekt aktivieren; `roles/bigquery.jobUser` für den Laufzeit-Account (anyplots Account hatte die Rolle schon, dieser vermutlich nicht). **Erledigt** (Eigner) | GCP | vor PR 3 |
 | S7 | Log-Bucket `machine-reads` (`europe-west4`, `--retention-days=3650`, `--enable-analytics`, ohne `--locked`, damit die Aufbewahrung änderbar bleibt), Senke `machine-reads` mit dem Filter aus §4, Ausschluss auf `_Default` | Cloud Logging | **vor dem Merge von PR 3** — eine Zeile vor der Senke landet 30 Tage in `_Default` und nie in BigQuery |
-| S8 | Bucket verknüpfen (`gcloud logging links create machine_reads_logs --bucket=machine-reads --location=europe-west4 --project=kurrentschrift` → `kurrentschrift.machine_reads_logs`), Views-Dataset `kurrentschrift:machine_reads` anlegen, `api/telemetry/views/0*.sql` ausführen, `READER` für den Laufzeit-Account auf beiden Datasets (Zugriffsliste per `bq show` → bearbeiten → `bq update --source`; vorher sichern) | BigQuery | nach dem Merge von PR 3, vor PR 5 |
+| S8 | Bucket verknüpfen (`gcloud logging links create machine_reads_logs --bucket=machine-reads --location=europe-west4 --project=kurrentschrift` → `kurrentschrift.machine_reads_logs`), Views-Dataset `kurrentschrift:machine_reads` anlegen, `api/telemetry/views/0*.sql` ausführen, `READER` für den Laufzeit-Account auf beiden Datasets (Zugriffsliste per `bq show` → bearbeiten → `bq update --source`; vorher sichern). **Erledigt am 2026-12-19** (Eigner): `machine_reads_logs` verknüpft, `READER` auf beiden Datasets, Views `reads` und `daily` angelegt | BigQuery | nach dem Merge von PR 3, vor PR 5 |
 | S9 | **entfällt** — der Dataset-Name ist kein Geheimnis: PR 5 setzt `_MACHINE_READS_DATASET: kurrentschrift.machine_reads` als Vorgabe in die Substitutionen von `api/cloudbuild.yaml`, kein Trigger-Eingriff. Die Nummer bleibt frei, damit S10–S13 ihre Namen behalten | — | — |
 | S10 | Bot-Site löschen — unumkehrbar, darum vorher prüfen, dass es wirklich `bots.kurrentschrift.ink` ist und nicht `kurrentschrift.ink` (ein CSV-Export entfällt, S5). Vorher in der Site nachsehen, dass seit dem Deploy von PR 3 kein `bot_fetch`/`asset_fetch` mehr ankommt | plausible.io | nach dem Deploy von PR 3 |
 | S11 | Plausible: Ziel `stayed_10s`, Eigenschaften `input`, `actions`; `page_not_found` + `path`/`source` löschen, sobald nichts mehr ankommt; Site-Zeitzone ablesen | plausible.io | nach PR 1 |
@@ -955,22 +955,43 @@ Status-Nachzug hier.
    ist der `served`-Ausdruck von `02_daily.sql`, die öffentlichen Flächen
    `page` · `shell` · `asset` sind die, die deren Kopf nennt; `og` kommt in
    der öffentlichen Abfrage nicht vor (Test, aus dem Review von PR 4a).
+   Damit ein Sprung über den Fensteranfang so zählt wie in der View, liest
+   die Deduplizierung eine Stunde mehr (`DEDUP_MARGIN`) und das Fenster wird
+   erst danach geschnitten. Eine Zeile ohne Anbieter oder Art heißt
+   `unknown`, die Anbieter-Zeilen summieren sich so zu `requests`;
+   `synthetic` ist jede Zeile, die nicht `live` ist.
+   **Der BigQuery-Aufruf** läuft in `europe-west4` (Ort des Buckets) mit
+   `maximumBytesBilled` = 1 GiB: das Fenster scannt Megabytes, eine
+   Abfrage nahe an einem Gibibyte hieße verlorene Partitions-Beschneidung
+   und soll scheitern statt abrechnen. Eine zweite Ergebnisseite
+   (`pageToken`) wird als Fehler gemeldet statt still abgeschnitten; die
+   Aufrufe eines Clients laufen nacheinander (eine geteilte Session).
    **Der Prozess-Cache** `api/stats_cache.py` ist anyplots
    `get_or_set_cache`, auf die wenigen Schlüssel verschmälert: eine Kachel
    1 h, danach die alte Antwort sofort und EINE Erneuerung im Hintergrund,
    nach 6 h verfallen; das Admin-Detail 600 s ohne Altphase; je Schlüssel
-   eine Abfrage zugleich; ein Fehler 45 s gemerkt (`RETRY_AFTER_S`), in der
-   Zeit antwortet jeder Abruf `unavailable` ohne neue Abfrage — auch eine
-   gescheiterte Hintergrund-Erneuerung, die alte Antwort bleibt dann
-   stehen. Der Schlüssel trägt den UTC-Tag, nach Mitternacht steht also
-   nie das Fenster von gestern.
+   eine Abfrage zugleich, als eigene Aufgabe: ein kalter Abruf wartet
+   höchstens 5 s (`WAIT_S`) und antwortet dann `unavailable`, die Abfrage
+   läuft weiter und legt ihre Antwort für den nächsten ab — bei einer
+   Instanz mit 30 Plätzen hält so kein Abruf einen Platz für eine ganze
+   BigQuery-Zeitgrenze. Ein Fehler wird 45 s gemerkt (`RETRY_AFTER_S`), eine
+   von BigQuery nicht fertig gewordene Abfrage 5 min (sie hat ihren Scan
+   schon abgerechnet); in der Zeit antwortet jeder Abruf `unavailable`
+   ohne neue Abfrage — auch nach einer gescheiterten
+   Hintergrund-Erneuerung, die alte Antwort bleibt dann stehen. Der UTC-Tag
+   steht nicht im Schlüssel, sondern an der Antwort: nach Mitternacht geht
+   die gestrige Antwort noch einmal sofort hinaus, und eine Erneuerung im
+   Hintergrund rechnet das neue Fenster — für kurze Zeit nach dem
+   Tageswechsel kann die Kachel also das Fenster von gestern zeigen.
    **Antwort-Formen.** `/stats/machine-readers`: `status`, `days` (28),
    `points` (je UTC-Tag `for_person`, `index_training`, `search`,
    `unverified`), `totals` (dieselben vier), `generated_at`.
    `/stats/shared-links`: `status`, `window_days` (28), `verified` (die
    Hauptzahl), `unverified` (die Zeile daneben, nie hineingerechnet),
-   `days` (je UTC-Tag beide), `platforms` und `pages` (je `shares` und der
-   verifizierte Teil `verified`, die Seite mit `route`), `generated_at`.
+   `days` (je UTC-Tag beide), `platforms` und `pages` (je `verified` und
+   daneben `unverified`, nie eine Summe; die Seite mit `route`; gelistet
+   nur, was mindestens einen verifizierten Abruf hat, geordnet nach ihm),
+   `generated_at`.
    `/stats/detail?days=7|28` (`require_admin`): `machine_readers`
    (Summen, `synthetic`, die Anbieter-Matrix je Anbieter und Art mit allen
    sieben Flächen, 404 und den fünf häufigsten Routen als
@@ -979,9 +1000,12 @@ Status-Nachzug hier.
    `synthetic`, Zeilen je Seite, Plattform und Herkunft). Jede Hälfte
    scheitert für sich. Ausführlich in `docs/reference/frontend-stack.md` §6.
    **Abweichungen.** Von anyplot: die Teilungs-Hauptzahl zählt nur
-   verifizierte Abrufe (anyplot summiert), und Plattformen und Seiten sind
-   nach dem verifizierten Teil sortiert — ein gefälschter Abruf ist immer
-   unverifiziert und schiebt so keinen Eintrag nach oben; das Admin-Fenster
+   verifizierte Abrufe (anyplot summiert), und Plattformen und Seiten
+   erscheinen nur mit einem verifizierten Abruf und nach ihm geordnet —
+   ein gefälschter Abruf ist immer unverifiziert und ändert so keine
+   öffentliche Zahl außer den unverifizierten (ein Test mit 10 000
+   gefälschten Abrufen pinnt das); reine Unverifiziert-Einträge stehen nur
+   im Admin-Detail. Das Admin-Fenster
    ist 7/28 statt 7/30 (gleich dem öffentlichen); je Tag steht auch
    `unverified`; ein Fehler wird kurz gemerkt (anyplot: nie). Ohne
    Datenbank antwortet `/stats/shared-links` `not_configured` wie bei
@@ -1000,10 +1024,10 @@ Status-Nachzug hier.
    `tests/test_stats_cache.py`, `tests/test_api_stats.py`, die Lese-Fälle in
    `tests/test_shared_links.py`, `test_api_public_surface.py` (zwei
    öffentliche Routen, `/stats/detail` reserviert), `/verify-api` ohne
-   Datenbank und Dataset. Offen: S6 und S8 (Rechte des Laufzeit-Accounts)
-   — bis dahin antwortet die Maschinenleser-Kachel nach dem Deploy
-   `unavailable`; danach einmal `/stats/machine-readers` und
-   `/stats/detail` gegen Produktion lesen.
+   Datenbank und Dataset. S6 und S8 (Rechte des Laufzeit-Accounts, Views)
+   sind seit dem 2026-12-19 erledigt; offen ist nur, nach dem Deploy
+   einmal `/stats/machine-readers` und `/stats/detail` gegen Produktion zu
+   lesen.
 6. **Lese-API für Besuche** (nach S12) — `/stats/visitors` über die
    Stats-API v2, `ENGAGED_SINCE`, Secret in `--update-secrets`. Prüft: Port
    der neun anyplot-Fälle (`tests/test_api_stats.py`).

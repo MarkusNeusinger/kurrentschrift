@@ -1331,10 +1331,13 @@ stale-while-revalidate=3600`, `api/http.py`), aber nur auf einer
 hinaus. Im Prozess `api/stats_cache.py` (Port von anyplots
 `get_or_set_cache`): eine Kachel 1 h, danach die alte Antwort sofort und
 eine Erneuerung im Hintergrund, nach 6 h verfallen; das Admin-Detail
-600 s; je Schlüssel eine Abfrage zugleich. Dazu die **negative
-Kurz-Speicherung**: ein Fehler wird 45 s gemerkt (`RETRY_AFTER_S`), so
-lange antwortet jeder Abruf `unavailable`, ohne BigQuery oder die
-Datenbank erneut zu fragen — anyplot merkt sich keinen Fehler.
+600 s; je Schlüssel eine Abfrage zugleich, auf die ein kalter Abruf
+höchstens 5 s wartet (`WAIT_S`); ein neuer UTC-Tag erneuert im
+Hintergrund wie eine abgelaufene Stunde. Dazu die **negative
+Kurz-Speicherung**: ein Fehler wird 45 s gemerkt (`RETRY_AFTER_S`, eine
+nicht fertig gewordene BigQuery-Abfrage 5 min), so lange antwortet jeder
+Abruf `unavailable`, ohne BigQuery oder die Datenbank erneut zu fragen —
+anyplot merkt sich keinen Fehler.
 → proposals/statistik-seite.md §7, frontend-stack.md §6
 
 **Engagierter Besuch** *(engaged visitor)* — ein Besucher, der

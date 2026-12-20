@@ -297,14 +297,15 @@ class SharedLinksDay(BaseModel):
 
 
 class SharedLinksPlatform(BaseModel):
-    """One platform's public shares over the window; `verified` is a part of `shares`, never more.
+    """One platform's public shares over the window: its verified fetches and, apart, its unverified ones.
 
-    The rest is not a verdict on the share: an app that fetches from the sender's phone is never verified.
+    The unverified are not a verdict on the share — an app that fetches from the sender's phone is never verified —
+    but they are never added to the verified ones either.
     """
 
     platform: str
-    shares: int = Field(default=0, ge=0)
     verified: int = Field(default=0, ge=0)
+    unverified: int = Field(default=0, ge=0)
 
 
 class SharedLinksPage(BaseModel):
@@ -312,18 +313,20 @@ class SharedLinksPage(BaseModel):
 
     page: str
     route: str
-    shares: int = Field(default=0, ge=0)
     verified: int = Field(default=0, ge=0)
+    unverified: int = Field(default=0, ge=0)
 
 
 class SharedLinksResponse(BaseModel):
     """The answer of `GET /stats/shared-links`: the `live` previews fetched by a named platform.
 
-    `verified` is the main number, `unverified` the line beside it; the two are never summed into one. `days` has
-    one entry per UTC day of the window, oldest first, zeros included. `platforms` and `pages` list every one with
-    a share, the verified ones first (verified, then all shares, then the name): a forged fetch can add to the
-    unverified part only, so it moves no entry above one that a verified fetch put there. `not_configured` without
-    a database and `unavailable` when it does not answer or the table is not there yet, both with zeros.
+    `verified` is the main number, `unverified` the line beside it; the two are never summed into one, here or in
+    an entry. `days` has one entry per UTC day of the window, oldest first, zeros included. `platforms` and `pages`
+    list only the ones with a verified share, by verified shares, then by name; an entry's `unverified` stands
+    beside, and an entry with unverified shares only is the owner's to see (`GET /stats/detail`). A forged fetch is
+    always unverified (the edge's verdict cannot be brought along), so however many there are, they change no
+    public number but the unverified ones: no main number, no entry, no order. `not_configured` without a database
+    and `unavailable` when it does not answer or the table is not there yet, both with zeros.
     """
 
     status: Status
@@ -376,10 +379,13 @@ def _is_public(platform: str, source: str) -> bool:
 
 
 def _ranked(totals: dict[str, list[int]]) -> list[tuple[str, int, int]]:
-    """(name, shares, verified) of every name, verified first, then all shares, then the name."""
+    """(name, verified, unverified) of every name with a verified share, by verified shares, then by name.
+
+    The unverified count neither admits an entry nor orders one: that is what keeps a forged fetch out.
+    """
     return sorted(
-        ((name, verified + unverified, verified) for name, (verified, unverified) in totals.items()),
-        key=lambda item: (-item[2], -item[1], item[0]),
+        ((name, verified, unverified) for name, (verified, unverified) in totals.items() if verified > 0),
+        key=lambda item: (-item[1], item[0]),
     )
 
 
@@ -405,13 +411,13 @@ def public_numbers(rows: Iterable[ShareRow], *, today: date) -> SharedLinksRespo
             for day, (verified, unverified) in per_day.items()
         ],
         platforms=[
-            SharedLinksPlatform(platform=platform, shares=shares, verified=verified)
-            for platform, shares, verified in _ranked(per_platform)
+            SharedLinksPlatform(platform=platform, verified=verified, unverified=unverified)
+            for platform, verified, unverified in _ranked(per_platform)
         ],
         # A page the CHECK knows but `OG_PAGES` no longer would have no route to name; none exists today.
         pages=[
-            SharedLinksPage(page=page, route=OG_PAGES[page], shares=shares, verified=verified)
-            for page, shares, verified in _ranked(per_page)
+            SharedLinksPage(page=page, route=OG_PAGES[page], verified=verified, unverified=unverified)
+            for page, verified, unverified in _ranked(per_page)
             if page in OG_PAGES
         ],
     )

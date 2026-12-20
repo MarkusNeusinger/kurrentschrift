@@ -991,7 +991,7 @@ dem Pfad, egal welcher Status).
 | Route | Quelle | Antwort |
 |---|---|---|
 | `GET /stats/machine-readers` | BigQuery, `_AllLogs` von `<MACHINE_READS_DATASET>_logs` | `status`, `days` (28), `points[]` je UTC-Tag mit `for_person`, `index_training`, `search`, `unverified`, `totals` (dieselben vier), `generated_at` |
-| `GET /stats/shared-links` | Postgres `link_shares` | `status`, `window_days` (28), `verified` (Hauptzahl), `unverified` (eigene Zeile, nie hineingerechnet), `days[]` je UTC-Tag mit beiden, `platforms[]` (`platform`, `shares`, `verified`), `pages[]` (`page`, `route`, `shares`, `verified`), `generated_at` |
+| `GET /stats/shared-links` | Postgres `link_shares` | `status`, `window_days` (28), `verified` (Hauptzahl), `unverified` (eigene Zeile, nie hineingerechnet), `days[]` je UTC-Tag mit beiden, `platforms[]` (`platform`, `verified`, `unverified`), `pages[]` (`page`, `route`, `verified`, `unverified`) — nur Einträge mit mindestens einem verifizierten Abruf, `generated_at` |
 | `GET /stats/detail?days=7\|28` | beides, `require_admin` | `days`, `machine_readers` (Summen, `synthetic`, Anbieter-Matrix je Anbieter und Art mit allen Flächen, 404 und den fünf häufigsten `Fläche:Route`, Tageszeilen mit `seo`, `preview`, `other`), `shared_links` (öffentliche Zahlen, `other`, `other_verified`, `synthetic`, `rows[]` je Seite, Plattform und Herkunft) |
 
 **Was öffentlich zählt.** Maschinenleser: `live`, von Cloudflare
@@ -1001,32 +1001,48 @@ Abrufe benannter Anbieter aus `AI_AGENTS` ohne Urteil. Ein Vorschaubild
 (`og`) zählt hier nie — das ist eine Teilung. Geteilte Links: `live`-Abrufe
 einer benannten Plattform; die verifizierten sind die Hauptzahl, die
 unverifizierten stehen daneben (WhatsApp, Signal und iMessage holen vom
-Telefon und sind nie verifiziert; ein gefälschter Abruf ist es auch nie),
-Plattformen und Seiten nach dem verifizierten Teil sortiert. `other`, die
-Proben (`synthetic`) und die Anbieter stehen nur in `/stats/detail`.
+Telefon und sind nie verifiziert; ein gefälschter Abruf ist es auch nie).
+Plattformen und Seiten erscheinen nur mit einem verifizierten Abruf und
+sind nach ihm geordnet, ihr unverifizierter Teil steht daneben — so ändern
+beliebig viele gefälschte Abrufe keine öffentliche Zahl außer den
+unverifizierten. `other`, die Proben (`synthetic`), die Anbieter und
+Einträge mit nur unverifizierten Abrufen stehen nur in `/stats/detail`.
 
 **Dieselbe Regel wie die Views.** Die Abfragen lesen `_AllLogs` direkt
 (die Basis-View dedupliziert über den ganzen Bucket, das beschneidet keine
-Zeitbedingung): erst `timestamp >= @since`, dann je `line_id` nginx' Zeile
-zuerst, dann die früheste — genau die `QUALIFY`-Klausel von
-`api/telemetry/views/01_reads.sql`, die ein Test aus der Datei liest;
+Zeitbedingung): erst `timestamp` ab eine Stunde vor dem Fenster
+(`DEDUP_MARGIN`, damit beide Zeilen eines Sprungs über den Fensteranfang
+dabei sind), dann je `line_id` nginx' Zeile zuerst, dann die früheste —
+genau die `QUALIFY`-Klausel von `api/telemetry/views/01_reads.sql`, die
+ein Test aus der Datei liest —, erst danach der Schnitt aufs Fenster;
 `SERVED` und die drei Flächen sind die von `02_daily.sql`, ebenso gepinnt.
 Der BigQuery-Weg ist anyplots REST-Client (`jobs.query` über google-auths
 `AuthorizedSession`, `decode_rows`), keine BigQuery-Bibliothek im Image;
+jede Abfrage läuft in `europe-west4` mit `maximumBytesBilled` = 1 GiB
+(gescannt werden Megabytes; darüber scheitert sie statt abzurechnen), eine
+zweite Ergebnisseite wird als Fehler gemeldet statt still abgeschnitten.
 `MACHINE_READS_DATASET` setzt `api/cloudbuild.yaml` mit der Vorgabe
 `kurrentschrift.machine_reads` bei jedem Deploy. Der Laufzeit-Account
 braucht `roles/bigquery.jobUser` im Projekt und Leserechte auf
-`kurrentschrift.machine_reads_logs` (Bauplan §9 S6, S8); fehlen sie,
-antwortet die Kachel `unavailable`.
+`kurrentschrift.machine_reads_logs` (Bauplan §9 S6, S8, beide seit
+2026-12-19 erledigt); fehlten sie, antwortete die Kachel `unavailable`.
 
 **Prozess-Cache** (`api/stats_cache.py`, Port von anyplots
 `get_or_set_cache`): eine Kachel bleibt 1 h, danach geht die alte Antwort
 sofort raus und EINE Erneuerung läuft im Hintergrund, nach 6 h verfällt
-sie; das Detail bleibt 600 s. Je Schlüssel läuft höchstens eine Abfrage.
-Ein Fehler wird 45 s gemerkt (`RETRY_AFTER_S`, negative
-Kurz-Speicherung): so lange antwortet jeder Abruf `unavailable`, ohne den
-Dienst erneut zu fragen. Der Schlüssel trägt den UTC-Tag, das Fenster
-beginnt also nie gestern.
+sie; das Detail bleibt 600 s. Je Schlüssel läuft höchstens eine Abfrage,
+als eigene Aufgabe: ein kalter Abruf wartet höchstens 5 s (`WAIT_S`) und
+antwortet dann `unavailable`, die Abfrage läuft weiter und legt ihre
+Antwort für den nächsten ab. Ein Fehler wird 45 s gemerkt
+(`RETRY_AFTER_S`, negative Kurz-Speicherung), eine von BigQuery nicht
+fertig gewordene Abfrage 5 min: so lange antwortet jeder Abruf
+`unavailable`, ohne den Dienst erneut zu fragen. Der UTC-Tag steht an der
+Antwort, nicht im Schlüssel: nach Mitternacht geht die gestrige Antwort
+noch sofort hinaus, während eine Erneuerung im Hintergrund das neue
+Fenster rechnet — kurz nach dem Tageswechsel kann die Kachel also das
+Fenster von gestern zeigen. Im schlimmsten Fall (jede Erneuerung
+scheitert) sind öffentliche Zahlen mit der Altphase der Kante rund sieben
+Stunden alt, nie älter.
 
 ### Schrift-Auslieferung (seit 2026-08-27)
 

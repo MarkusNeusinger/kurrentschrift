@@ -23,9 +23,9 @@ under nginx's id; the base view `api/telemetry/views/01_reads.sql` keeps one row
 status is the one the crawler got), then the earliest. These queries read `_AllLogs` directly — the view
 deduplicates over the whole bucket, which no time filter can prune — and must deduplicate exactly the same way:
 `DEDUP_PARTITION` and `DEDUP_ORDER` are the view's clause, and `tests/test_machine_reads_query.py` reads both out
-of the file. The `timestamp` filter comes before the `QUALIFY`, so BigQuery prunes the log view's partitions to the
-window. The public filter is the one `api/telemetry/views/02_daily.sql` describes (`SERVED`, the surfaces), pinned
-the same way.
+of the file. A `timestamp` filter comes before the `QUALIFY`, so BigQuery prunes the log view's partitions to the
+window plus `DEDUP_MARGIN`, and the window itself is cut after it (`_lines` says why). The public filter is the
+one `api/telemetry/views/02_daily.sql` describes (`SERVED`, the surfaces), pinned the same way.
 
 Cost. BigQuery's result cache does not answer a repeat, because the linked `_AllLogs` view changes with every line
 that arrives; the process cache bounds how often a query runs. Each window starts at 00:00 UTC, so a day's answers
@@ -74,6 +74,10 @@ DEDUP_PARTITION = "JSON_VALUE(json_payload.line_id)"
 """One row per line id, as in the base view."""
 DEDUP_ORDER = "IF(JSON_VALUE(json_payload.writer) = 'nginx', 0, 1), timestamp"
 """nginx's row of a hop first, then the earliest copy, as in the base view."""
+DEDUP_MARGIN = "1 HOUR"
+"""How far before the window the deduplication reads. A hop's two lines lie seconds apart (nginx's read timeout is
+10 s, a queued API line can wait for the next request under `--cpu-throttling`); an hour covers both with room,
+at the price of one more hourly partition scanned."""
 
 DATASET_PATTERN = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]\.[A-Za-z_][A-Za-z0-9_]{0,1018}$")
 """`<project>.<dataset>`, checked before it goes into the SQL text: a dataset name cannot be a query parameter.
@@ -214,24 +218,32 @@ def _quoted(values: tuple[str, ...]) -> str:
 def _lines(dataset: str, columns: str) -> str:
     """The window's machine-read lines of the linked log dataset, deduplicated like the base view.
 
-    nginx writes an empty `verified_category` for an unverified request; it reads as NULL, as in the view.
+    The deduplication reads `DEDUP_MARGIN` more than the window and the window is cut after it: the two lines of
+    one hop are written seconds apart, and with the cut before the `QUALIFY` a hop straddling the window's start
+    would keep the API's line inside it although the view keeps nginx's, outside. So a hop counts in the window
+    exactly when the view's row of it does. nginx writes an empty `verified_category` for an unverified request;
+    it reads as NULL, as in the view. A line without a vendor or a purpose (none is written so, but the sink keeps
+    whatever arrives) reads as `unknown`, so it still has a vendor row and the totals stay the rows' sum.
     """
-    return f"""lines AS (
+    return f"""deduplicated AS (
   SELECT
     timestamp AS ts,
     JSON_VALUE(json_payload.source) AS source,
-    JSON_VALUE(json_payload.assistant) AS assistant,
-    JSON_VALUE(json_payload.kind) AS kind,
+    IFNULL(JSON_VALUE(json_payload.assistant), 'unknown') AS assistant,
+    IFNULL(JSON_VALUE(json_payload.kind), 'unknown') AS kind,
     NULLIF(JSON_VALUE(json_payload.verified_category), '') AS verified_category,
     JSON_VALUE(json_payload.surface) AS surface,
     LAX_INT64(json_payload.status) AS status{columns}
   FROM `{dataset}{LOGS_SUFFIX}._AllLogs`
-  WHERE timestamp >= @since
+  WHERE timestamp >= TIMESTAMP_SUB(@since, INTERVAL {DEDUP_MARGIN})
     AND JSON_VALUE(json_payload.log_type) = 'machine_read'
   QUALIFY ROW_NUMBER() OVER (
     PARTITION BY {DEDUP_PARTITION}
     ORDER BY {DEDUP_ORDER}
   ) = 1
+),
+lines AS (
+  SELECT * FROM deduplicated WHERE ts >= @since
 )"""
 
 
@@ -259,7 +271,8 @@ reads AS (
 SELECT
   day,
   {counts},
-  COUNTIF(verified_category IS NULL AND assistant != 'other' AND audience IN ({audiences})) AS unverified
+  COUNTIF(verified_category IS NULL AND assistant NOT IN ('other', 'unknown') AND audience IN ({audiences}))
+    AS unverified
 FROM reads
 GROUP BY day
 ORDER BY day
@@ -274,9 +287,10 @@ tells a page from its preview image, which carry the same name (`page:home`, `og
 def detail_sql(dataset: str) -> str:
     """The owner's query: one row with the window's totals, the vendor matrix and the per-day counts.
 
-    Every live line counts, whatever its surface, status or verdict; `synthetic` counts the rest. A vendor row is
-    a vendor and purpose with the category Cloudflare gave most of its verified lines and its `TOP_PATHS` most
-    requested routes.
+    Every live line counts, whatever its surface, status or verdict, in the totals and in exactly one vendor row
+    (so the rows add up to `requests`); `synthetic` counts every line that is not `live` — the probes, and a line
+    without a source, should one ever arrive. A vendor row is a vendor and purpose with the category Cloudflare
+    gave most of its verified lines and its `TOP_PATHS` most requested routes.
     """
     columns = """,
     JSON_VALUE(json_payload.route) AS route,
@@ -339,7 +353,7 @@ SELECT
   (SELECT COUNT(*) FROM live) AS requests,
   (SELECT COUNTIF(verified_category IS NOT NULL) FROM live) AS verified,
   (SELECT COUNTIF(verified_category IS NULL) FROM live) AS unverified,
-  (SELECT COUNTIF(source = 'synthetic') FROM lines) AS synthetic,
+  (SELECT COUNTIF(source IS DISTINCT FROM 'live') FROM lines) AS synthetic,
   ARRAY(
     SELECT AS STRUCT vendors.*, categories.category, paths.top_paths
     FROM vendors
@@ -363,10 +377,28 @@ class RowsQuery(Protocol):
 BIGQUERY_SCOPE = "https://www.googleapis.com/auth/bigquery"
 QUERY_URL = "https://bigquery.googleapis.com/bigquery/v2/projects/{project}/queries"
 QUERY_TIMEOUT_S = 20.0
+QUERY_LOCATION = "europe-west4"
+"""Where the `machine-reads` log bucket, and so its linked dataset, lives (statistics plan §4): pinned, so a job never
+starts in a default location and fails to find the dataset there."""
+MAX_BYTES_BILLED = 1 << 30
+"""1 GiB: a query that would bill more fails instead of running. A line is ~400 bytes and the site sees thousands
+of machine reads a month, so a 28-day window scans megabytes (BigQuery bills at least 10 MB per query); a scan near
+a gibibyte means the partition pruning is lost or something floods the bucket, and then the query should stop, not
+bill — the cap costs at most a few tenths of a cent per run, never a surprise. Raise it only with a measurement."""
 
 
 class QueryIncomplete(Exception):
-    """BigQuery did not finish the query within `QUERY_TIMEOUT_S` (`jobComplete: false`)."""
+    """BigQuery did not finish the query within `QUERY_TIMEOUT_S` (`jobComplete: false`).
+
+    Kept five minutes by the process cache rather than the usual 45 s (`retry_after_s`, `api/stats_cache.py`): the
+    job ran and billed its scan, and a query that is too slow now would be too slow again on the next page load."""
+
+    retry_after_s = 300.0
+
+
+class QueryTruncated(Exception):
+    """BigQuery answered only the first page of rows (`pageToken`). The queries return at most one row per day, so
+    this means a query changed shape — failing loudly beats showing a silently cut answer."""
 
 
 class BigQueryRest:
@@ -375,6 +407,8 @@ class BigQueryRest:
     It runs through google-auth's `AuthorizedSession` (the runtime service account's credentials on Cloud Run), so
     the API image carries no BigQuery client library and no gRPC. One synchronous call: the query is small, and an
     answer that is not complete within `QUERY_TIMEOUT_S` counts as a failure (`QueryIncomplete`), never a poll.
+    One call at a time per client: the session (a `requests.Session` underneath) is shared by every thread of the
+    request pool, and `requests` does not promise a session is safe across threads.
     """
 
     def __init__(self, project: str) -> None:
@@ -385,12 +419,16 @@ class BigQueryRest:
         credentials, _ = google.auth.default(scopes=[BIGQUERY_SCOPE])
         self._session = AuthorizedSession(credentials)
         self._url = QUERY_URL.format(project=project)
+        self._lock = threading.Lock()
 
     def rows(self, sql: str, since: datetime) -> list[dict[str, Any]]:
         body = {
             "query": sql,
             "useLegacySql": False,
             "useQueryCache": True,
+            "location": QUERY_LOCATION,
+            # int64 travels as a string in BigQuery's JSON.
+            "maximumBytesBilled": str(MAX_BYTES_BILLED),
             "timeoutMs": int(QUERY_TIMEOUT_S * 1000),
             "parameterMode": "NAMED",
             "queryParameters": [
@@ -401,7 +439,8 @@ class BigQueryRest:
                 }
             ],
         }
-        response = self._session.post(self._url, json=body, timeout=QUERY_TIMEOUT_S + 10)
+        with self._lock:
+            response = self._session.post(self._url, json=body, timeout=QUERY_TIMEOUT_S + 10)
         response.raise_for_status()
         return decode_rows(response.json())
 
@@ -410,6 +449,8 @@ def decode_rows(answer: dict[str, Any]) -> list[dict[str, Any]]:
     """The rows of a `jobs.query` answer as dicts, typed by its schema (REST sends every scalar as a string)."""
     if not answer.get("jobComplete", False):
         raise QueryIncomplete
+    if answer.get("pageToken"):
+        raise QueryTruncated
     fields = (answer.get("schema") or {}).get("fields") or []
     return [
         {field["name"]: _cell(field, cell) for field, cell in zip(fields, row.get("f") or [], strict=False)}
