@@ -26,7 +26,13 @@ import type {
 type Obj = Record<string, unknown>;
 
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+// A real calendar day, not just its shape: `2026-13-20` would make the date formatters throw while rendering,
+// and that takes the page down instead of one tile (Copilot review, PR #721).
+const isDay = (v: unknown): v is string => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
 /** A count as the API writes it; anything else (missing, negative, a string) is nothing counted. */
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : 0);
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);

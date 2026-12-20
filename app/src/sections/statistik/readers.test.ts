@@ -58,6 +58,19 @@ describe('readVisitors', () => {
     expect(read.data.days).toBe(2);
   });
 
+  it('drops a day that has the shape of a date but is no calendar day', () => {
+    const read = readVisitors({
+      status: 'ok',
+      points: [
+        { date: '2026-13-20', visitors: 9 },
+        { date: '2026-02-30', visitors: 9 },
+        { date: '2026-12-20', visitors: 2 },
+      ],
+    });
+    if (read?.status !== 'ok') throw new Error('expected ok');
+    expect(read.data.points.map((p) => p.date)).toEqual(['2026-12-20']);
+  });
+
   it('ignores fields a newer API adds and orders the days', () => {
     const answer = visitorsAnswer();
     const read = readVisitors({ ...answer, extra: 1, points: [...answer.points].reverse() });
