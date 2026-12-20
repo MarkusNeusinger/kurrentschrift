@@ -1120,9 +1120,9 @@ nachgeladenen GLKurrent-Initiale zugeschrieben und daraus die offene
 `font-display`-Frage abgeleitet. Die Nachmessung in **Produktion** widerlegt
 das: der Sprung passiert, **nachdem** die Schrift geladen ist.
 
-Aufbau — echtes Chrome über CDP (nicht headless; seit dem 2026-09-03 steht
-Cloudflare Bot Fight Mode vor der Zone, eine Challenge wäre also möglich, die
-ausgelieferte Seite wurde je Lauf gegengeprüft), `ignoreCache`, Slow 4G +
+Aufbau — echtes Chrome über CDP (nicht headless; vom 2026-09-03 bis zum
+2026-12-10 stand Cloudflare Bot Fight Mode vor der Zone, eine Challenge wäre
+also möglich gewesen, die ausgelieferte Seite wurde je Lauf gegengeprüft), `ignoreCache`, Slow 4G +
 4× CPU, je drei Läufe, gemessen mit einem `PerformanceObserver` auf
 `layout-shift`:
 
@@ -1165,7 +1165,7 @@ falsch geformtes Bild.
 
 Gegengemessen mit demselben Aufbau wie oben (echtes Chrome über CDP, Slow 4G +
 4× CPU, Cache aus, je drei Läufe). Beide Stände als lokaler `preview`-Build
-gegen `https://api.kurrentschrift.ink` — die Zone hat Bot Fight Mode, und der
+gegen `https://api.kurrentschrift.ink` — die Zone hatte damals Bot Fight Mode, und der
 Basis-Build reproduziert die Produktionszahl auf zwei Stellen genau (0,0969 vs.
 0,0948–0,0979 mobil; 0,1125 vs. 0,112 Desktop), samt identischer Dokumenthöhe
 3132/4494 px:
@@ -1223,6 +1223,11 @@ Ray-ID und Zeitstempel pro Antwort im Rumpf. Dafür kann es keinen Hash geben,
 und eine reine Hash-Policy blockiert genau dieses eine Skript (im
 Schwesterprojekt gemessen, anyplot #11213) — auf einer Free-Plan-Zone, auf der
 JavaScript Detections bei aktivem Bot Fight Mode nicht einmal abschaltbar ist.
+Heute spritzt die Kante hier nichts mehr ein: Bot Fight Mode ist seit dem
+2026-12-10 aus, JavaScript Detections seit dem 2026-12-19 per API
+(`infra/cloudflare/README.md`, Abschnitt „Bot Fight Mode and JavaScript
+Detections"). Das Nonce bleibt trotzdem: es kostet nichts und hält, falls
+eine der beiden Einstellungen je wieder angeht.
 
 Das Nonce ist Cloudflares eigene Empfehlung: Die Kante liest den
 **Response-Header** und stempelt ihr eingespritztes Skript damit — am

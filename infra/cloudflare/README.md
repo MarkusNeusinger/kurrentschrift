@@ -123,10 +123,15 @@ A rule on `cf.client.bot` alone would leave a forged header standing on every
 other request (rejected in the plan's §3).
 
 **Free-plan fallback.** The sister project's rule has only ever run on a Pro
-zone; whether Free fills the field is unknown and cannot be decided in the
-dashboard (the editor accepting the field proves nothing). It is decided on day
-one (plan §9 S13 (a)): if Googlebot's `page` rows carry no verdict, replace the
-one rule with a pair that again covers every request together:
+zone, and the dashboard could not tell whether Free fills the field (the editor
+accepting the field proves nothing). Production answered it (plan §9 S13 (a)):
+on 2026-12-20 `/stats/machine-readers` counted 52 verified reads over two days.
+Only the one rule above is installed, so a verdict on a line can only have come
+from `cf.verified_bot_category` itself — Free fills the field, and the one rule
+stays. (The tile's audiences do not show which string arrived: the fold takes
+`kind` first; the `verified_category` column of the lines does.) Should the
+field ever come back empty for Googlebot's `page` rows, replace the one rule
+with a pair that again covers every request together:
 
 | Expression | Action |
 |---|---|
@@ -145,6 +150,39 @@ because the rule also fires on that hop — the app container is no verified
 bot — and removes the header there; the API believes that copy only beside a
 valid `X-Prerender-Proof`. The apex Worker deletes both, since its subrequest
 skips this rule (see [The Worker](#the-worker)).
+
+## Bot Fight Mode and JavaScript Detections
+
+All three are off, because the site promises its readers no cookies and no
+third-party request (`app/src/locales/de/impressum.ts`, `privacy.intro` and
+`analyticsBeforeLink`; plan §8.1, §11 E6):
+
+| Setting | State | Since |
+|---|---|---|
+| Bot Fight Mode | off (dashboard: Security → Bots) | 2026-12-10 |
+| JavaScript Detections | off — **only through the API**, see below | 2026-12-19 |
+| Web Analytics (RUM beacon) | off (dashboard: Analytics → Web Analytics) | 2026-12-19 |
+
+The verdict this site counts (`cf.verified_bot_category`, the Transform Rule
+above) does not depend on any of them.
+
+**JavaScript Detections have no dashboard switch on Free.** With them on, the
+edge injects a script into every HTML answer, and that script sets the
+one-year cookie `cf_clearance` (measured 2026-12-18, plan §8.1). The zone
+setting is turned off with one API call; the token needs the zone permission
+"Bot Management: Edit" and should be deleted afterwards:
+
+```bash
+curl -sS -X PUT "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/bot_management" \
+  -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" \
+  --data '{"enable_js": false}'
+# expect "success": true and "enable_js": false in the result
+```
+
+**Repeat that call after every toggle of Bot Fight Mode** — switching it in the
+dashboard can put JavaScript Detections back on. Check from outside with a
+fresh browser: no `cf_clearance` cookie, no request to
+`/cdn-cgi/challenge-platform/` and none to `static.cloudflareinsights.com`.
 
 ## Deploying
 
@@ -300,7 +338,7 @@ the visitors it was meant to protect.
 | `kurrentschrift.ink` | Cloud Run domain mapping, proxied by Cloudflare | **required** — this is the only one |
 | `www.kurrentschrift.ink` | nothing today — there is no domain mapping for it. `app/nginx.conf` has a single catch-all `server_name _`, so the block would serve it the moment one existed | none today; add it in the same breath as the mapping, or arming locks that hostname out |
 | `kurrentschrift.ink/api/*` | the apex Worker — but it forwards to `api.kurrentschrift.ink`, **not** to this container | none, and the Worker needs no change (see below) |
-| `kurrentschrift.ink/{js/script.js,pa/event}` | a second Worker, straight to `plausible.io` — it does not reach this origin either (`app/index.html`) | none |
+| `kurrentschrift.ink/{js/script.js,pa/event}` | a second Worker, straight to `plausible.io` — it does not reach this origin either (`app/index.html`). Unlike the API proxy, its code is **not** mirrored in this directory yet | none |
 | `kurrentschrift-app-661695800706.europe-west4.run.app` | direct | none — this is the door being closed |
 | the service's other `*.run.app` form (`gcloud run services describe kurrentschrift-app --format='value(status.url)'`) | direct | none, same door |
 | `candidate---kurrentschrift-app-661695800706.europe-west4.run.app` | direct, the pre-traffic tag URL | none — `app/cloudbuild.yaml` sends the header itself |
