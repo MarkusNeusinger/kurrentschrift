@@ -6,7 +6,8 @@ linked `_AllLogs` view changes with every line), so without this every page load
 ported from anyplot's `api/cache.py` (`get_or_set_cache`) and narrowed to the few keys the statistics have:
 
 - **Kept answers, refreshed in the background.** An answer is served as it is until `refresh_after`, or until the
-  window it was computed for is no longer the caller's (a new UTC day); after that the next request still gets it
+  window it was computed for is no longer the caller's (a new day of the window: the UTC day for the BigQuery and
+  Postgres tiles, the Plausible site's day for the visitors); after that the next request still gets it
   at once and starts ONE background refresh (stale-while-revalidate). After `expire_after` it is gone: numbers
   older than that are not shown at all, the tile says it has none.
 - **One query per key at a time.** Every query runs as a task of its own (`_inflight`); a burst of cold misses
@@ -140,8 +141,22 @@ def _settled(key: str, task: asyncio.Task[Any]) -> None:
         task.exception()
 
 
+def kept(key: str) -> Any | None:
+    """The kept answer of `key` while it has not expired, else `None`: a factory reads it to tell a refresh from a
+    cold miss and to see what it would replace (the visitors read never puts a degraded answer in place of a good
+    one, but does replace a degraded one with a newer)."""
+    entry = _values.get(key)
+    return entry.value if entry is not None and clock() < entry.expire_at else None
+
+
 def _start(
-    key: str, factory: Callable[[], Awaitable[Any]], *, window: str, refresh_after: float, expire_after: float
+    key: str,
+    factory: Callable[[], Awaitable[Any]],
+    *,
+    window: str,
+    refresh_after: float,
+    expire_after: float,
+    refresh_for: Callable[[Any], float] | None = None,
 ) -> asyncio.Task[Any]:
     """The key's query in flight, or a new one; `StatsUnavailable` once the shutdown began."""
     if _closing:
@@ -160,7 +175,8 @@ def _start(
         except Exception as exc:
             _fail(key, exc)
             raise
-        _store(key, value, window=window, refresh_after=refresh_after, expire_after=expire_after)
+        refresh = refresh_after if refresh_for is None else refresh_for(value)
+        _store(key, value, window=window, refresh_after=refresh, expire_after=expire_after)
         return value
 
     # The dict holds the task strongly: asyncio keeps only a weak reference, and a collected task would never run.
@@ -178,23 +194,34 @@ async def cached(
     refresh_after: float,
     expire_after: float,
     wait: float | None = None,
+    refresh_for: Callable[[T], float] | None = None,
 ) -> T:
     """The kept answer of `key`, or `factory()`'s, kept for next time.
 
-    `window` names what the factory's answer covers (the UTC day its window ends on): a kept answer for another
-    window is served but refreshed, like one past `refresh_after`. Raises `StatsUnavailable` while a recent failure
-    is kept or when the query does not finish within `wait` (default `WAIT_S`), and the factory's own exception
-    when it fails now (kept from then on).
+    `window` names what the factory's answer covers (the day its window ends on — UTC, or the Plausible site's
+    for the visitors): a kept answer for another window is served but refreshed, like one past `refresh_after`.
+    `refresh_for`, when given, sets `refresh_after` per answer (a degraded one is retried sooner). Raises
+    `StatsUnavailable` while a recent failure is kept or when the query does not finish within `wait` (default
+    `WAIT_S`), and the factory's own exception when it fails now (kept from then on).
     """
     entry = _values.get(key)
     now = clock()
     if entry is not None and now < entry.expire_at:
         if (now >= entry.refresh_at or entry.window != window) and not _failed(key) and not _closing:
-            _start(key, factory, window=window, refresh_after=refresh_after, expire_after=expire_after)
+            _start(
+                key,
+                factory,
+                window=window,
+                refresh_after=refresh_after,
+                expire_after=expire_after,
+                refresh_for=refresh_for,
+            )
         return cast(T, entry.value)
     if _failed(key):
         raise StatsUnavailable
-    task = _start(key, factory, window=window, refresh_after=refresh_after, expire_after=expire_after)
+    task = _start(
+        key, factory, window=window, refresh_after=refresh_after, expire_after=expire_after, refresh_for=refresh_for
+    )
     try:
         return cast(T, await asyncio.wait_for(asyncio.shield(task), WAIT_S if wait is None else wait))
     except TimeoutError:

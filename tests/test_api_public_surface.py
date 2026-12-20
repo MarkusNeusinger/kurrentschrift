@@ -71,6 +71,7 @@ PUBLIC = {
     # The statistics tiles (docs/proposals/statistik-seite.md §7, §11 E4):
     # counts per day, audience, platform and page — no vendor matrix, no
     # `other`, no probe; those are `/stats/detail`'s.
+    "/stats/visitors",
     "/stats/machine-readers",
     "/stats/shared-links",
 }

@@ -2,6 +2,9 @@
 
 Public, one route per tile, each loaded and failing on its own:
 
+- `GET /stats/visitors` — engaged visitors per day of the Plausible site's time zone for the last 28 days: the
+  daily unique visitors who stayed ten seconds and used a pointer, a finger or a key, with the daily unique
+  visitors beside them (`api/plausible_visitors.py`, Plausible Stats API v2; §6).
 - `GET /stats/machine-readers` — verified crawler and AI assistant reads per UTC day for the last 28 days, by
   audience, plus the unverified reads of named vendors as a number apart (`api/machine_reads_query.py`, BigQuery).
 - `GET /stats/shared-links` — link previews fetched by messengers and social networks per UTC day for the last 28
@@ -12,14 +15,14 @@ Admin, without a surface of its own (§11 E4): `GET /stats/detail?days=7|28` —
 matrix, the vendor `other`, the `seo` and `preview` audiences, the probes (`synthetic`), and the shares split by
 page, platform and source, `other` included.
 
-Every answer carries a `status`: `ok`, `not_configured` (no dataset name, no database) or `unavailable` (the
-service did not answer, the table is not there yet, no permission). `STATS_CACHE` goes on an `ok` answer only;
-every other status is `NO_STORE`, so neither the browser nor the edge keeps an outage. Behind both sits the process
-cache (`api/stats_cache.py`): an hour per tile with a background refresh (and one at the turn of the UTC day),
-ten minutes for the owner's detail, a cold miss answered `unavailable` after `WAIT_S` rather than holding a request
-slot for a whole query, and a failure kept briefly so an outage does not send every load to the service again.
-Counts only — every
-key is a closed name or a validated id, never an address, a user agent, a query or a requested word.
+Every answer carries a `status`: `ok`, `not_configured` (no Plausible key, no dataset name, no database) or
+`unavailable` (the service did not answer or refused, the table is not there yet, no permission). `STATS_CACHE`
+goes on an `ok` answer only; every other status is `NO_STORE`, so neither the browser nor the edge keeps an
+outage. Behind all of them sits the process cache (`api/stats_cache.py`): an hour per tile with a background
+refresh (and one at the turn of the tile's day — UTC, or the Plausible site's for the visitors), ten minutes
+for the owner's detail, a cold miss answered `unavailable` after `WAIT_S` rather than holding a request slot for
+a whole query, and a failure kept briefly so an outage does not send every load to the service again. Counts
+only — every key is a closed name or a validated id, never an address, a user agent, a query or a requested word.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from api import machine_reads_query, shared_links
+from api import machine_reads_query, plausible_visitors, shared_links, stats_cache
 from api.auth import require_admin
 from api.http import NO_STORE, STATS_CACHE
 from api.machine_reads_query import (
@@ -42,6 +45,7 @@ from api.machine_reads_query import (
     read_detail,
     read_public,
 )
+from api.plausible_visitors import VisitorsResponse
 from api.shared_links import SharedLinksDetail, SharedLinksResponse
 from api.stats_cache import cached
 from core.config import settings
@@ -76,6 +80,69 @@ def _window(now: datetime) -> str:
 def _dataset() -> str | None:
     dataset = settings.machine_reads_dataset
     return dataset if dataset and DATASET_PATTERN.fullmatch(dataset) else None
+
+
+VISITORS_KEY = "visitors"
+
+
+def _visitors_window(now: datetime) -> str:
+    # The visitors' days are the Plausible site's, so its kept answer turns over at midnight THERE. Without the
+    # zone database the UTC day stands in; the read itself then fails and answers `unavailable`.
+    try:
+        return plausible_visitors.today_in(settings.plausible_timezone, now).isoformat()
+    except Exception:  # noqa: BLE001 — logged by the read that fails on the same zone
+        return _window(now)
+
+
+@router.get("/visitors", response_model=VisitorsResponse)
+async def get_visitors(response: Response) -> VisitorsResponse:
+    """Engaged visitors (unique per day) per day of the Plausible site's time zone for the last 28 days.
+
+    A day's `engaged` is its unique visitors with a `stayed_10s` event whose `input` is `yes`; `None` before
+    `engaged_since` and on a day Plausible did not answer that count, and the totals add up only the days that
+    carry one. Kept an hour like every tile, which also keeps the API far under Plausible's 600 requests an hour.
+
+    A DEGRADED answer — the visitors came, the engaged count did not, on a day it should exist — never replaces a
+    kept good answer: the refresh fails instead, the kept answer stands and the failure is retried after its own
+    delay. It does replace a kept degraded answer, so the visitors move on. Served, it goes out `no-store` and is
+    asked again after the engaged failure's delay (45 s, a refusal's ten minutes, a 429's `Retry-After`), never
+    held an hour at the edge or in the process.
+    """
+    api_key = settings.plausible_api_key
+    timezone, engaged_since = settings.plausible_timezone, settings.engaged_since
+    if not api_key:
+        answer = plausible_visitors.empty_public("not_configured", timezone=timezone, engaged_since=engaged_since)
+    else:
+        now = _now()
+
+        async def fetch() -> VisitorsResponse:
+            # Read when the query starts, not when the request came: only a GOOD kept answer is protected — a
+            # degraded one gives way to a newer degraded one, or its visitors would freeze until it expires.
+            current = stats_cache.kept(VISITORS_KEY)
+            return await plausible_visitors.read_public(
+                api_key=api_key,
+                site_id=settings.plausible_site_id,
+                api_url=settings.plausible_api_url,
+                timezone=timezone,
+                engaged_since=engaged_since,
+                now=now,
+                refuse_degraded=isinstance(current, VisitorsResponse) and not current.degraded,
+            )
+
+        try:
+            answer = await cached(
+                VISITORS_KEY,
+                fetch,
+                window=_visitors_window(now),
+                refresh_after=PUBLIC_REFRESH_AFTER_S,
+                expire_after=PUBLIC_EXPIRE_AFTER_S,
+                # A degraded answer is asked again as soon as its engaged failure allows (a 429's Retry-After).
+                refresh_for=lambda kept: kept.retry_after_s if kept.degraded else PUBLIC_REFRESH_AFTER_S,
+            )
+        except Exception:  # noqa: BLE001 — logged by the read and the cache; the tile shows its sentence
+            answer = plausible_visitors.empty_public("unavailable", timezone=timezone, engaged_since=engaged_since)
+    _stamp(response, "degraded" if answer.degraded else answer.status)
+    return answer
 
 
 @router.get("/machine-readers", response_model=MachineReadersResponse)
