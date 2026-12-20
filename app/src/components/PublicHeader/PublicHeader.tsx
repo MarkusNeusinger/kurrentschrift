@@ -10,21 +10,19 @@
 // admin's AdminHeader, so the two bars cannot drift apart again.
 //
 // Hidden admin entry: 5 quick clicks on the wordmark → /admin (no visible admin
-// link anywhere), which is the Vorlage picker the workbench starts at. The
-// brand still navigates home on a normal single click.
+// link anywhere), which is the Vorlage picker the workbench starts at; further
+// clicks of the same burst stay in admin (components/HeaderBar/wordmarkTaps).
+// The brand still navigates home on a normal single click.
 // Render this OUTSIDE the page's content Container so the bar spans full width.
 
-import { type MouseEvent, useRef } from 'react';
+import type { MouseEvent } from 'react';
 import { Box, Stack } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { HeaderBar, HeaderNavLink, Wordmark } from '@/components/HeaderBar';
+import { HeaderBar, HeaderNavLink, Wordmark, adminTap } from '@/components/HeaderBar';
 import { de } from '@/locales';
 import { paths } from '@/routes/paths';
-
-const ADMIN_TAPS = 5;
-const TAP_WINDOW_MS = 800;
 
 // Three areas only: Schriftkunde (reference), Lesen (Quiz + Tafel hub) and
 // Schreiben (Übungsblatt + Federprobe hub). The five-link bar was confusing —
@@ -58,7 +56,6 @@ interface PublicHeaderProps {
 export function PublicHeader({ sx }: PublicHeaderProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const tap = useRef({ count: 0, last: 0 });
 
   const navLink = (label: string, to: string, linkSx?: SxProps<Theme>) => {
     // Current-area indication: the area link stays "on" (ink + full underline
@@ -70,16 +67,12 @@ export function PublicHeader({ sx }: PublicHeaderProps) {
     return <HeaderNavLink key={to} label={label} to={to} active={active} exact={pathname === to} sx={linkSx} />;
   };
 
-  // Count quick successive taps on the wordmark; the 5th within the window opens
-  // admin instead of following the home link. Per-instance state (useRef) — the
-  // landing header stays mounted while you tap, so the gesture accumulates fine.
+  // Count quick successive taps on the wordmark; the 5th within the window (and
+  // any later one of the same burst) opens admin instead of following the home
+  // link. The count lives in `adminTap`, shared with the admin header, so a 6th
+  // tap that lands there after the switch does not lead straight back home.
   const handleWordmark = (e: MouseEvent) => {
-    const now = Date.now();
-    const t = tap.current;
-    t.count = now - t.last < TAP_WINDOW_MS ? t.count + 1 : 1;
-    t.last = now;
-    if (t.count >= ADMIN_TAPS) {
-      t.count = 0;
+    if (adminTap()) {
       e.preventDefault();
       navigate(paths.admin.root);
     }
