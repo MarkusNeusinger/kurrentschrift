@@ -735,8 +735,13 @@ ist in diesem Pfad aufgegangen.
   `sitemap.xml` und alle statischen Dateien (`og.png`, Favicon …) werden
   auch für Bots DIREKT bedient (`location =` bzw. die Regex-Location auf
   Dateiendungen) — sonst ginge das `og:image` einer Link-Vorschau an den
-  Proxy. Trailing Slashes werden relativ auf die kanonische Form
-  umgeleitet (`absolute_redirect off`).
+  Proxy. Seit 2026-12-20 (statistik-seite.md §10 PR 4b) zeigt `og:image`
+  allerdings auf den API-Host, `https://api.kurrentschrift.ink/og/{key}.png`
+  je Seite (`OG_PAGES` in `prerender.ts`, `home` in `index.html`), wo der
+  Abruf als geteilter Link zählt; `/og.png` bleibt für ältere Vorschauen
+  und für Impressum und 404, die keinen Schlüssel haben. Trailing Slashes
+  werden relativ auf die kanonische Form umgeleitet (`absolute_redirect
+  off`).
 - **Sprung-Header** (seit 2026-12-19, [`statistik-seite.md`](../proposals/statistik-seite.md)
   §3 Teil 3, §10 PR 2): `@seo_proxy` setzt per `proxy_set_header` — das
   ersetzt eine mitgebrachte Kopie des Clients — `X-Prerender-Bot-Category`

@@ -64,9 +64,17 @@ export const impressum = {
     // no user agent, never a typed word (the /write/word text is not even
     // read) — vendor, kind, the page or the letter, the status and
     // Cloudflare's verdict, in the `machine-reads` bucket in europe-west4 with
-    // a retention of 3650 days. The link-share sentence joins with PR 4.
+    // a retention of 3650 days.
+    //
+    // The link-share sentence (statistik-seite.md §8.2, PR 4b) describes
+    // api/shared_links.py: the preview image of a shared link is fetched from
+    // the API (`og:image`, src/lib/seo/prerender.ts), and the `link_shares`
+    // table keeps a count per day, platform, page key, verdict and source —
+    // no address, no user agent, no time of day, and no retention limit. It
+    // joins with the app step, because only the switched `og:image` makes a
+    // share count at all.
     data:
-      'Einiges fällt beim Besuch trotzdem an. Der Server schreibt jeden Abruf mit: IP-Adresse, Seite, Browser-Kennung. Diese Protokolle löschen sich nach dreißig Tagen von selbst. Damit die Seite nicht durch schiere Menge lahmgelegt wird, zählt er außerdem mit, wie viele Anfragen von einer Adresse kommen — dieser Zähler steht allein im Arbeitsspeicher und ist mit dem nächsten Neustart fort. Und er nimmt die Sicherheitsmeldungen entgegen, die der Browser schickt, wenn auf einer Seite etwas Unerlaubtes geladen würde; sie landen im selben Protokoll und verschwinden mit ihm. Liest ein Programm eine Seite — eine Suchmaschine, ein KI-Assistent, ein anderer Crawler —, schreibt der Server dazu eine Zeile ohne IP-Adresse, ohne Browser-Kennung und nie mit eingegebenen Wörtern: nur Zeitpunkt, Anbieter, Art, welche Seite oder welcher Buchstabe abgerufen wurde, die Antwort und ob Cloudflare den Abrufer als den bestätigt hat, der er zu sein behauptet. Diese Zeilen liegen bei Google Cloud in den Niederlanden und werden nach zehn Jahren gelöscht. In keiner dieser Zahlen steckt eine Person.',
+      'Einiges fällt beim Besuch trotzdem an. Der Server schreibt jeden Abruf mit: IP-Adresse, Seite, Browser-Kennung. Diese Protokolle löschen sich nach dreißig Tagen von selbst. Damit die Seite nicht durch schiere Menge lahmgelegt wird, zählt er außerdem mit, wie viele Anfragen von einer Adresse kommen — dieser Zähler steht allein im Arbeitsspeicher und ist mit dem nächsten Neustart fort. Und er nimmt die Sicherheitsmeldungen entgegen, die der Browser schickt, wenn auf einer Seite etwas Unerlaubtes geladen würde; sie landen im selben Protokoll und verschwinden mit ihm. Liest ein Programm eine Seite — eine Suchmaschine, ein KI-Assistent, ein anderer Crawler —, schreibt der Server dazu eine Zeile ohne IP-Adresse, ohne Browser-Kennung und nie mit eingegebenen Wörtern: nur Zeitpunkt, Anbieter, Art, welche Seite oder welcher Buchstabe abgerufen wurde, die Antwort und ob Cloudflare den Abrufer als den bestätigt hat, der er zu sein behauptet. Diese Zeilen liegen bei Google Cloud in den Niederlanden und werden nach zehn Jahren gelöscht. Teilt jemand einen Link auf diese Seite in einem Messenger oder sozialen Netz, holt dieser Dienst ein Vorschaubild; gezählt wird je Tag, Dienst und Seite, ebenfalls mit Cloudflares Urteil, in der Datenbank und ohne Frist. In keiner dieser Zahlen steckt eine Person.',
     // NOT „kein fremdes Script": `/js/script.js` IS Plausible's script, only
     // served from this domain (app/index.html, security-headers.conf). The
     // proxy changes the request's origin, not the script's provenance — so the

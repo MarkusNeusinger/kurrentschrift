@@ -658,3 +658,17 @@ class TestOneListOfPages:
         without_preview = {"/impressum"}
         missing = set(_paths_ts_routes().values()) - set(OG_PAGES.values()) - without_preview
         assert not missing, f"public routes without a /og key: {sorted(missing)}"
+
+    def test_the_prerender_twin_is_the_same_table(self) -> None:
+        """`OG_PAGES` in `app/src/lib/seo/prerender.ts` picks each prerendered page's `og:image` key: same keys,
+        same routes, same order — a key the app links but the API does not serve would preview a 404."""
+        text = (ROOT / "app" / "src" / "lib" / "seo" / "prerender.ts").read_text(encoding="utf-8")
+        block = re.search(r"^export const OG_PAGES = \{\n(.*?)^\} as const;", text, flags=re.MULTILINE | re.DOTALL)
+        assert block, "OG_PAGES not found in prerender.ts — has its shape changed?"
+        assert re.findall(r"^  (\w+): '(/[^']*)',$", block.group(1), flags=re.MULTILINE) == list(OG_PAGES.items())
+
+    def test_the_spa_shell_previews_home_on_the_api_host(self) -> None:
+        """`app/index.html` is what a preview fetcher outside `$is_bot` reads: home's counted card, never the apex."""
+        html = (ROOT / "app" / "index.html").read_text(encoding="utf-8")
+        images = re.findall(r'<meta (?:property="og:image"|name="twitter:image") content="([^"]*)"', html)
+        assert images == ["https://api.kurrentschrift.ink/og/home.png"] * 2

@@ -1312,7 +1312,10 @@ Maschinenleser, nicht als Teilung; ein HEAD-Vorabruf zählt nicht, eine
 für `/lesen/vergleichen` usw., kein Pfad) mit `Cache-Control: private,
 no-store`, Tabelle `link_shares` (Migration `0033`, Modell `LinkShare`),
 `api/shared_links.py` (`share_platform`, `record_share`; anyplot #13055).
-Gezählt wird, sobald PR 4b `og:image` auf diese URLs stellt.
+Seit PR 4b (2026-12-20) zeigt `og:image` darauf: jede vorgerenderte Seite
+auf ihren Schlüssel (`OG_PAGES` in `app/src/lib/seo/prerender.ts`, vom
+Test gegen die Python-Tabelle gehalten), die SPA-Hülle auf `home`;
+Impressum und 404 behalten das ungezählte `/og.png` des Apex.
 → proposals/statistik-seite.md §5
 
 **Engagierter Besuch** *(engaged visitor)* — ein Besucher, der

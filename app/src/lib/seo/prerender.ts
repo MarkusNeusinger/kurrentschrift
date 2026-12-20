@@ -43,9 +43,41 @@ export const ORIGIN = 'https://kurrentschrift.ink';
 // prerender.test.ts holds the two in step.
 export const PUBLIC_API = 'https://api.kurrentschrift.ink';
 export const PUBLIC_SOURCE_ID = 'suetterlin-1922';
-// The site card index.html declares — route-independent on purpose, so link
-// previews (which never run JS) always get the same image.
-const OG_IMAGE = `${ORIGIN}/og.png`;
+// Every page key of the API's preview image `/og/{key}.png` and the canonical
+// route it previews — the TS twin of `OG_PAGES` in api/shared_links.py, which
+// counts a share per key (docs/proposals/statistik-seite.md §5);
+// tests/test_shared_links.py holds the two equal, and the Python table against
+// paths.ts. Literal routes rather than `paths.*` so that test can read this
+// object as plain text. `statistik` has no page yet (PR 7) — its key is served
+// already, so the page picks its image up the day it lands.
+export const OG_PAGES = {
+  home: '/',
+  schriftkunde: '/schriftkunde',
+  lesen: '/lesen',
+  vergleichen: '/lesen/vergleichen',
+  schreiben: '/schreiben',
+  uebungsblatt: '/schreiben/uebungsblatt',
+  federprobe: '/federprobe',
+  tafel: '/tafel',
+  quiz: '/quiz',
+  statistik: '/statistik',
+} as const;
+export type OgPage = keyof typeof OG_PAGES;
+// The previous, uncounted card on the apex (nginx's static location). It stays
+// served for previews cached before the switch, and it is still the image of
+// the pages without a key — the Impressum and the 404, which the share counter
+// deliberately leaves out: lending them `home`'s key would count their shares
+// as shares of the landing page.
+export const LEGACY_OG_IMAGE = `${ORIGIN}/og.png`;
+// Absolute and on the API host: on the apex, `/og/*.png` would hit nginx's
+// static-file location (a 404), and any detour through nginx would lose the
+// edge's verdict the counter records.
+export const ogImageUrl = (page: OgPage): string => `${PUBLIC_API}/og/${page}.png`;
+/** The preview image of a route: its own key's counted card, else the legacy card. */
+export function ogImageFor(route: string | null): string {
+  const key = (Object.keys(OG_PAGES) as OgPage[]).find((k) => OG_PAGES[k] === route);
+  return key ? ogImageUrl(key) : LEGACY_OG_IMAGE;
+}
 // The card is written by the engine, not set in the show font (tools/ogcard),
 // so the alt text says what it shows AND in which script — the same honesty the
 // hero caption keeps (HeroWritten: never claim a live synthesis over a font).
@@ -837,6 +869,7 @@ const WEBSITE_LD = {
 export function renderPage(spec: PageSpec, { stand }: { stand: string }): string {
   const url = spec.route === null ? null : abs(spec.route);
   const ld = spec.route === '/' ? WEBSITE_LD : breadcrumbLd(spec);
+  const ogImage = ogImageFor(spec.route);
   const head = [
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -853,14 +886,14 @@ export function renderPage(spec: PageSpec, { stand }: { stand: string }): string
     url ? `<meta property="og:url" content="${e(url)}">` : '',
     `<meta property="og:title" content="${e(spec.title)}">`,
     `<meta property="og:description" content="${e(spec.description)}">`,
-    `<meta property="og:image" content="${OG_IMAGE}">`,
+    `<meta property="og:image" content="${ogImage}">`,
     '<meta property="og:image:width" content="1200">',
     '<meta property="og:image:height" content="630">',
     `<meta property="og:image:alt" content="${e(OG_IMAGE_ALT)}">`,
     '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:title" content="${e(spec.title)}">`,
     `<meta name="twitter:description" content="${e(spec.description)}">`,
-    `<meta name="twitter:image" content="${OG_IMAGE}">`,
+    `<meta name="twitter:image" content="${ogImage}">`,
     `<meta name="twitter:image:alt" content="${e(OG_IMAGE_ALT)}">`,
     ld ? jsonLd(ld) : '',
     spec.jsonLd ? jsonLd(spec.jsonLd) : '',
