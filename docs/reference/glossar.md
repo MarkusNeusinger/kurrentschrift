@@ -1336,7 +1336,8 @@ höchstens 5 s wartet (`WAIT_S`); ein neuer UTC-Tag erneuert im
 Hintergrund wie eine abgelaufene Stunde. Dazu die **negative
 Kurz-Speicherung**: ein Fehler wird 45 s gemerkt (`RETRY_AFTER_S`, eine
 nicht fertig gewordene BigQuery-Abfrage 5 min, ein von Plausible
-abgewiesener Schlüssel oder eine Ratenbremse 10 min bzw. `Retry-After`),
+abgewiesene Anfrage — 4xx außer 408 — 10 min, eine Ratenbremse so lange
+`Retry-After` sagt),
 so lange antwortet jeder Abruf `unavailable`, ohne BigQuery, Plausible
 oder die Datenbank erneut zu fragen — anyplot merkt sich keinen Fehler.
 Die Besuche-Kachel erneuert am neuen Tag der Plausible-Site-Zeitzone statt

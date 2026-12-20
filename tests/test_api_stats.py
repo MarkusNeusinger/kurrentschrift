@@ -296,17 +296,59 @@ class TestVisitors:
         self, plausible, api: Harness, monkeypatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """A refused engaged query leaves every day uncounted and the tile `ok`; the log names the status and
-        Plausible's answer, so a filter it cannot answer reads differently from an outage."""
-        refused = httpx.Response(400, json={"error": "Invalid filters in this query."})
+        Plausible's answer, so a filter it cannot answer reads differently from an outage.
+
+        On a cold miss this degraded answer is served, but `no-store` and retried after the short span — never held
+        an hour at the edge or in the process."""
+        clock = [1000.0]
+        monkeypatch.setattr(stats_cache, "clock", lambda: clock[0])
+        refused = httpx.Response(400, text='{"error":\n  "Invalid filters in this query."}')
         plausible[0] = FakePlausible(totals=TOTALS, engaged=refused)
         with caplog.at_level(logging.WARNING, logger="api.plausible_visitors"):
-            body = (await _visitors(api, monkeypatch, NOON)).json()
+            response = await _visitors(api, monkeypatch, NOON)
+        body = response.json()
         assert body["status"] == "ok" and len(body["points"]) == 28
         assert all(point["engaged"] is None for point in body["points"])
         assert {point["date"]: point["visitors"] for point in body["points"]}["2026-12-21"] == 606
         assert body["totals"] == {"engaged": 0, "visitors": 0, "counted_days": 0}
+        assert "degraded" not in body
+        assert response.headers["cache-control"] == NO_STORE
+        assert stats_cache._values["visitors"].refresh_at == pytest.approx(1000.0 + stats_cache.RETRY_AFTER_S)
         [warning] = [record for record in caplog.records if "engaged visitors" in record.getMessage()]
-        assert "HTTP 400" in warning.getMessage() and "Invalid filters in this query." in warning.getMessage()
+        # One line, quoted: the body's own line break does not reach the log.
+        assert 'HTTP 400: \'{"error": "Invalid filters in this query."}\'' in warning.getMessage()
+        assert "\n" not in warning.getMessage()
+
+    async def test_a_degraded_refresh_never_replaces_a_good_answer(self, plausible, api: Harness, monkeypatch) -> None:
+        clock = [1000.0]
+        monkeypatch.setattr(stats_cache, "clock", lambda: clock[0])
+        plausible[0] = FakePlausible(totals=TOTALS, engaged=ENGAGED)
+        good = (await _visitors(api, monkeypatch, NOON)).json()
+        assert good["totals"]["counted_days"] == 5
+
+        # An hour on, the engaged query fails: the refresh fails, the good answer stands.
+        clock[0] += stats.PUBLIC_REFRESH_AFTER_S + 1
+        plausible[0] = FakePlausible(totals=TOTALS, engaged=httpx.Response(500))
+        response = await api.client.request("GET", "/stats/visitors")
+        assert response.json() == good and response.headers["cache-control"] == STATS_CACHE
+        for _ in range(100):
+            if not stats_cache._inflight:
+                break
+            await asyncio.sleep(0.01)
+        assert len(plausible[0].queries) == 2
+        assert stats_cache._failed_until["visitors"] == pytest.approx(clock[0] + stats_cache.RETRY_AFTER_S)
+        response = await api.client.request("GET", "/stats/visitors")
+        assert response.json() == good and response.headers["cache-control"] == STATS_CACHE
+        # Inside the failure's span no one is asked again.
+        assert len(plausible[0].queries) == 2
+
+    async def test_an_engaged_failure_before_engaged_since_is_no_degradation(
+        self, plausible, api: Harness, monkeypatch
+    ) -> None:
+        """Before the first counted day there is nothing the engaged query could have added."""
+        plausible[0] = FakePlausible(totals=TOTALS, engaged=httpx.Response(500))
+        response = await _visitors(api, monkeypatch, datetime(2026, 12, 19, 12, tzinfo=UTC))
+        assert response.json()["status"] == "ok" and response.headers["cache-control"] == STATS_CACHE
 
     async def test_unavailable_when_the_visitors_query_fails(self, plausible, api: Harness, monkeypatch) -> None:
         """Without the day's visitors there is nothing to draw, whatever the engaged query answered."""
@@ -323,6 +365,10 @@ class TestVisitors:
             (httpx.Response(429, headers={"Retry-After": "120"}), 120.0),
             (httpx.Response(429, headers={"Retry-After": "99999"}), plausible_visitors.MAX_RETRY_AFTER_S),
             (httpx.Response(429), plausible_visitors.REFUSED_RETRY_AFTER_S),
+            # Every other 4xx is a refusal a retry will not change — except a request timeout.
+            (httpx.Response(402), plausible_visitors.REFUSED_RETRY_AFTER_S),
+            (httpx.Response(404), plausible_visitors.REFUSED_RETRY_AFTER_S),
+            (httpx.Response(408), stats_cache.RETRY_AFTER_S),
             (httpx.Response(503), stats_cache.RETRY_AFTER_S),
             (httpx.Response(200, json=["not", "a", "body"]), stats_cache.RETRY_AFTER_S),
         ],

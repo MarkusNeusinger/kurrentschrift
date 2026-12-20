@@ -749,7 +749,7 @@ Laufzeit-Account `kurrentschrift-runtime@kurrentschrift.iam.gserviceaccount.com`
 | S8 | Bucket verknüpfen (`gcloud logging links create machine_reads_logs --bucket=machine-reads --location=europe-west4 --project=kurrentschrift` → `kurrentschrift.machine_reads_logs`), Views-Dataset `kurrentschrift:machine_reads` anlegen, `api/telemetry/views/0*.sql` ausführen, `READER` für den Laufzeit-Account auf beiden Datasets (Zugriffsliste per `bq show` → bearbeiten → `bq update --source`; vorher sichern). **Erledigt am 2026-12-19** (Eigner): `machine_reads_logs` verknüpft, `READER` auf beiden Datasets, Views `reads` und `daily` angelegt | BigQuery | nach dem Merge von PR 3, vor PR 5 |
 | S9 | **entfällt** — der Dataset-Name ist kein Geheimnis: PR 5 setzt `_MACHINE_READS_DATASET: kurrentschrift.machine_reads` als Vorgabe in die Substitutionen von `api/cloudbuild.yaml`, kein Trigger-Eingriff. Die Nummer bleibt frei, damit S10–S13 ihre Namen behalten | — | — |
 | S10 | Bot-Site löschen — unumkehrbar, darum vorher prüfen, dass es wirklich `bots.kurrentschrift.ink` ist und nicht `kurrentschrift.ink` (ein CSV-Export entfällt, S5). Vorher in der Site nachsehen, dass seit dem Deploy von PR 3 kein `bot_fetch`/`asset_fetch` mehr ankommt | plausible.io | nach dem Deploy von PR 3 |
-| S11 | Plausible: Ziel `stayed_10s`, Eigenschaften `input`, `actions`; `page_not_found` + `path`/`source` löschen, sobald nichts mehr ankommt; Site-Zeitzone ablesen | plausible.io | nach PR 1 |
+| S11 | Plausible: Ziel `stayed_10s`, Eigenschaften `input`, `actions`; `page_not_found` + `path`/`source` löschen, sobald nichts mehr ankommt; Site-Zeitzone ablesen. **Erledigt am 2026-12-19** (Eigner): Ziel `stayed_10s` mit beiden Eigenschaften angelegt, Site-Zeitzone `Europe/Zurich` bestätigt | plausible.io | nach PR 1 |
 | S12 | Prüfen, ob der Plausible-Tarif die Stats-API enthält; Schlüssel anlegen — er gilt kontoweit, liest also auch anyplots Sites, darum nur als Secret; `PLAUSIBLE_API_KEY` in Secret Manager (nie mit `echo`), Accessor für den Laufzeit-Account | plausible.io, Secret Manager | vor PR 6 |
 | S13 | Tag-eins-Prüfung, nach anyplots Liste: (a) die `page`-Zeilen von Googlebot tragen ein Urteil — sonst füllt Free das Feld nicht, und S2 bekommt das Regelpaar; (b) ein gefälschter Urteils-Header mit einem Nicht-Google-UA (AhrefsBot) auf `kurrentschrift.ink/impressum` landet unverifiziert; (c) ein direkter Abruf von `api.kurrentschrift.ink/seo-proxy/…` mit selbst gesetzten `X-Prerender-*` landet `synthetic`; (d) die Zeilen sind `jsonPayload`, kein `textPayload`, und stehen im Bucket, nicht in `_Default`; (e) eine Slack-/LinkedIn-Vorschau landet verifiziert. **(d) zuerst, gleich nach dem Deploy von PR 3** (Absicherung): `gcloud logging read 'jsonPayload.log_type="machine_read"' --project=kurrentschrift --bucket=machine-reads --location=europe-west4 --view=_AllLogs --freshness=1h --limit=3` muss Zeilen zeigen, sobald ein Crawler oder `curl -A Googlebot https://kurrentschrift.ink/robots.txt` die Seite erreicht hat. **Kommt dort binnen einer Stunde nichts an, sofort den Ausschluss auf `_Default` entfernen, damit keine Zeile verloren geht:** `gcloud logging sinks update _Default --project=kurrentschrift --remove-exclusions=machine-reads` — dann liegen die Zeilen wenigstens 30 Tage in `_Default`, und die Senke wird in Ruhe repariert | `gcloud logging read`, `bq query`, Admin-Route | (d) direkt nach dem Deploy von PR 3, der Rest nach PR 3 bzw. PR 4 |
 
@@ -775,8 +775,8 @@ Status-Nachzug hier.
    Plan: die gesendete Adresse trägt aus der Abfrage nur die
    Kampagnen-Parameter, damit ein in `?text=` getipptes Wort nicht zu
    Plausible reist. Ausgehende Links und Downloads behalten die Vorgaben
-   des Skripts (wie anyplot). Offen: S11, dann `ENGAGED_SINCE` aus dem
-   ersten vollen Tag nach dem Deploy.
+   des Skripts (wie anyplot). S11 ist erledigt (2026-12-19), und
+   `ENGAGED_SINCE` = 2026-12-20 ist der erste volle Tag nach dem Deploy.
 2. **Sprung-Weg** (nach S3; S2 erst vor PR 3) — Worker löscht die
    Urteils- und Sprung-Header (gebaut: vier),
    `@seo_proxy` setzt `X-Prerender-Bot-Category`, `X-Prerender-Source`
@@ -1067,27 +1067,41 @@ Status-Nachzug hier.
    die so nie ungezählte Tage gegen gezählte stellt; die Tagesbesucher
    davor stehen in `points` weiter bereit. Scheitert nur die zweite
    Abfrage, bleibt die Antwort `ok` mit `engaged` = `null` an jedem Tag
-   (die Verfallsregel aus §7) und wird wie jede `ok`-Antwort eine Stunde
-   gehalten. **Abweichungen von anyplot:** die drei Status statt
+   (die Verfallsregel aus §7) — ab `ENGAGED_SINCE` aber als **verminderte
+   Antwort**: sie ersetzt nie eine gehaltene Antwort (die Erneuerung
+   scheitert stattdessen, die alte gute Antwort bleibt, nach 45 s wird neu
+   gefragt), und bei einem kalten Abruf geht sie `private, no-store`
+   hinaus und wird schon nach 45 s erneuert, nie eine Stunde gehalten.
+   **Abweichungen von anyplot:** die drei Status statt
    `points: []` für „keine Daten"; `timezone` und `totals` in der Antwort;
-   Zeitzone, Site und Datum als Einstellungen statt Modul-Konstanten; ein
-   abgewiesener Schlüssel (401/403) oder eine Ratenbremse (429) wird
-   10 min gemerkt bzw. so lange `Retry-After` sagt (höchstens 1 h), jeder
-   andere Fehler 45 s (anyplot merkt keinen Fehler); die Log-Zeile nennt
-   Status und Anfang der Plausible-Antwort, nie die Anfrage mit dem
-   Schlüssel. Die Maschinenlese-Zeile nennt die Route `stats_visitors`.
+   Zeitzone, Site und Datum als Einstellungen statt Modul-Konstanten; jede
+   Abweisung mit 4xx außer 408 (Schlüssel, Tarif, Site, Abfrage) wird
+   10 min gemerkt, eine Ratenbremse (429) so lange `Retry-After` sagt
+   (höchstens 1 h, ohne Kopf 10 min), jeder andere Fehler 45 s (anyplot
+   merkt keinen Fehler); die Log-Zeile nennt Status und Anfang der
+   Plausible-Antwort auf einer Zeile und in Anführung, nie die Anfrage mit
+   dem Schlüssel. Die Maschinenlese-Zeile nennt die Route `stats_visitors`.
    Anyplots Fälle sind es heute zehn, nicht neun (die Tages-Fälle
    dreifach parametrisiert); alle zehn sind portiert, dazu Abweisung,
    Cache und Schlüssel-Schutz. **Vor dem Merge:** S12 — ohne das Secret
    scheitert der Deploy-Schritt (der Kandidat dient nie, aber kein
-   späterer Deploy gelingt, bis S12 erledigt ist). Danach einmal
-   `/stats/visitors` gegen Produktion lesen.
+   späterer Deploy gelingt, bis S12 erledigt ist); S11 ist erledigt.
+   Danach einmal `/stats/visitors` gegen Produktion lesen: `status: ok`,
+   28 Punkte, der letzte mit dem heutigen Zürcher Datum — und sobald es
+   echte engagierte Besucher gibt, ausdrücklich `totals.engaged > 0`
+   (bleibt es bei 0, obwohl Plausible `stayed_10s` mit `input=yes` zeigt,
+   stimmt der Filter nicht). **Für PR 7:** die Seite nimmt „heute" aus
+   `points[-1].date`, nicht aus der Uhr des Browsers — die Tage sind die
+   der Plausible-Site, und ein Leser in einer anderen Zeitzone sähe sonst
+   den falschen letzten Tag.
 7. **Die Seite** — `/statistik`, drei Kacheln in endgültiger Form, Footer,
    `seo.ts` (`noindex`), Prerender, Design-System-Routenzeile,
    `analyticsAfterLink`. Geht live, sobald PR 5 und 6 stehen — sie wartet
    nicht auf ein volles Fenster (§11 E9). Prüft: `/verify-frontend`
    (Typ-Boden, Touch-Ziele, Tastatur, CVD), `seoCoverage.test.ts`, je
-   Kachel ein Seiten-Test, in dem nur ihr Abruf scheitert.
+   Kachel ein Seiten-Test, in dem nur ihr Abruf scheitert. Die
+   Besuche-Kachel nimmt „heute" aus `points[-1].date` der Antwort, nicht
+   aus der Uhr des Clients (PR 6).
 
 ## 11. Entschieden 2026-12-19, Eigner
 

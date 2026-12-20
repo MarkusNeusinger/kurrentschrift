@@ -1011,9 +1011,16 @@ nie einen gemessenen Teil mit einem ungemessenen Ganzen. Beide Summen
 addieren TÄGLICHE eindeutige Besucher (wie anyplot). Ohne
 `PLAUSIBLE_API_KEY` `not_configured`; scheitert die erste Abfrage, fehlt
 die Zeitzonen-Datenbank oder weist Plausible ab, `unavailable` — gemerkt
-45 s, ein abgewiesener Schlüssel (401/403) oder eine Ratenbremse (429)
-10 min bzw. so lange `Retry-After` sagt, höchstens 1 h. Der Schlüssel
-steht nur im `Authorization`-Kopf, nie in einer Log-Zeile; er gilt
+45 s, jede Abweisung mit 4xx außer 408 (Schlüssel, Tarif, Site, Abfrage)
+10 min, eine Ratenbremse (429) so lange `Retry-After` sagt, höchstens
+1 h. Scheitert ab `ENGAGED_SINCE` nur die zweite Abfrage, ist die Antwort
+**vermindert**: sie ersetzt nie eine gehaltene Antwort (die Erneuerung
+gilt als gescheitert, die alte bleibt), und kalt abgerufen geht sie
+`private, no-store` hinaus und wird nach 45 s erneuert. Die Seite nimmt
+„heute" aus `points[-1].date`, nicht aus der Uhr des Browsers. Der
+Schlüssel steht nur im `Authorization`-Kopf, nie in einer Log-Zeile (der
+Anfang einer Plausible-Antwort steht dort auf einer Zeile, in Anführung);
+er gilt
 kontoweit (liest auch anyplots Sites) und kommt darum nur als Secret über
 `--update-secrets` in `api/cloudbuild.yaml` — das Secret muss vor dem
 ersten Deploy existieren (Bauplan §9 S12). Site, Zeitzone und

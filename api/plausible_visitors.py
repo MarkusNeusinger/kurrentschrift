@@ -1,4 +1,4 @@
-"""The visitors tile of `/statistik`: engaged visits per day from the Plausible Stats API v2.
+"""The visitors tile of `/statistik`: engaged visitors (unique per day) from the Plausible Stats API v2.
 
 `GET /stats/visitors` (api/routers/stats.py) asks Plausible two questions over the same 28 days of the site's time
 zone, sent together: the unique visitors and visits per day, and the unique visitors per day with a `stayed_10s`
@@ -91,6 +91,9 @@ class VisitorsResponse(BaseModel):
     """Every day of the window, oldest first, a day without visitors with zeros; empty unless `status` is `ok`."""
     totals: VisitorTotals = Field(default_factory=VisitorTotals)
     generated_at: str
+    degraded: bool = Field(default=False, exclude=True)
+    """Not on the wire: the engaged query failed on a day it should have answered. The router serves such an
+    answer `no-store` and retries it soon, and a refresh never puts it in place of a kept answer."""
 
 
 class PlausibleUnavailable(Exception):
@@ -167,7 +170,9 @@ def _failure(exc: BaseException) -> str:
     """What a failure says in the log: for a refused query its status and the start of Plausible's answer (which
     names a filter it cannot answer); otherwise the kind of error. Never the request, which carries the key."""
     if isinstance(exc, httpx.HTTPStatusError):
-        return f"HTTP {exc.response.status_code}: {exc.response.text[:300]}"
+        # One line, quoted: the body is someone else's text, so its line breaks must not forge log lines.
+        body = " ".join(exc.response.text.split())[:300]
+        return f"HTTP {exc.response.status_code}: {body!r}"
     return type(exc).__name__
 
 
@@ -176,18 +181,28 @@ def _unavailable(exc: BaseException) -> PlausibleUnavailable:
         code = exc.response.status_code
         if code == 429:
             return PlausibleUnavailable(_failure(exc), _retry_after(exc.response))
-        if code in (401, 403):
+        # Every other refusal of the request itself (a key, a plan, a site, a query Plausible will not answer)
+        # stays refused on a retry; a request timeout (408) is the one 4xx worth asking again soon.
+        if 400 <= code < 500 and code != 408:
             return PlausibleUnavailable(_failure(exc), REFUSED_RETRY_AFTER_S)
     return PlausibleUnavailable(_failure(exc))
 
 
 async def read_public(
-    *, api_key: str, site_id: str, api_url: str, timezone: str, engaged_since: date, now: datetime | None = None
+    *,
+    api_key: str,
+    site_id: str,
+    api_url: str,
+    timezone: str,
+    engaged_since: date,
+    now: datetime | None = None,
+    refuse_degraded: bool = False,
 ) -> VisitorsResponse:
     """The tile's numbers for the 28 days up to today in `timezone`; raises `PlausibleUnavailable` without them.
 
     A failed second query leaves every day's `engaged` at `None` and the answer `ok`: the visitors are there, the
-    engaged ones are not counted (the decay rule of plan §7)."""
+    engaged ones are not counted (the decay rule of plan §7). From `engaged_since` on such an answer is `degraded`,
+    and with `refuse_degraded` (a kept answer exists, which it must not replace) it raises instead."""
     try:
         # Inside the handling: a zone database that cannot be found answers no days, as an outage does.
         today = today_in(timezone, now or datetime.now(UTC))
@@ -213,8 +228,12 @@ async def read_public(
         logger.warning("Plausible visitors read failed: %s", _failure(totals))
         raise _unavailable(totals) from totals
     engaged_days: _PlausibleDays | None = None
+    degraded = False
     if isinstance(engaged, BaseException):
         logger.warning("Plausible engaged visitors read failed (no day is counted): %s", _failure(engaged))
+        degraded = today >= engaged_since
+        if degraded and refuse_degraded:
+            raise _unavailable(engaged) from engaged
     else:
         engaged_days = engaged
 
@@ -242,4 +261,5 @@ async def read_public(
         points=points,
         totals=sums,
         generated_at=now_iso(),
+        degraded=degraded,
     )

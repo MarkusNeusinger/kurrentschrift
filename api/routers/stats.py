@@ -2,7 +2,7 @@
 
 Public, one route per tile, each loaded and failing on its own:
 
-- `GET /stats/visitors` — engaged visits per day of the Plausible site's time zone for the last 28 days: the
+- `GET /stats/visitors` — engaged visitors per day of the Plausible site's time zone for the last 28 days: the
   daily unique visitors who stayed ten seconds and used a pointer, a finger or a key, with the daily unique
   visitors beside them (`api/plausible_visitors.py`, Plausible Stats API v2; §6).
 - `GET /stats/machine-readers` — verified crawler and AI assistant reads per UTC day for the last 28 days, by
@@ -34,7 +34,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from api import machine_reads_query, plausible_visitors, shared_links
+from api import machine_reads_query, plausible_visitors, shared_links, stats_cache
 from api.auth import require_admin
 from api.http import NO_STORE, STATS_CACHE
 from api.machine_reads_query import (
@@ -82,6 +82,9 @@ def _dataset() -> str | None:
     return dataset if dataset and DATASET_PATTERN.fullmatch(dataset) else None
 
 
+VISITORS_KEY = "visitors"
+
+
 def _visitors_window(now: datetime) -> str:
     # The visitors' days are the Plausible site's, so its kept answer turns over at midnight THERE. Without the
     # zone database the UTC day stands in; the read itself then fails and answers `unavailable`.
@@ -93,11 +96,16 @@ def _visitors_window(now: datetime) -> str:
 
 @router.get("/visitors", response_model=VisitorsResponse)
 async def get_visitors(response: Response) -> VisitorsResponse:
-    """Engaged visits per day of the Plausible site's time zone for the last 28 days.
+    """Engaged visitors (unique per day) per day of the Plausible site's time zone for the last 28 days.
 
     A day's `engaged` is its unique visitors with a `stayed_10s` event whose `input` is `yes`; `None` before
     `engaged_since` and on a day Plausible did not answer that count, and the totals add up only the days that
     carry one. Kept an hour like every tile, which also keeps the API far under Plausible's 600 requests an hour.
+
+    A DEGRADED answer — the visitors came, the engaged count did not, on a day it should exist — never replaces a
+    kept answer: the refresh fails instead, the kept answer stands and the failure is retried after the short
+    negative span. On a cold miss it is served, but `no-store` and retried after `RETRY_AFTER_S`, never held an
+    hour at the edge or in the process.
     """
     api_key = settings.plausible_api_key
     timezone, engaged_since = settings.plausible_timezone, settings.engaged_since
@@ -114,19 +122,21 @@ async def get_visitors(response: Response) -> VisitorsResponse:
                 timezone=timezone,
                 engaged_since=engaged_since,
                 now=now,
+                refuse_degraded=stats_cache.has_value(VISITORS_KEY),
             )
 
         try:
             answer = await cached(
-                "visitors",
+                VISITORS_KEY,
                 fetch,
                 window=_visitors_window(now),
                 refresh_after=PUBLIC_REFRESH_AFTER_S,
                 expire_after=PUBLIC_EXPIRE_AFTER_S,
+                refresh_for=lambda kept: stats_cache.RETRY_AFTER_S if kept.degraded else PUBLIC_REFRESH_AFTER_S,
             )
         except Exception:  # noqa: BLE001 — logged by the read and the cache; the tile shows its sentence
             answer = plausible_visitors.empty_public("unavailable", timezone=timezone, engaged_since=engaged_since)
-    _stamp(response, answer.status)
+    _stamp(response, "degraded" if answer.degraded else answer.status)
     return answer
 
 
