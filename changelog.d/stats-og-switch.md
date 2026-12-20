@@ -15,4 +15,8 @@
   privacy paragraph says what a share leaves behind — a count per day,
   service and page, with Cloudflare's verdict, in the database and without a
   retention limit — and, since every crawler page's head changed, all ten
-  sitemap dates moved with it.
+  sitemap dates moved with it. The daily bot-serving check also probes
+  `/og/home.png` on the API's origin, as a HEAD with a browser user agent so
+  the probe counts no share, and a test keeps every share platform that
+  reads the page inside nginx's `$is_bot` — one outside it would get the SPA
+  shell and count every share as `home`.
