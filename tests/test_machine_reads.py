@@ -19,7 +19,7 @@ from unittest.mock import patch
 import pytest
 from starlette.requests import Request
 
-from api import machine_reads, verdict
+from api import machine_reads, shared_links, verdict
 from api.machine_reads import AUDIENCE_SQL, CATEGORY_VALUES, MachineRead, classify, record, route_of
 from api.verdict import FALLBACK_VERDICT, VERIFIED_CATEGORIES, hop_proven, source_of, verified_category
 from core.config import settings
@@ -131,6 +131,13 @@ class TestRouteTable:
             ("/lesarten/dictionary", "api", "lesarten_dictionary"),
             ("/openapi.json", "api", "openapi"),
             ("/docs", "api", "docs"),
+            ("/og/home.png", "og", "home"),
+            ("/og/vergleichen.png", "og", "vergleichen"),
+            ("/og/statistik.png", "og", "statistik"),
+            ("/og/impressum.png", "og", "other"),
+            ("/og/gibt-es-nicht.png", "og", "other"),
+            ("/og/home", "other", "other"),
+            ("/og/lesen/vergleichen.png", "other", "other"),
             ("/", "other", "other"),
             ("/health", "other", "other"),
             ("/hands", "other", "other"),
@@ -154,6 +161,7 @@ class TestRouteTable:
             "text": "lesen",
             "sample_id": "7",
             "route": "schriftkunde",
+            "page": "lesen",
         }
         # `_get_routes` flattens the included routers that recent FastAPI keeps as lazy wrappers in `app.routes`;
         # a plain walk over `app.routes` would skip them and check almost nothing.
@@ -739,6 +747,44 @@ class TestTheMiddleware:
         assert [line["route"] for line in machine_lines.lines] == ["quiz"]
         assert not machine_reads.writer_running()
 
+    def test_a_line_left_after_the_thread_ended_is_counted_never_written_on_shutdown(
+        self, machine_lines, production, monkeypatch
+    ) -> None:
+        """The shutdown does no I/O of its own: a write there would block on the very stdout the timeout guards
+        against, and the DB close waits behind it (Copilot review, PR #716)."""
+        monkeypatch.setattr(machine_reads, "DROPPED", 0)
+        assert machine_reads.stop_writer() is True
+        entry = machine_reads.logger.makeRecord(machine_reads.LOGGER_NAME, logging.INFO, __file__, 0, "{}", None, None)
+        machine_reads.LINE_QUEUE.put_nowait(entry)
+        machine_reads.start_writer()
+        # Stop at once: the thread writes what is queued before it ends, so a fresh line still lands …
+        assert machine_reads.stop_writer() is True
+        assert machine_lines.raw == ["{}"]
+        assert machine_reads.SHUTDOWN_UNWRITTEN == 0
+        # … and only what is left behind a dead thread is discarded, counted, and reported to the lifespan.
+        import threading
+
+        dead = threading.Thread(target=lambda: None)
+        dead.start()
+        dead.join()
+        machine_reads._writer = dead  # not monkeypatch: its teardown would orphan the writer started below
+        machine_reads.LINE_QUEUE.put_nowait(entry)
+        assert machine_reads.stop_writer() is True
+        assert machine_reads.SHUTDOWN_UNWRITTEN == 1
+        assert machine_reads.DROPPED == 1
+        assert machine_reads.LINE_QUEUE.empty()
+        assert machine_lines.raw == ["{}"]
+        machine_reads.start_writer()
+
+    def test_a_raising_drop_report_never_ends_the_thread(self, machine_lines, production, monkeypatch) -> None:
+        monkeypatch.setattr(machine_reads, "_report_drops", lambda: (_ for _ in ()).throw(RuntimeError("report")))
+        machine_reads.stop_writer()
+        machine_reads.start_writer()
+        assert record(_request("/seo-proxy/quiz", _hop()), 200) is True
+        assert machine_reads.flush()
+        assert machine_reads.writer_running()
+        assert [line["route"] for line in machine_lines.lines] == ["quiz"]
+
     def test_a_raising_handler_never_ends_the_thread(self, machine_lines, production, monkeypatch) -> None:
         class Raises(logging.Handler):
             def emit(self, record: logging.LogRecord) -> None:
@@ -780,9 +826,13 @@ class TestTheMiddleware:
         try:
             assert record(_request("/seo-proxy/quiz", _hop()), 200) is True
             assert entered.wait(5)
+            assert record(_request("/seo-proxy/tafel", _hop()), 200) is True  # queued behind the stuck write
             started = time.monotonic()
             assert machine_reads.stop_writer(timeout=0.3) is False
             assert time.monotonic() - started < 2
+            # Reported to the lifespan, which logs it after the DB close: the stuck line plus the one queued behind
+            # it; the wake-up sentinel is not a line (Copilot review, PR #717).
+            assert machine_reads.SHUTDOWN_UNWRITTEN == 2
         finally:
             release.set()
             assert machine_reads.stop_writer(timeout=5) is True
@@ -832,6 +882,7 @@ class TestTheLifespan:
         with (
             patch.object(api_main, "is_db_configured", return_value=False),
             patch.object(api_main, "close_db") as close_db,
+            patch.object(shared_links, "settle", return_value=0),
             patch.object(machine_reads, "start_writer") as start,
             patch.object(machine_reads, "stop_writer") as stop,
         ):
@@ -851,6 +902,7 @@ class TestTheLifespan:
         with (
             patch.object(api_main, "is_db_configured", return_value=False),
             patch.object(api_main, "close_db") as close_db,
+            patch.object(shared_links, "settle", return_value=0),
             patch.object(machine_reads, "start_writer"),
             patch.object(machine_reads, "stop_writer", side_effect=RuntimeError("stop-failed")),
         ):

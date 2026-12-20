@@ -9,8 +9,11 @@
 > Maschinenlese-Zeilen (§4, §10): `api/verdict.py` liest Urteil und
 > Sprung-Beweis, API und nginx schreiben je Maschinen-Anfrage eine
 > inhaltsfreie Zeile, die Views liegen in `api/telemetry/views/`, die
-> Bot-Site ist im Code stillgelegt. Alles andere fehlt noch: keine
-> Lese-Route, keine Tabelle, keine Seite. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
+> Bot-Site ist im Code stillgelegt. Gebaut ist auch PR 4a, die API-Hälfte
+> der geteilten Links (§5, §10): `GET /og/{page}.png`, die Tabelle
+> `link_shares` (Migration `0033`) und `api/shared_links.py`; gezählt wird
+> erst, wenn PR 4b `og:image` auf diese URLs stellt. Alles andere fehlt
+> noch: keine Lese-Route, keine Seite. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
 > kann … gesichert / nicht gesichert über Cloudflare … und das mit den aktiv
@@ -274,9 +277,9 @@ nichts).
 - **nginx** dasselbe Schema für das, was es allein beantwortet:
   `robots.txt`, `llms.txt`, `sitemap.xml` (hier statisch, anders als bei
   anyplot), die Hülle für einen nicht vorgerenderten Crawler, den
-  `/lehrbuch`-301, die 403 des Site-Gates — und einen Sprung zur API, der mit
-  5xx scheiterte. Dazu `log_format machine_read escape=json`, ein
-  `access_log … if=$log_machine_read` auf http-Ebene und die Maps
+  `/lehrbuch`-301, die 403 des Site-Gates — und jeden Sprung zur API, wie er
+  auch ausging (unten, „Blinde Flecken"). Dazu `log_format machine_read
+  escape=json`, ein `access_log … if=$log_machine_read` auf http-Ebene und die Maps
   `$machine_who` (= `AI_AGENTS` Zeile für Zeile, gleiche Reihenfolge),
   `$machine_category`, `$machine_route`, `$machine_surface`,
   `$machine_host`, `$machine_source`, `$machine_method`.
@@ -339,8 +342,22 @@ beide Zeilen tragen dieselbe `line_id` (nginx reicht `$request_id` als
 Basis-View behält nginx' Zeile, den Status, den der Crawler bekam. Eine
 Rückmeldung der API an nginx gibt es dafür nicht mehr (das frühere
 `X-Machine-Read` ist entfernt). Rest: ein Sprung ohne gültigen Beweis
-(Geheimnis falsch konfiguriert) steht zweimal da, beide `synthetic`, unter
-zwei Ids. Die API schreibt ihre Zeilen über eine begrenzte
+(Geheimnis falsch konfiguriert) steht zweimal da, unter zwei Ids — nginx'
+Zeile mit der Herkunft, die nginx sah (über die Kante also `live`), die der
+API `synthetic`; öffentlich zählen kann davon nur nginx' Zeile, der Sprung
+also weiterhin höchstens einmal. Dasselbe Doppel entsteht im
+**Deploy-Übergang**, weil App und API getrennt ausgeliefert werden: ein
+altes nginx schickt keine `X-Hop-Id`, eine alte API übernimmt sie nicht —
+bis beide Seiten neu sind (oder nach einem einseitigen Rückbau) stehen
+Sprünge doppelt, die API-Zeile mit eigener Id. Hingenommen und hier
+benannt statt einer Brücke im Code (Review PR 3): ein Deploy dauert
+Minuten, und die Kachel zählt Tage. Ebenso hingenommen: ein
+**prozentkodierter Pfad** (`/%71uiz`) heißt in nginx' Zeile `other`, weil
+`$machine_route` den rohen `$request_uri` liest, in der der API `quiz`;
+die Basis-View behält nginx' Zeile, der Abruf fällt so aus der Seite
+heraus. Kein Crawler kodiert Buchstaben eines Pfads, der keine braucht;
+wird es je sichtbar, nimmt die View den Status von nginx und die Route von
+der API. Die API schreibt ihre Zeilen über eine begrenzte
 Warteschlange (10 000 Zeilen) und einen eigenen Schreib-Thread, damit ein
 stockendes stdout nie den Event-Loop aufhält: ist die Schlange voll oder
 läuft kein Schreib-Thread, fällt die Zeile weg und wird gezählt
@@ -353,9 +370,14 @@ kaum CPU, eingereihte Zeilen können sich darum bis zur nächsten Anfrage
 verspäten (der Zeitstempel in Cloud Logging ist der des Schreibens; über
 einen Tageswechsel kann ein Abruf so im Folgetag landen), und
 ein SIGKILL oder OOM verliert, was noch in der Schlange liegt. Ein normales
-Herunterfahren schreibt den Rest, wartet aber höchstens 2 s, damit ein
-blockiertes stdout die DB nicht offen hält, und schließt die DB auch, wenn
-der Lifespan mit einer Ausnahme endet. Bleibt der Thread dabei in einem
+Herunterfahren lässt den Schreib-Thread den Rest schreiben, wartet aber
+höchstens 2 s, damit ein blockiertes stdout die DB nicht offen hält, und
+schließt die DB auch, wenn der Lifespan mit einer Ausnahme endet. Was danach
+noch in der Schlange liegt (der Thread war schon tot), wird als `DROPPED`
+gezählt und nie auf dem Lifespan-Thread geschrieben — ein Schreibversuch
+dort hinge am selben stdout wie der Thread (Review PR 3). Wie viele Zeilen
+so liegen blieben (verworfen oder hinter einem hängenden Schreibvorgang),
+meldet der Lifespan einmal, nach dem Schließen der DB. Bleibt der Thread dabei in einem
 blockierten Schreibvorgang hängen, hält er die Sperre des Log-Handlers, und
 Pythons `logging.shutdown()` beim Prozessende kann daran warten; unter Cloud
 Run ist stdout eine Pipe, die die Plattform leert, und spätestens das
@@ -450,6 +472,15 @@ Bild-Abruf schreibt zusätzlich seine Maschinenlese-Zeile (`surface=og`,
   Migration `0033_link_shares`, Schlüssel `(day, platform, verified, page,
   source)` + `fetches`, CHECK auf `page`, keine Id-Spalten; öffentlich nur
   `live`. „Meistgeteilt" nennt Seiten.
+- Der Zähler schreibt nach der Antwort im Hintergrund — darum gilt für ihn
+  dieselbe Verspätung unter `--cpu-throttling` wie für die
+  Maschinenlese-Zeilen (§4): ein Upsert kann bis zur nächsten Anfrage oder
+  bis zum SIGTERM liegen. Der Tag (`day`) wird beim Abruf festgelegt, nicht
+  beim Schreiben, ein verspäteter Upsert landet also nie im Folgetag. Beim
+  Herunterfahren wartet der Lifespan **vor** `close_db()` höchstens 2 s auf
+  die laufenden Upserts, bricht den Rest ab (geloggt als Anzahl) und nimmt
+  keine neuen mehr an — sonst öffnete ein später Upsert über
+  `get_db_context()` mitten im Herunterfahren eine neue Engine.
 - Freitext-Zustände (`/federprobe?text=…`, `/lesen/vergleichen?text=…`)
   werden nie gespeichert — die Bild-URL trägt sie gar nicht.
 - Erwartung ehrlich: einstellig je Monat (Referrer-Spuren: LinkedIn 3,
@@ -833,6 +864,30 @@ Status-Nachzug hier.
    `prerender.ts`/`index.html`. Prüft: `/verify-migrations`, Port von
    anyplots `test_shared_links.py` (304 zählt als bedient),
    `cf-cache-status` auf der neuen URL nach dem Deploy.
+   **4a gebaut (2026-12-19).** Route `api/routers/og.py` (öffentlich,
+   hinter dem Origin-Gate wie jede Lese-Route, nicht ausgenommen), Karte
+   `app/public/og.png` über `settings.og_image_path`, im Image per
+   `COPY` (der App-Image-Job in `ci.yml` prüft Datei und Auslieferung);
+   starkes `ETag` aus den Bytes, damit eine bedingte Anfrage
+   wirklich 304 bekommen kann; unbekannter Schlüssel und fehlende Karte →
+   404, ungezählt. `api/shared_links.py` mit `OG_PAGES` (Schlüssel →
+   Route), anyplots Plattform-Tabelle und Schreibgrenzen wörtlich;
+   **verifiziert** heißt wie bei anyplot: Urteil der Kante UND `live`
+   (abseits der Kante ist der Urteils-Header der des Aufrufers). Migration
+   `0033_link_shares`: Schlüssel `(day, platform, verified, page, source)`,
+   CHECK auf `page` und zusätzlich auf `source`, keine Id. Die Schlüssel
+   sind zugleich die Routennamen der Maschinenlese-Zeile (Fläche `og`);
+   `statistik` steht schon in der Liste (Bild und CHECK existieren, die
+   Seite kommt mit PR 7), der Abgleich mit `paths.ts` führt sie als
+   „ausstehend" und schlägt an, sobald PR 7 die Route einträgt. Zusätzlich
+   zum Plan: ein HEAD-Vorabruf zählt keine Teilung (dieselbe Regel wie bei
+   den Zeilen; `HeadAsGetMiddleware` markiert den umgeschriebenen Scope).
+   Der Teilungs-Satz im `data`-Absatz wandert nach **4b**: er beschreibt,
+   was erst `og:image` auf der API-URL auslöst, und geht mit der App aus,
+   wie das Impressum selbst. Geprüft: `tests/test_shared_links.py`,
+   `/verify-migrations` (Kette, `alembic check` ohne Drift, Rundweg).
+   Offen: Deploy (der Migrate-Job läuft `0033` gegen die geteilte DB),
+   dann 4b, dann `cf-cache-status` messen.
 5. **Lese-API für Maschinen und Teilungen** (nach S8) —
    `api/machine_reads_query.py` + REST-Client, `/stats/machine-readers`,
    `/stats/shared-links`, `/stats/detail` (Admin), `STATS_CACHE` nur auf

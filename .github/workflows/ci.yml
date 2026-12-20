@@ -381,6 +381,15 @@ jobs:
           docker exec api test -f /app/alembic.ini
           docker exec api test -d /app/alembic
           docker exec api test -d /app/data/sources
+          # The link-preview card /og/{page}.png serves: without it every
+          # preview 404s and no share is ever counted — quietly, because a
+          # messenger just shows no image. Checked as a file AND served.
+          docker exec api test -f /app/app/public/og.png
+          og=$(curl -fsS -o /dev/null -w '%{http_code} %{content_type}' localhost:8000/og/home.png)
+          if [ "$og" != "200 image/png" ]; then
+            echo "::error::/og/home.png answered '$og', expected '200 image/png'"
+            exit 1
+          fi
           echo "COPY list OK"
 
       # The measurement the two local rounds of 2026-09-04/05 named as their one

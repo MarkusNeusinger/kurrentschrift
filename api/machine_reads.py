@@ -47,7 +47,7 @@ import sys
 import threading
 import time
 from collections.abc import Mapping
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 from starlette.requests import Request
@@ -64,6 +64,7 @@ from api.verdict import (
     verified_category,
 )
 from core.config import settings
+from core.database.models import SHARE_PAGES
 
 
 LOGGER_NAME = "kurrentschrift.machine_reads"
@@ -137,8 +138,10 @@ Kind = Literal["user_directed", "index", "training", "search", "inspection", "se
 Surface = Literal["page", "shell", "asset", "og", "machine_file", "api", "other"]
 """`page` is a prerendered `/seo-proxy/*` read at the API, or what nginx answers itself for a crawler it would
 prerender; `shell` the SPA shell nginx serves a crawler it does not prerender; `asset` a single letter or word
-the API renders (SVG or JSON) or a chart crop — the reads an assistant makes to SHOW something; `og` is reserved
-for the per-page preview images (plan §5, PR 4)."""
+the API renders (SVG or JSON) or a chart crop — the reads an assistant makes to SHOW something; `og` the per-page
+preview image `/og/{page}.png` (plan §5), named by the page key it previews — the same names as the pages, the
+surface tells the two apart. A messenger's fetch of it is counted as a share (`api/shared_links.py`) and writes a
+line here only when it carries one of the three signs; `og` never counts in the public machine-reader tile."""
 Route = Literal[
     # pages, prerendered (API) or answered by nginx
     "home",
@@ -151,6 +154,8 @@ Route = Literal[
     "uebungsblatt",
     "federprobe",
     "impressum",
+    # the statistics page (PR 7); its preview image `/og/statistik.png` exists already
+    "statistik",
     # the retired /lehrbuch, which nginx answers with a 301 to /schriftkunde
     "lehrbuch",
     # the public read API
@@ -323,6 +328,12 @@ API_ROUTES: tuple[tuple[re.Pattern[str], Surface, Route], ...] = (
 )
 """Every other public path the API answers; anything unlisted (the admin routes, `/health`) is `other`."""
 
+OG_ROUTE = re.compile(rf"^/og/(?P<page>{_SEG})\.png$")
+"""The preview images. Named by their page key when it is one of `SHARE_PAGES` (the route answers 404 for any
+other, so a made-up key is `other`), never by the segment as sent."""
+OG_ROUTES: dict[str, Route] = {page: cast(Route, page) for page in SHARE_PAGES}
+"""Page key → route name; every key is a `Route` value (pinned by tests/test_shared_links.py)."""
+
 
 def route_of(path: str) -> tuple[Surface, Route, dict[str, str]]:
     """(surface, route, captured segments) for a request path; `("other", "other", {})` for anything unlisted."""
@@ -332,6 +343,9 @@ def route_of(path: str) -> tuple[Surface, Route, dict[str, str]]:
             if pattern.match(public):
                 return "page", route, {}
         return "page", "other", {}
+    og = OG_ROUTE.match(path)
+    if og is not None:
+        return "og", OG_ROUTES.get(og["page"], "other"), {}
     for pattern, surface, route in API_ROUTES:
         match = pattern.match(path)
         if match is not None:
@@ -533,9 +547,16 @@ def _hand_over(entry: logging.LogRecord) -> None:
 
 
 def _run() -> None:
-    """Write queued lines until stopped; once stopped, write what is still queued and end."""
+    """Write queued lines until stopped; once stopped, write what is still queued and end.
+
+    The drop report is guarded like a write: a warning handler that raised would otherwise end the thread with
+    lines still queued, and the shutdown would have to count them as lost.
+    """
     while True:
-        _report_drops()
+        try:
+            _report_drops()
+        except Exception:  # noqa: BLE001, S110 — a report is never worth the thread
+            pass
         line_queue = LINE_QUEUE
         try:
             entry = line_queue.get(timeout=_POLL_S)
@@ -569,7 +590,8 @@ def stop_writer(timeout: float = STOP_TIMEOUT_S) -> bool:
     never reach the DB close. A thread still alive is left behind (it is a daemon) and nothing is written here
     on the calling thread, which would block the same way.
     """
-    global _writer
+    global _writer, SHUTDOWN_UNWRITTEN
+    SHUTDOWN_UNWRITTEN = 0
     thread = _writer
     if thread is None:
         return True
@@ -580,11 +602,24 @@ def stop_writer(timeout: float = STOP_TIMEOUT_S) -> bool:
         pass  # the thread is busy anyway and sees the stop after the next line
     thread.join(timeout)
     if thread.is_alive():
-        # No log line here: stderr may be the very pipe that is blocked, and this is the shutdown path.
+        # No log line here: stderr may be the very pipe that is blocked, and this is the shutdown path. The lines
+        # still queued behind the stuck write are reported by the lifespan, after the DB is closed. The stuck line
+        # itself left the queue already but is not `task_done` yet, so `unfinished_tasks` still holds it; queued
+        # wake-up sentinels are subtracted, they are no lines.
+        sentinels = sum(1 for entry in list(LINE_QUEUE.queue) if entry is None)
+        SHUTDOWN_UNWRITTEN = max(LINE_QUEUE.unfinished_tasks - sentinels, 0)
         return False
     _writer = None
-    drain()
+    # The thread writes everything queued before it ends (`_run`), inside the budget above. Whatever is left now
+    # — a line put after it ended, or a thread that died early — is counted as dropped, never written here: a
+    # write on this thread would block on the same stdout the timeout exists for, and the DB close waits behind it.
+    SHUTDOWN_UNWRITTEN = discard()
     return True
+
+
+SHUTDOWN_UNWRITTEN = 0
+"""How many lines the last `stop_writer` left unwritten: discarded (and counted in `DROPPED`) after the thread
+ended, or still queued behind a thread stuck in a write. The lifespan logs it once, after the DB is closed."""
 
 
 def flush(timeout: float = 5.0) -> bool:
@@ -597,8 +632,10 @@ def flush(timeout: float = 5.0) -> bool:
     return True
 
 
-def drain() -> int:
-    """Write every queued line on the calling thread; how many. Only where no writer thread runs."""
+def discard() -> int:
+    """Empty the queue without writing, counting each line as dropped (`DROPPED`); how many. Only where no writer
+    thread runs: it does no I/O at all, so it cannot block the shutdown that calls it."""
+    global DROPPED
     count = 0
     while True:
         try:
@@ -607,7 +644,7 @@ def drain() -> int:
             return count
         try:
             if isinstance(entry, logging.LogRecord):
-                _hand_over(entry)
+                DROPPED += 1
                 count += 1
         finally:
             LINE_QUEUE.task_done()

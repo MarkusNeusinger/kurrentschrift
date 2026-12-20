@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     # same relative path, so the default holds in the image and in a checkout;
     # `PRERENDER_DIR` overrides it (tests point it at a temp dir).
     prerender_dir: Path = REPO_ROOT / "app" / "prerender"
+    # The link-preview card (`tools/ogcard` builds it) that `GET /og/{page}.png`
+    # serves for every page until each gets its own. Same relative path in the
+    # image (api/Dockerfile) as in a checkout; `OG_IMAGE_PATH` overrides it.
+    og_image_path: Path = REPO_ROOT / "app" / "public" / "og.png"
 
     # ------------------------------------------------------------------ Crawler hop proof
     # The secret the site's nginx sends as `X-Prerender-Proof` on its hop to

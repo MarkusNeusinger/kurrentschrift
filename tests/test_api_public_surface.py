@@ -42,6 +42,9 @@ PUBLIC = {
     "/llms.txt",
     "/seo-proxy/",
     "/seo-proxy/{route:path}",
+    # The link-preview card a messenger fetches for a shared link — the same
+    # bytes the site serves as /og.png, counted as a share (api/shared_links.py).
+    "/og/{page}.png",
     "/styles",
     "/styles/{style_id}",
     "/sources",
@@ -129,6 +132,7 @@ PUBLIC_WRITES: set[tuple[str, str]] = {("POST", "/csp-report")}
 # seeded source at request time.
 _PARAMS = {
     "style_id": "teststyle",
+    "page": "home",
     "glyph_key": "n",
     "text": "n",
     "sample_id": "wenn",

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import delete, func, or_, select, tuple_
@@ -32,6 +32,7 @@ from core.database.models import (
     Instance,
     LesartDictionary,
     LesartForm,
+    LinkShare,
     PairAggregate,
     PairInstance,
     QuizWord,
@@ -187,6 +188,38 @@ class LesartRepository:
     async def drop_generation(self, gen: int) -> int:
         result = await self.session.execute(delete(LesartForm).where(LesartForm.gen == gen))
         return int(result.rowcount or 0)
+
+
+class LinkShareRepository:
+    """The share counters (`link_shares`): one upsert per preview fetch. The reader comes with the stats API.
+
+    No id: a row's five key columns are its identity.
+    """
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    async def count(self, *, day: date, platform: str, verified: bool, page: str, source: str) -> None:
+        """Add one fetch to its counter, in one statement; the caller commits.
+
+        `INSERT … ON CONFLICT DO UPDATE` on the primary key, so two fetches of the same page in the same instant
+        both count — a read followed by a write would lose one of them.
+        """
+        stmt = _insert_for(self.session)(LinkShare).values(
+            day=day, platform=platform, verified=verified, page=page, source=source, fetches=1
+        )
+        await self.session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[
+                    LinkShare.day,
+                    LinkShare.platform,
+                    LinkShare.verified,
+                    LinkShare.page,
+                    LinkShare.source,
+                ],
+                set_={"fetches": LinkShare.fetches + 1},
+            )
+        )
 
 
 class HandRepository:

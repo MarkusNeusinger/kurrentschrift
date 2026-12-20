@@ -30,6 +30,7 @@ from datetime import date, datetime
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -895,6 +896,63 @@ class EigenhandStrip(Base):
     # merge, the SPA's Rohzahlen) keeps working unchanged.
     pfade_format: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+SHARE_PAGES: tuple[str, ...] = (
+    "home",
+    "schriftkunde",
+    "lesen",
+    "vergleichen",
+    "schreiben",
+    "uebungsblatt",
+    "federprobe",
+    "tafel",
+    "quiz",
+    "statistik",
+)
+"""The pages a shared link can name: the keys of `GET /og/{page}.png` (api/shared_links.py maps each to its
+route). Public prerendered pages only — no `impressum`, no 404 (docs/proposals/statistik-seite.md §5). The
+`link_shares` CHECK carries the same list, and migration 0033 spells it out literally."""
+
+SHARE_SOURCES: tuple[str, ...] = ("live", "synthetic")
+"""`api.verdict.Source`: a fetch through the edge, or anything else (the raw origin, a probe)."""
+
+
+def _in_list(column: str, values: tuple[str, ...]) -> str:
+    """A portable `IN` list for a CHECK — the HTTP harness builds the same model on SQLite."""
+    return f"{column} IN ({', '.join(repr(value) for value in values)})"
+
+
+class LinkShare(Base):
+    """How often a link to the site was shared: one counter per day, platform, verdict, page and source.
+
+    A messenger or a social network fetches the page's preview image when a person shares its link, and the API
+    counts that fetch here (`api/shared_links.py`). A row is a count and the five values that name it — no
+    address, no user agent, no time of day — so it says how often a page was shared, never by whom, and is kept
+    without a limit (statistics plan §11 E5).
+
+    The five columns are the primary key, so the counter is one `INSERT … ON CONFLICT DO UPDATE`. No id column:
+    a row has no identity beyond its key. `platform` has no CHECK because its set grows with every service that
+    learns to preview links; it is still a closed name the API picks, never what the client wrote.
+    """
+
+    __tablename__ = "link_shares"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    platform: Mapped[str] = mapped_column(String(32), primary_key=True)
+    # Whether Cloudflare's edge verified the fetcher as a bot it knows. The platform is read from a user agent
+    # anyone can write; this tells a platform's own fetch from a client that only signs as one.
+    verified: Mapped[bool] = mapped_column(Boolean, primary_key=True)
+    page: Mapped[str] = mapped_column(String(20), primary_key=True)
+    # `live` through the edge, `synthetic` otherwise; only `live` is ever shown in public.
+    source: Mapped[str] = mapped_column(String(16), primary_key=True)
+    fetches: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    __table_args__ = (
+        # No index of its own: every read is a window of days, and the primary key starts with `day`.
+        CheckConstraint(_in_list("page", SHARE_PAGES), name="ck_link_shares_page"),
+        CheckConstraint(_in_list("source", SHARE_SOURCES), name="ck_link_shares_source"),
+    )
 
 
 UEBERGANGSRAUM_NAME = "uebergangsraum"

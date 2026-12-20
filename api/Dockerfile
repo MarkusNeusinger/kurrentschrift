@@ -110,6 +110,12 @@ COPY --chown=appuser:appuser tools/tracebench/kringel_catalogue.json ./tools/tra
 # mapped crawler UAs the site's nginx proxies here — same relative path as in
 # a checkout, so core.config's default `prerender_dir` needs no override.
 COPY --chown=appuser:appuser app/prerender/ ./app/prerender/
+# The link-preview card `GET /og/{page}.png` serves (api/routers/og.py): the
+# fetch a messenger makes for a shared link is counted there, with the edge's
+# verdict, so the image has to come from this host. One file (~290 KB), the
+# same bytes nginx serves as /og.png; same relative path as in a checkout, so
+# core.config's default `og_image_path` needs no override.
+COPY --chown=appuser:appuser app/public/og.png ./app/public/og.png
 
 USER appuser
 

@@ -906,8 +906,10 @@ Fehler beim Urteil oder beim Schreiben ändert die Antwort nie.
 `nginx`), `service`, `revision`, `source` (`live` · `synthetic`),
 `line_id`, `assistant`, `kind`, `verified_category`, `surface` (`page` ·
 `shell` · `asset` · `og` · `machine_file` · `api` · `other`), `route`
-(geschlossene Namen: die zehn Seiten, `lehrbuch`, die öffentlichen
-API-Routen, die Maschinen-Dateien), `host`, `method`, `status`, und nur
+(geschlossene Namen: die zehn Seiten, `statistik`, `lehrbuch`, die
+öffentlichen API-Routen, die Maschinen-Dateien; ein Vorschaubild
+`/og/{page}.png` heißt mit Fläche `og` wie die Seite, die es zeigt),
+`host`, `method`, `status`, und nur
 auf einer bedienten Antwort (2xx/304) die geschlossenen Ids `source_id`
 (die Tafel) und `glyph_key`. **Nie** IP, User-Agent, Referer, Query,
 Roh-Pfad, Rumpf, der Sprung-Beweis — und nie das angefragte Wort:
@@ -936,8 +938,11 @@ begrenzte Warteschlange (`LINE_QUEUE`, 10 000) und ein Schreib-Thread aus
 dem Lifespan; volle Schlange oder kein Thread heißt Zeile verworfen und
 gezählt, gemeldet nur vom Schreib-Thread (höchstens einmal je Minute).
 Unter `--cpu-throttling` können eingereihte Zeilen sich bis zur nächsten
-Anfrage verspäten, ein SIGKILL/OOM verliert sie; das Herunterfahren wartet
-höchstens 2 s und schließt die DB in jedem Fall.
+Anfrage verspäten, ein SIGKILL/OOM verliert sie; das Herunterfahren lässt
+den Thread den Rest schreiben, wartet höchstens 2 s, zählt danach noch
+Liegendes als verworfen (nie ein Schreibversuch auf dem Lifespan-Thread)
+und schließt die DB in jedem Fall; die Zahl der liegengebliebenen Zeilen
+loggt der Lifespan einmal, nach dem Schließen der DB.
 
 **Wohin.** Senke `machine-reads` (Filter
 `resource.type="cloud_run_revision" AND
