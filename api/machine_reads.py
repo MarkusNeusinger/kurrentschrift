@@ -154,7 +154,7 @@ Route = Literal[
     "uebungsblatt",
     "federprobe",
     "impressum",
-    # the statistics page (PR 7); its preview image `/og/statistik.png` exists already
+    # the statistics page (noindex, prerendered like the others) and its preview image `/og/statistik.png`
     "statistik",
     # the retired /lehrbuch, which nginx answers with a 301 to /schriftkunde
     "lehrbuch",
@@ -297,8 +297,9 @@ PAGE_ROUTES: tuple[tuple[re.Pattern[str], Route], ...] = (
     (re.compile(r"^/schreiben/?$"), "schreiben"),
     (re.compile(r"^/federprobe/?$"), "federprobe"),
     (re.compile(r"^/impressum/?$"), "impressum"),
+    (re.compile(r"^/statistik/?$"), "statistik"),
 )
-"""The ten prerendered pages (app/prerender/, `app/src/routes/paths.ts`), matched after the `/seo-proxy` prefix is
+"""The eleven prerendered pages (app/prerender/, `app/src/routes/paths.ts`), matched after the `/seo-proxy` prefix is
 stripped. A trailing slash names the same route, as nginx's `$machine_route` map has it."""
 
 API_ROUTES: tuple[tuple[re.Pattern[str], Surface, Route], ...] = (

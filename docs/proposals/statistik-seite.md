@@ -22,8 +22,10 @@
 > Lese-API für Besuche (2026-12-20): öffentlich `GET /stats/visitors` über
 > die Plausible-Stats-API v2 (`api/plausible_visitors.py`), engagierte
 > Besucher ab `ENGAGED_SINCE` = 2026-12-20; zu mergen erst nach S12,
-> denn der Deploy verlangt das Secret `PLAUSIBLE_API_KEY`. Es fehlt noch
-> die Seite (PR 7). **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
+> denn der Deploy verlangt das Secret `PLAUSIBLE_API_KEY`. Gebaut ist auch
+> PR 7, die Seite (2026-12-20): `/statistik` mit drei Kacheln, verlinkt nur
+> im Footer und aus dem Impressum, `noindex`, `301` von `/stats`; offen
+> bleiben nur die Messungen nach dem Deploy (§10). **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
 > kann … gesichert / nicht gesichert über Cloudflare … und das mit den aktiv
@@ -1106,6 +1108,65 @@ Status-Nachzug hier.
    Kachel ein Seiten-Test, in dem nur ihr Abruf scheitert. Die
    Besuche-Kachel nimmt „heute" aus `points[-1].date` der Antwort, nicht
    aus der Uhr des Clients (PR 6).
+   **Gebaut (2026-12-20).** Route `paths.statistik` (lazy
+   `pages/StatistikPage.tsx`), die Seite in `sections/statistik/`:
+   `StatistikView` (`PageContainer width="text"`, `PageHeader` „Die Seite
+   in Zahlen" ohne Eyebrow, Intro mit Link auf `/impressum#zaehlung` und
+   das Plausible-Dashboard), drei Kacheln mit je eigenem Abruf
+   (`useTileRead`, ein Wiederholversuch) und eigenem Verfall, die Teile
+   in `TileParts.tsx`. Die Antworten liest `readers.ts` tolerant: fehlende
+   Felder sind „nichts gezählt", unbekannte werden übergangen, eine
+   Antwort ohne `status` (ältere API) wird nach Zahlen gelesen, ein
+   fremder Körper (z. B. die HTML-Seite eines 502) ist „nicht
+   verfügbar" statt einer Ausnahme. Draht-Typen in `lib/api/types.ts`,
+   der Abruf `getStatsTile` in `lib/api/endpoints.ts`, Texte in
+   `locales/de/statistik.ts` (nicht im `de`-Fass, wie die Schriftkunde).
+   **Tagesstreifen:** ein Farbton (Viridian, 3,72 : 1 auf `paper.hi`,
+   3,28 : 1 auf `paper.bg`, `paper.test.ts`), ein Tag ohne Zahl ist ein
+   durchgezogener Boden, ein nicht gezählter Tag derselbe Boden
+   gepunktet (Strichart statt Farbe); der Streifen ist EIN `role="img"`
+   mit einem Namen (Zeitraum, stärkster Tag, Zahl ungezählter Tage,
+   Verweis auf die Tabelle), kein Balken ist fokussierbar. „Tageswerte"
+   ist ein natives `<details>` mit 44-px-`summary` und dem Fokusring;
+   die Tabelle nennt ihre Tage (UTC bzw. die Zeitzone der Antwort) und
+   markiert die letzte Zeile „heute" — aus der Antwort, nie aus der Uhr.
+   Die Besucher eines ungezählten Tags stehen in der Tabelle (sie wurden
+   gezählt), nur die beiden Summen lassen ihn aus (InfoHint).
+   **Entscheide beim Bau.** (1) Die Anker: `geteilte-links` sitzt auf
+   dem `data`-Absatz, denn dort steht der Teilungs-Satz — und daneben der
+   Maschinenlese-Satz, darum verlinkt auch die Maschinenleser-Kachel
+   dorthin; `zaehlung` sitzt auf dem `analytics*`-Absatz („Und gezählt
+   wird …"), auf den die Besuche-Kachel und das Intro zeigen. Ein
+   Sprung auf `/impressum#…` scrollt nach dem Laden des Chunks
+   (wie die Schriftkunde), `scrollMarginTop` hält die Kopfleiste frei;
+   die vorgerenderte Impressum-Seite trägt dieselben `id`s. (2) Der
+   Widerspruch §7 ↔ E4 (siehe PR 5): E4 gilt, öffentlich gibt es keine
+   Anbieter. Hat noch kein Abruf ein Urteil (`totals`: drei Publika null,
+   `unverified` größer null), zeigt die Kachel Kopfzeile und Streifen
+   über diese Abrufe in EINER neutralen Zeile („Abrufe durch Programme
+   bekannter Anbieter …") und nennt nichts „ohne Bestätigung". (3) Ältere
+   Teilungs-Form ohne `verified`: die schlichten Zählungen als „nach
+   Plattform: …", nichts heißt unbestätigt. (4) `/stats` ist in nginx'
+   `$machine_route` `other`, `/statistik` bekommt den Namen `statistik`
+   (nginx-Karte und `PAGE_ROUTES`; der Name stand im Typ schon bereit),
+   `PENDING_ROUTES` in `tests/test_shared_links.py` ist entfallen.
+   **Abweichungen vom Plan.** Vorgerendert wird die Seite doch (die
+   Prerender-Abdeckung verlangt jede Route): `noindex`, ohne `canonical`
+   (wie `usePageMeta` bei `noindex`), mit den Kachel-Titeln, ihren
+   Kopfzeilen und den drei JSON-Adressen; sie steht in keiner Sitemap und
+   nimmt darum wie die 404 das neueste Datum der Datei. Die
+   Crawler-Navigation und der Crawler-Footer nennen sie nicht — erreichbar
+   ist sie dort aus dem Impressum, so bleiben die übrigen Seiten
+   unverändert. `seoCoverage.test.ts` und `prerender.test.ts` führen
+   `noindex`-Routen als eigene Menge.
+   Geprüft: Vitest (u. a. `StatistikView.test.tsx` mit je Kachel einem
+   Seiten-Test, in dem nur ihr Abruf scheitert, `readers.test.ts` für die
+   Verfallsregel), `tests/test_shared_links.py`,
+   `tests/test_machine_reads*.py`, Build, Prerender, Playwright gegen
+   `vite preview` mit abgefangener API (alles ok, eine Kachel scheitert,
+   alles `not_configured`; 1440 und 390 px; Tastatur-Durchgang; keine
+   Konsolenfehler außer dem absichtlichen 502). Offen: nach dem Deploy
+   `/statistik` gegen Produktion ansehen und `/stats` → 301 messen.
 
 ## 11. Entschieden 2026-12-19, Eigner
 

@@ -104,6 +104,7 @@ class TestRouteTable:
             ("/seo-proxy/schreiben/uebungsblatt", "page", "uebungsblatt"),
             ("/seo-proxy/federprobe", "page", "federprobe"),
             ("/seo-proxy/impressum", "page", "impressum"),
+            ("/seo-proxy/statistik", "page", "statistik"),
             ("/seo-proxy/admin", "page", "other"),
             ("/seo-proxy/lesen/vergleichen/x", "page", "other"),
             ("/robots.txt", "machine_file", "robots"),
@@ -174,7 +175,7 @@ class TestRouteTable:
                 unnamed.append(template)
         assert not unnamed, f"public GET routes without a machine-read route name: {unnamed}"
 
-    def test_the_ten_prerendered_pages_have_a_name(self) -> None:
+    def test_every_prerendered_page_has_a_name(self) -> None:
         pages = sorted(
             p.relative_to(ROOT / "app" / "prerender").with_suffix("").as_posix()
             for p in (ROOT / "app" / "prerender").rglob("*.html")

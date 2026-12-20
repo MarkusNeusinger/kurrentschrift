@@ -80,6 +80,9 @@ export const common = {
     // robots.txt (crawler-richtlinie.md §3).
     github: 'GitHub',
     githubUrl: 'https://github.com/MarkusNeusinger/kurrentschrift',
+    // „Die Seite in Zahlen" (/statistik): linked here and from the Impressum
+    // only, never from the header or a hub (statistik-seite.md §7).
+    statistik: 'Statistik',
   },
   // The one recognizable (i) affordance (InfoHint) used across public + admin:
   // surfaces stay minimal, the detail sits a tap away.

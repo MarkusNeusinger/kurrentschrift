@@ -113,6 +113,7 @@ definiert (P1-Arbeit).
 | `/schreiben/uebungsblatt` | Übungsblatt-Generator (Lineatur-Konfigurator, PDF); seit 2026-08-30 mit Übungstext — die Vorschrift-Zeilen serverseitig komponiert wie in der Federprobe (`/write/word`), im Browser in die Lineatur gesetzt (`lib/uebungstext.ts`) und in Vorschau wie PDF gleich gezeichnet | Schreiben |
 | `/federprobe` | Live-Schreiber (Sütterlin-Synthese mit generierten Übergängen) | Schreiben |
 | `/impressum` | Impressum, Datenschutz, Quellen | Footer |
+| `/statistik` | Die Seite in Zahlen, `noindex`; `/stats` → 301 (statistik-seite.md §7) | Footer |
 | `/lehrbuch` | Redirect → `/schriftkunde` (alter Name) | — |
 
 ### Geplante öffentliche Routen (P1+)

@@ -70,6 +70,14 @@ export const seo = {
     title: 'Impressum & Datenschutz · kurrentschrift.ink',
     description: 'Impressum, Datenschutz, Quellen und Lizenzen von kurrentschrift.ink.',
   },
+  // noindex like the error pages: the page is about the website, not about
+  // the script, and nobody searches for it (statistik-seite.md §7).
+  statistik: {
+    title: 'Die Seite in Zahlen · kurrentschrift.ink',
+    description:
+      'Besuche, lesende Programme und geteilte Links von kurrentschrift.ink in den letzten 28 Tagen — gezählt ohne Namen und ohne dass eine Person darin steckt.',
+    noindex: true,
+  },
   notFound: {
     title: 'Seite nicht gefunden · kurrentschrift.ink',
     description: 'Unter dieser Adresse liegt nichts — der Link ist veraltet oder vertippt.',

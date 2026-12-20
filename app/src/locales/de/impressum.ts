@@ -93,7 +93,13 @@ export const impressum = {
       'Und gezählt wird, was sich ohne Namen zählen lässt: Seitenaufrufe und Besuche — und ob ein Besuch zehn Sekunden lang im Vordergrund war und dabei jemand Maus, Finger oder Tastatur benutzt hat. Gezählt wird davon nur ja oder nein und welche Art, nie was getippt wurde oder wo. Dafür sorgt Plausible — ohne Cookies, ohne Kennung, die dich über fremde Seiten oder über den Tag hinaus wiedererkennt, und ohne dass deine IP-Adresse dort gespeichert würde. Eingebunden ist es über einen eigenen Weg auf dieser Domain: Dein Browser spricht nur mit uns, nicht mit einem fremden Server. Die Zählung steht ',
     analyticsLinkText: 'jedermann offen',
     analyticsUrl: 'https://plausible.io/kurrentschrift.ink',
-    analyticsAfterLink: ' — wer mag, sieht genau das, was ich sehe.',
+    // The statistics sentence (statistik-seite.md §8.2, PR 7): the same
+    // numbers, prepared and joined by the shares and the reading programs, on
+    // /statistik — the page's one link besides the footer.
+    analyticsAfterLink:
+      ' — wer mag, sieht genau das, was ich sehe. Aufbereitet, mit den geteilten Links und den lesenden Programmen, stehen die Zahlen auf der ',
+    statsLinkText: 'Statistik-Seite',
+    analyticsAfterStatsLink: '.',
     // „Das alles" would have swept Plausible into this project's own stack;
     // it is a separate managed service, EU-hosted but not in europe-west4
     // (Copilot review, #507). The API no longer sends it anything: the bot
