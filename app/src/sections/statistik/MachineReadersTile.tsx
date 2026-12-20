@@ -3,21 +3,18 @@
 //
 // Decay (plan §7): `not_configured` (no dataset) and `unavailable` (BigQuery
 // silent, no permission) → „nicht verfügbar"; an empty dataset → a strip of
-// floors and „Noch keine Abrufe gezählt."; no verdict wired yet (every read
-// unverified) → ONE neutral line over those reads, nothing called
-// unconfirmed. The plan's „nach Anbieter: …" for that case contradicts §11 E4
-// (vendors are the owner's, `GET /stats/detail`); E4 holds, so the neutral
-// line rests on `totals.unverified` and names no vendor (§10 PR 5).
-
-import { Link } from '@mui/material';
-import { Link as RouterLink } from 'react-router-dom';
+// floors and „Noch keine Abrufe gezählt.". The main number is ALWAYS the
+// verified sum of the three audiences the public query counts; the unverified
+// reads stand on a line of their own, worded as the claim they are. There is
+// no neutral „no verdict yet" mode: the verdict was wired together with the
+// first machine-read line (PR 3), so no window of the data lacks it, and the
+// vendors stay the owner's (§11 E4).
 
 import { statistik } from '@/locales/de/statistik';
-import { paths } from '@/routes/paths';
 
 import { formatCount } from './format';
 import { machineDayValue, readMachineReaders, type MachineReadersView } from './readers';
-import { DailyTable, DayStrip, Headline, SideLine, StripPlaceholder, Tile, TileMessage } from './TileParts';
+import { DailyTable, DayStrip, Headline, HowCounted, SideLine, StripPlaceholder, Tile, TileMessage } from './TileParts';
 import { useTileRead } from './useTileRead';
 
 const t = statistik;
@@ -43,48 +40,37 @@ export function MachineReadersTile() {
 
 function MachineNumbers({ view }: { view: MachineReadersView }) {
   const dates = view.points.map((p) => p.date);
-  const values = view.points.map((p) => machineDayValue(p, view.neutral));
   const { totals } = view;
-  const nothing = view.verified === 0 && totals.unverified === 0;
   return (
     <>
-      {view.neutral ? (
-        <Headline text={m.neutralHeadline} days={view.days} value={totals.unverified} />
-      ) : (
-        <Headline text={m.headline} days={view.days} value={view.verified} />
-      )}
-      {nothing && <SideLine>{m.empty}</SideLine>}
-      {!view.neutral && !nothing && (
+      <Headline text={m.headline} days={view.days} value={view.verified} />
+      {view.verified === 0 && totals.unverified === 0 && <SideLine>{m.empty}</SideLine>}
+      {view.verified > 0 && (
         <SideLine hint={m.audiencesHint} hintLabel={m.audiencesHintLabel}>
           {m.audiencesLead}
           {m.forPerson} {formatCount(totals.for_person)} · {m.indexTraining} {formatCount(totals.index_training)} ·{' '}
           {m.search} {formatCount(totals.search)}
         </SideLine>
       )}
-      {!view.neutral && totals.unverified > 0 && (
+      {totals.unverified > 0 && (
         <SideLine hint={m.unverifiedHint} hintLabel={m.unverifiedHintLabel}>
           {m.unverifiedLine}
           {formatCount(totals.unverified)}
         </SideLine>
       )}
-      <DayStrip title={m.title} dates={dates} values={values} />
+      <DayStrip title={m.title} dates={dates} values={view.points.map(machineDayValue)} />
       <DailyTable
-        columns={
-          view.neutral
-            ? [{ label: m.neutral }]
-            : [{ label: m.forPerson }, { label: m.indexTraining }, { label: m.search }, { label: m.unverified }]
-        }
-        rows={view.points.map((p) => ({
-          date: p.date,
-          cells: view.neutral ? [p.unverified] : [p.for_person, p.index_training, p.search, p.unverified],
-        }))}
+        columns={[
+          { label: m.columns.forPerson },
+          { label: m.columns.indexTraining },
+          { label: m.columns.search },
+          { label: m.unverified },
+        ]}
+        rows={view.points.map((p) => ({ date: p.date, cells: [p.for_person, p.index_training, p.search, p.unverified] }))}
         dayNote={t.daily.daysUtc}
       />
-      <SideLine>
-        <Link component={RouterLink} to={`${paths.impressum}#geteilte-links`}>
-          {t.howCounted}
-        </Link>
-      </SideLine>
+      {/* The machine-read sentence stands in the same Impressum paragraph as the share sentence. */}
+      <HowCounted anchor="geteilte-links" />
     </>
   );
 }

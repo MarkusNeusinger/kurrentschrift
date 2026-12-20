@@ -5,21 +5,16 @@
 //
 // Decay (plan §7): the table missing (`unavailable`) or no database
 // (`not_configured`) → „nicht verfügbar"; `ok` with nothing → floors and
-// „Im Zeitraum noch nicht geteilt."; an older API without the verdict split
-// → the plain counts in a neutral „nach Plattform: …" with nothing called
-// unconfirmed. The verified fetches are the main number; the unverified
-// stand beside it and are never added in (a forged fetch moves only them).
-
-import { Link } from '@mui/material';
-import { Link as RouterLink } from 'react-router-dom';
+// „Im Zeitraum noch nicht geteilt.". The verified fetches are the main
+// number; the unverified stand beside it and are never added in (a forged
+// fetch moves only them).
 
 import { fmt } from '@/locales';
 import { statistik } from '@/locales/de/statistik';
-import { paths } from '@/routes/paths';
 
 import { formatCount } from './format';
 import { readSharedLinks, type SharedLinksView } from './readers';
-import { DailyTable, DayStrip, Headline, SideLine, StripPlaceholder, Tile, TileMessage } from './TileParts';
+import { DailyTable, DayStrip, Headline, HowCounted, SideLine, StripPlaceholder, Tile, TileMessage } from './TileParts';
 import { useTileRead } from './useTileRead';
 
 const t = statistik;
@@ -63,7 +58,7 @@ function SharedNumbers({ view }: { view: SharedLinksView }) {
           {view.platforms.map((p) => entry(platformName(p.platform), p.verified, p.unverified)).join(' · ')}
         </SideLine>
       )}
-      {!view.legacy && view.pages.length > 0 && (
+      {view.pages.length > 0 && (
         <SideLine>
           {s.pagesLead}
           {view.pages.map((p) => entry(pageName(p.page, p.route), p.verified, p.unverified)).join(' · ')}
@@ -77,15 +72,11 @@ function SharedNumbers({ view }: { view: SharedLinksView }) {
       )}
       <DayStrip title={s.title} dates={dates} values={view.daily.map((d) => d.verified)} />
       <DailyTable
-        columns={view.legacy ? [{ label: s.fetches }] : [{ label: s.verified }, { label: s.unverified }]}
-        rows={view.daily.map((d) => ({ date: d.date, cells: view.legacy ? [d.verified] : [d.verified, d.unverified] }))}
+        columns={[{ label: s.verified }, { label: s.unverified }]}
+        rows={view.daily.map((d) => ({ date: d.date, cells: [d.verified, d.unverified] }))}
         dayNote={t.daily.daysUtc}
       />
-      <SideLine>
-        <Link component={RouterLink} to={`${paths.impressum}#geteilte-links`}>
-          {t.howCounted}
-        </Link>
-      </SideLine>
+      <HowCounted anchor="geteilte-links" />
     </>
   );
 }

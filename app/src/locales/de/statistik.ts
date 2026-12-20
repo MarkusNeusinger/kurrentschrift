@@ -9,9 +9,10 @@
 // one person on two days counts twice —, a share is a preview FETCH, not a
 // share, and every tile names whose days it counts (UTC, or the Plausible
 // site's time zone). The vendors behind the machine reads stay the owner's
-// (§11 E4), so nothing here names one; while no read carries Cloudflare's
-// verdict yet, the tile says what it counted in one neutral line and calls
-// nothing „nicht bestätigt" (§7, decay table; §10 PR 5 „Ein Widerspruch").
+// (§11 E4), so nothing here names one. The verdict was wired with the first
+// machine-read line (PR 3), so there is no period without it and no neutral
+// line: the main number is always the verified reads, and the unverified ones
+// are named for what they are — a claim nobody confirmed.
 
 export const statistik = {
   title: 'Die Seite in Zahlen',
@@ -31,7 +32,6 @@ export const statistik = {
   daily: {
     summary: 'Tageswerte',
     day: 'Tag',
-    today: 'heute',
     notCounted: 'nicht gezählt',
     daysUtc: 'Tage nach Weltzeit (UTC).',
     daysZone: 'Tage nach der Zeit der Zählung ({{zone}}).',
@@ -49,6 +49,11 @@ export const statistik = {
     title: 'Besuche',
     headline:
       'Besucher je Tag, die zehn Sekunden blieben und dabei Maus, Finger oder Tastatur benutzten',
+    // Where the window is only partly counted (the first weeks after
+    // ENGAGED_SINCE), the sums say over how many days they run; with no
+    // counted day there is no sum at all, only this.
+    countedDays: 'an {{counted}} von {{days}} Tagen gezählt',
+    notCounted: 'nicht gezählt',
     allLine: 'alle Besucher je Tag, summiert: ',
     allHintLabel: 'Was „Besucher je Tag“ heißt',
     allHint:
@@ -61,9 +66,6 @@ export const statistik = {
   machineReaders: {
     title: 'Maschinenleser',
     headline: 'Abrufe durch Suchmaschinen und KI-Assistenten, die Cloudflare als solche bestätigt hat',
-    // The neutral line while no read carries a verdict yet: what was counted,
-    // nothing called unconfirmed.
-    neutralHeadline: 'Abrufe durch Programme bekannter Anbieter — Suchmaschinen, KI-Assistenten, andere Crawler',
     audiencesLead: 'davon ',
     audiencesHintLabel: 'Was die drei Gruppen heißen',
     audiencesHint:
@@ -71,13 +73,15 @@ export const statistik = {
     forPerson: 'im Auftrag einer Person',
     indexTraining: 'für Index und Training',
     search: 'für die Suche',
-    unverifiedLine: 'dazu Abrufe, die sich als bekannter Anbieter ausgeben, ohne Bestätigung: ',
+    // The Tageswerte column heads: five columns have to fit a phone.
+    columns: { forPerson: 'für eine Person', indexTraining: 'Index, Training', search: 'Suche' },
+    unverifiedLine:
+      'daneben Abrufe von Programmen, die sich als bekannter Anbieter ausgeben, ohne Bestätigung durch Cloudflare: ',
     unverifiedHintLabel: 'Warum diese Abrufe daneben stehen',
     unverifiedHint:
       'Jedes Programm kann sich als Suchmaschine oder KI-Assistent ausgeben. Cloudflare bestätigt nur die, die es wirklich sind; die übrigen stehen hier daneben und nie in der Summe.',
     empty: 'Noch keine Abrufe gezählt.',
     unverified: 'ohne Bestätigung',
-    neutral: 'Abrufe',
   },
 
   sharedLinks: {
@@ -93,7 +97,6 @@ export const statistik = {
     empty: 'Im Zeitraum noch nicht geteilt.',
     verified: 'bestätigt',
     unverified: 'ohne Bestätigung',
-    fetches: 'Abrufe',
     // Display names of the platform keys api/shared_links.py writes; an
     // unknown key is shown as it comes.
     platforms: {

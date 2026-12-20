@@ -138,7 +138,7 @@ describe('StatistikView', () => {
     expect(strip('visitors')!.getAttribute('aria-label')).toContain('17 Tage nicht gezählt');
   });
 
-  it('puts every day into the Tageswerte table, „heute" on the answer\'s last day, the days named', async () => {
+  it('puts every day into the Tageswerte table, the last day the answer\'s, none called „heute"', async () => {
     serve({});
     await renderPage();
     const details = tile('visitors').querySelector('details')!;
@@ -147,7 +147,8 @@ describe('StatistikView', () => {
     expect(rows).toHaveLength(28);
     expect(rows[0].textContent).toContain(statistik.daily.notCounted);
     expect(rows[27].textContent).toContain('20.12.');
-    expect(rows[27].textContent).toContain(statistik.daily.today);
+    // A kept answer can be yesterday's window after midnight — no row claims today.
+    expect(details.textContent).not.toContain('heute');
     expect(details.querySelector('caption')?.textContent).toContain('Europe/Zurich');
     expect(tile('shared-links').querySelector('caption')?.textContent).toBe(statistik.daily.daysUtc);
   });
@@ -155,7 +156,9 @@ describe('StatistikView', () => {
   it('names the numbers as the plan words them, in German notation', async () => {
     serve({ 'machine-readers': () => ({ ...machineAnswer(), totals: { for_person: 1200, index_training: 0, search: 0, unverified: 0 } }) });
     await renderPage();
-    expect(tile('visitors').textContent).toContain(`${statistik.visitors.headline} · Summe der letzten 28 Tage · 33`);
+    expect(tile('visitors').textContent).toContain(
+      `${statistik.visitors.headline} · Summe der letzten 28 Tage, an 11 von 28 Tagen gezählt · 33`,
+    );
     expect(tile('visitors').textContent).toContain(`${statistik.visitors.allLine}110`);
     expect(tile('machine-readers').textContent).toContain('· 1.200');
     expect(tile('shared-links').textContent).toContain(`${statistik.sharedLinks.headline} · Summe der letzten 28 Tage · 5`);
@@ -172,15 +175,40 @@ describe('StatistikView', () => {
     expect(strip('shared-links')!.querySelectorAll('[data-mark="floor"]')).toHaveLength(28);
   });
 
-  it('without a verdict, the machine tile counts in one neutral line and calls nothing unconfirmed', async () => {
+  it('keeps the verified sum as the machine headline and the unverified as a claim beside it', async () => {
     serve({ 'machine-readers': () => machineAnswer({ noVerdict: true }) });
     await renderPage();
     const text = tile('machine-readers').textContent!;
-    expect(text).toContain(`${statistik.machineReaders.neutralHeadline} · Summe der letzten 28 Tage · 112`);
-    expect(text).not.toContain('ohne Bestätigung');
-    expect(text).not.toContain(statistik.machineReaders.headline);
+    expect(text).toContain(`${statistik.machineReaders.headline} · Summe der letzten 28 Tage · 0`);
+    expect(text).toContain(`${statistik.machineReaders.unverifiedLine}112`);
+    expect(strip('machine-readers')!.querySelectorAll('[data-mark="floor"]')).toHaveLength(28);
   });
 
+  it('a window without one counted day says „nicht gezählt" instead of both sums', async () => {
+    serve({
+      visitors: () => ({
+        ...visitorsAnswer(),
+        points: visitorsAnswer().points.map((p) => ({ ...p, engaged: null })),
+        totals: { engaged: 0, visitors: 0, counted_days: 0 },
+      }),
+    });
+    await renderPage();
+    const text = tile('visitors').textContent!;
+    expect(text).toContain(`${statistik.visitors.headline} · Summe der letzten 28 Tage · ${statistik.visitors.notCounted}`);
+    expect(text).not.toContain(statistik.visitors.allLine);
+  });
+
+  it('a fully counted window carries no „an N von 28 Tagen"', async () => {
+    serve({
+      visitors: () => ({
+        ...visitorsAnswer(),
+        points: visitorsAnswer().points.map((p) => ({ ...p, engaged: 3 })),
+        totals: { engaged: 84, visitors: 280, counted_days: 28 },
+      }),
+    });
+    await renderPage();
+    expect(tile('visitors').textContent).toContain(`${statistik.visitors.headline} · Summe der letzten 28 Tage · 84`);
+  });
   it('links the tiles to the Impressum paragraphs that say how they count', async () => {
     serve({});
     await renderPage();

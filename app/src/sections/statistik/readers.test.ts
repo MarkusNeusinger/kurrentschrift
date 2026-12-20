@@ -40,11 +40,20 @@ describe('readVisitors', () => {
     expect(readVisitors({ status: 'ok', points: 'many' })).toBeNull();
   });
 
-  it('reads an older answer without status, totals or engaged: nothing counted, sums from the points', () => {
-    const read = readVisitors({ points: [{ date: '2026-12-19', visitors: 4 }, { date: '2026-12-20', visitors: 2 }] });
+  it('reads a body without status as foreign — this API never answered without one', () => {
+    for (const read of [readVisitors, readMachineReaders, readSharedLinks]) {
+      expect(read({})).toBeNull();
+      expect(read({ error: 'boom' })).toBeNull();
+      expect(read({ detail: 'Not Found' })).toBeNull();
+      expect(read({ points: [{ date: '2026-12-20', visitors: 4 }] })).toBeNull();
+    }
+  });
+
+  it('reads an ok answer with a missing field as nothing counted, sums from the points', () => {
+    const read = readVisitors({ status: 'ok', points: [{ date: '2026-12-19', visitors: 4, engaged: 1 }, { date: '2026-12-20', visitors: 2 }] });
     if (read?.status !== 'ok') throw new Error('expected ok');
-    expect(read.data.points.map((p) => p.engaged)).toEqual([null, null]);
-    expect(read.data.totals).toEqual({ engaged: 0, visitors: 0, counted_days: 0 });
+    expect(read.data.points.map((p) => p.engaged)).toEqual([1, null]);
+    expect(read.data.totals).toEqual({ engaged: 1, visitors: 4, counted_days: 1 });
     expect(read.data.timezone).toBe('');
     expect(read.data.days).toBe(2);
   });
@@ -62,7 +71,7 @@ describe('readMachineReaders', () => {
     const read = readMachineReaders(machineAnswer());
     if (read?.status !== 'ok') throw new Error('expected ok');
     expect(read.data.verified).toBe(28 * 6);
-    expect(read.data.neutral).toBe(false);
+    expect(machineDayValue(read.data.points[0])).toBe(6);
   });
 
   it('an empty dataset is ok with floors, not a failure', () => {
@@ -70,14 +79,15 @@ describe('readMachineReaders', () => {
     if (read?.status !== 'ok') throw new Error('expected ok');
     expect(read.data.verified).toBe(0);
     expect(read.data.totals.unverified).toBe(0);
-    expect(stripMarks(read.data.points.map((p) => machineDayValue(p, false))).every((m) => m.kind === 'floor')).toBe(true);
+    expect(stripMarks(read.data.points.map(machineDayValue)).every((m) => m.kind === 'floor')).toBe(true);
   });
 
-  it('no verdict wired yet: neutral, and the strip shows the reads that were counted', () => {
+  it('never adds the unverified reads into the main number or the strip', () => {
     const read = readMachineReaders(machineAnswer({ noVerdict: true }));
     if (read?.status !== 'ok') throw new Error('expected ok');
-    expect(read.data.neutral).toBe(true);
-    expect(machineDayValue(read.data.points[0], true)).toBe(4);
+    expect(read.data.verified).toBe(0);
+    expect(read.data.totals.unverified).toBe(28 * 4);
+    expect(machineDayValue(read.data.points[0])).toBe(0);
   });
 
   it('passes unavailable through', () => {
@@ -91,21 +101,13 @@ describe('readSharedLinks', () => {
     if (read?.status !== 'ok') throw new Error('expected ok');
     expect(read.data.verified).toBe(5);
     expect(read.data.unverified).toBe(7);
-    expect(read.data.legacy).toBe(false);
     expect(read.data.platforms[0]).toEqual({ platform: 'telegram', verified: 3, unverified: 0 });
   });
 
-  it('an older answer without the verdict split reads neutrally', () => {
-    const read = readSharedLinks({
-      status: 'ok',
-      days: [{ date: '2026-12-20', count: 2 }],
-      platforms: [{ platform: 'mastodon', count: 2 }],
-    });
+  it('lists no platform with unverified fetches only', () => {
+    const read = readSharedLinks({ ...sharedAnswer(), platforms: [{ platform: 'whatsapp', verified: 0, unverified: 4 }] });
     if (read?.status !== 'ok') throw new Error('expected ok');
-    expect(read.data.legacy).toBe(true);
-    expect(read.data.verified).toBe(2);
-    expect(read.data.unverified).toBe(0);
-    expect(read.data.platforms).toEqual([{ platform: 'mastodon', verified: 2, unverified: 0 }]);
+    expect(read.data.platforms).toEqual([]);
   });
 
   it('nothing shared is ok with zeros', () => {

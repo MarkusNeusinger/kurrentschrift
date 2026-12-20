@@ -8,13 +8,15 @@
 // with a 44-px target and the site's focus ring.
 
 import type { ReactNode } from 'react';
-import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import { Box, Link, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
 
 import { InfoHint } from '@/components/InfoHint';
 import { fmt } from '@/locales';
 import { statistik } from '@/locales/de/statistik';
+import { paths } from '@/routes/paths';
 import { focusRingSx } from '@/styles/focusRing';
-import { TOUCH_TARGET } from '@/styles/hitArea';
+import { hitArea, TOUCH_TARGET } from '@/styles/hitArea';
 import { display, paper } from '@/styles/paper';
 
 import { formatCount, formatDayNumeric, formatDayShort } from './format';
@@ -46,22 +48,46 @@ export function Tile({ id, title, busy, children }: { id: string; title: string;
   );
 }
 
-/** „<what> · Summe der letzten 28 Tage · N" — the tile's main number, last, in ink. */
-export function Headline({ text, days, value }: { text: string; days: number; value: number }) {
+/**
+ * „<what> · Summe der letzten 28 Tage · N" — the tile's main number, last, in
+ * ink. `note` qualifies the window („an 3 von 28 Tagen gezählt"); a `value`
+ * of null is a sum that does not exist and reads „nicht gezählt".
+ */
+export function Headline({ text, days, value, note }: { text: string; days: number; value: number | null; note?: string }) {
   return (
     <Typography variant="body1" sx={{ color: paper.inkSoft }}>
-      {text} · {fmt(t.windowSum, { days })} ·{' '}
+      {text} · {fmt(t.windowSum, { days })}
+      {note ? `, ${note}` : ''} ·{' '}
       <Box component="strong" sx={{ color: paper.ink, fontWeight: 600 }}>
-        {formatCount(value)}
+        {value === null ? t.visitors.notCounted : formatCount(value)}
       </Box>
     </Typography>
   );
 }
 
-/** A secondary line under the headline, with at most ONE InfoHint (design-system §9.4). */
-export function SideLine({ children, hint, hintLabel }: { children: ReactNode; hint?: string; hintLabel?: string }) {
+/**
+ * A secondary line under the headline, with at most ONE InfoHint
+ * (design-system §9.4). A line WITH a hint is padded to 44 px, so two such
+ * lines in a row keep their InfoHints' 44-px hit areas apart (§9.3: where
+ * neighbours stand close, the element grows, not its hit area).
+ */
+export function SideLine({
+  children,
+  hint,
+  hintLabel,
+  spaced = false,
+}: {
+  children: ReactNode;
+  hint?: string;
+  hintLabel?: string;
+  /** Extra room above — for a line with a hit-area link right under the Tageswerte opener. */
+  spaced?: boolean;
+}) {
   return (
-    <Typography variant="body2" sx={{ color: paper.sepia, mt: 0.75 }}>
+    <Typography
+      variant="body2"
+      sx={{ color: paper.sepia, mt: spaced ? 1.5 : hint ? 0 : 0.75, ...(hint ? { py: `${(TOUCH_TARGET - 27) / 2}px` } : {}) }}
+    >
       {children}
       {hint && (
         <>
@@ -70,6 +96,22 @@ export function SideLine({ children, hint, hintLabel }: { children: ReactNode; h
         </>
       )}
     </Typography>
+  );
+}
+
+/**
+ * The tile's last line: the Impressum paragraph that says how it counts. A
+ * link standing alone, not in running text, so it owes the 44-px floor like
+ * the footer links (design-system §9.3) — `hitArea()`, with room above so its
+ * hit area stays clear of the Tageswerte opener.
+ */
+export function HowCounted({ anchor }: { anchor: 'zaehlung' | 'geteilte-links' }) {
+  return (
+    <SideLine spaced>
+      <Link component={RouterLink} to={`${paths.impressum}#${anchor}`} sx={hitArea()}>
+        {t.howCounted}
+      </Link>
+    </SideLine>
   );
 }
 
@@ -144,12 +186,13 @@ export type DailyRow = { date: string; cells: readonly (number | null)[] };
 
 /**
  * The collapsible „Tageswerte": every day's numbers as text, oldest first like
- * the strip, the last row marked „heute" (the answer's last day, never the
- * browser's), and a caption that says whose days they are.
+ * the strip, the days as the answer names them (never the browser's clock),
+ * and a caption that says whose days they are. No row is called „heute": a
+ * kept answer can still be yesterday's window for a while after midnight
+ * (api/stats_cache.py), so the last day is shown by its date alone.
  */
 export function DailyTable({ columns, rows, dayNote }: { columns: readonly DailyColumn[]; rows: readonly DailyRow[]; dayNote: string }) {
   if (rows.length === 0) return null;
-  const last = rows.length - 1;
   return (
     <Box component="details" sx={{ mt: 1.5 }}>
       <Box
@@ -170,7 +213,17 @@ export function DailyTable({ columns, rows, dayNote }: { columns: readonly Daily
       >
         {t.daily.summary}
       </Box>
-      <Table size="small" sx={{ mt: 0.5, '& td, & th': { px: 1, borderColor: paper.line } }}>
+      {/* Five columns (the machine readers) must fit a 390-px phone without a
+          scroll box: tighter cells under `sm`, and the German column heads
+          may hyphenate (the document is lang="de"). */}
+      <Table
+        size="small"
+        sx={{
+          mt: 0.5,
+          '& td, & th': { px: { xs: 0.5, sm: 1 }, borderColor: paper.line },
+          '& thead th': { hyphens: 'auto', overflowWrap: 'break-word' },
+        }}
+      >
         <Box component="caption" sx={{ captionSide: 'top', textAlign: 'left', px: '0 !important', pt: 0, color: paper.sepia, typography: 'caption' }}>
           {dayNote}
         </Box>
@@ -187,11 +240,10 @@ export function DailyTable({ columns, rows, dayNote }: { columns: readonly Daily
           </TableRow>
         </TableHead>
         <TableBody>
-          {rows.map((r, i) => (
+          {rows.map((r) => (
             <TableRow key={r.date}>
               <TableCell component="th" scope="row" sx={{ color: paper.inkSoft, fontWeight: 400, whiteSpace: 'nowrap' }}>
                 {formatDayShort(r.date)}
-                {i === last && ` · ${t.daily.today}`}
               </TableCell>
               {r.cells.map((v, j) => (
                 <TableCell
