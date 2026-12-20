@@ -124,14 +124,16 @@ other request (rejected in the plan's §3).
 
 **Free-plan fallback.** The sister project's rule has only ever run on a Pro
 zone, and the dashboard could not tell whether Free fills the field (the editor
-accepting the field proves nothing). Production answered it (plan §9 S13 (a)):
-on 2026-12-20 `/stats/machine-readers` counted 52 verified reads over two days.
-Only the one rule above is installed, so a verdict on a line can only have come
-from `cf.verified_bot_category` itself — Free fills the field, and the one rule
-stays. (The tile's audiences do not show which string arrived: the fold takes
-`kind` first; the `verified_category` column of the lines does.) Should the
-field ever come back empty for Googlebot's `page` rows, replace the one rule
-with a pair that again covers every request together:
+accepting the field proves nothing). Production has answered the general half:
+on 2026-12-20 `/stats/machine-readers` counted 52 verified reads over two days,
+and with only the one rule above installed, a verdict on a line can only have
+come from `cf.verified_bot_category` itself — Free fills the field for some
+verified bots, so the one rule stays for now. That count spans all vendors and
+the `page`/`shell`/`asset` surfaces, so the narrower check of plan §9 S13 (a)
+— Googlebot's `page` lines carry a verdict — is still to be read from the
+`verified_category` column (the `gcloud logging read` in S13 (a)). Should the
+field come back empty for Googlebot's `page` rows, replace the one rule with a
+pair that again covers every request together:
 
 | Expression | Action |
 |---|---|
