@@ -46,6 +46,8 @@ describe('readVisitors', () => {
       expect(read({ error: 'boom' })).toBeNull();
       expect(read({ detail: 'Not Found' })).toBeNull();
       expect(read({ points: [{ date: '2026-12-20', visitors: 4 }] })).toBeNull();
+      // An ok answer without its day list is foreign too, not an empty window.
+      expect(read({ status: 'ok' })).toBeNull();
     }
   });
 

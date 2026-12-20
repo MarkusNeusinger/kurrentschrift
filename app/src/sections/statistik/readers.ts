@@ -49,9 +49,9 @@ function statusOf(raw: Obj): StatsStatus | null {
   return null;
 }
 
-/** The day entries of a list, oldest first; null when the field is not a list. */
+/** The day entries of a list, oldest first; null when the field is missing or not a list — every `ok` answer of
+ * this API carries its day list, so an `ok` without one is foreign, not empty (Copilot review, PR #721). */
 function dayEntries(v: unknown): Obj[] | null {
-  if (v === undefined) return [];
   if (!Array.isArray(v)) return null;
   return v.filter((d): d is Obj => isObj(d) && isDay(d.date)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 }
