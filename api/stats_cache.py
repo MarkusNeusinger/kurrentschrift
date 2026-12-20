@@ -141,11 +141,12 @@ def _settled(key: str, task: asyncio.Task[Any]) -> None:
         task.exception()
 
 
-def has_value(key: str) -> bool:
-    """Whether `key` holds a kept answer that has not expired: a factory asks this to tell a refresh from a cold
-    miss (the visitors read refuses to replace a good answer with a degraded one)."""
+def kept(key: str) -> Any | None:
+    """The kept answer of `key` while it has not expired, else `None`: a factory reads it to tell a refresh from a
+    cold miss and to see what it would replace (the visitors read never puts a degraded answer in place of a good
+    one, but does replace a degraded one with a newer)."""
     entry = _values.get(key)
-    return entry is not None and clock() < entry.expire_at
+    return entry.value if entry is not None and clock() < entry.expire_at else None
 
 
 def _start(

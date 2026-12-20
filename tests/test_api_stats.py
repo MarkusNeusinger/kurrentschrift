@@ -15,6 +15,7 @@ import threading
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
+from email.utils import format_datetime
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -298,8 +299,8 @@ class TestVisitors:
         """A refused engaged query leaves every day uncounted and the tile `ok`; the log names the status and
         Plausible's answer, so a filter it cannot answer reads differently from an outage.
 
-        On a cold miss this degraded answer is served, but `no-store` and retried after the short span — never held
-        an hour at the edge or in the process."""
+        On a cold miss this degraded answer is served, but `no-store` and retried after the engaged failure's own
+        delay (a refused query: ten minutes) — never held an hour at the edge or in the process."""
         clock = [1000.0]
         monkeypatch.setattr(stats_cache, "clock", lambda: clock[0])
         refused = httpx.Response(400, text='{"error":\n  "Invalid filters in this query."}')
@@ -313,7 +314,9 @@ class TestVisitors:
         assert body["totals"] == {"engaged": 0, "visitors": 0, "counted_days": 0}
         assert "degraded" not in body
         assert response.headers["cache-control"] == NO_STORE
-        assert stats_cache._values["visitors"].refresh_at == pytest.approx(1000.0 + stats_cache.RETRY_AFTER_S)
+        assert stats_cache._values["visitors"].refresh_at == pytest.approx(
+            1000.0 + plausible_visitors.REFUSED_RETRY_AFTER_S
+        )
         [warning] = [record for record in caplog.records if "engaged visitors" in record.getMessage()]
         # One line, quoted: the body's own line break does not reach the log.
         assert 'HTTP 400: \'{"error": "Invalid filters in this query."}\'' in warning.getMessage()
@@ -341,6 +344,69 @@ class TestVisitors:
         assert response.json() == good and response.headers["cache-control"] == STATS_CACHE
         # Inside the failure's span no one is asked again.
         assert len(plausible[0].queries) == 2
+
+    async def test_a_degraded_answer_gives_way_to_a_newer_degraded_one(
+        self, plausible, api: Harness, monkeypatch
+    ) -> None:
+        """Only a good kept answer is protected: a degraded one must not freeze the visitors until it expires."""
+        clock = [1000.0]
+        monkeypatch.setattr(stats_cache, "clock", lambda: clock[0])
+        plausible[0] = FakePlausible(totals=TOTALS, engaged=httpx.Response(500))
+        first = (await _visitors(api, monkeypatch, NOON)).json()
+        assert first["points"][-1]["visitors"] == 50
+
+        clock[0] += stats_cache.RETRY_AFTER_S + 1
+        newer = {"results": [{"dimensions": ["2026-12-24"], "metrics": [77, 80]}]}
+        plausible[0] = FakePlausible(totals=newer, engaged=httpx.Response(500))
+        await api.client.request("GET", "/stats/visitors")  # the kept answer, while the refresh starts
+        for _ in range(100):
+            if not stats_cache._inflight:
+                break
+            await asyncio.sleep(0.01)
+        response = await api.client.request("GET", "/stats/visitors")
+        assert response.json()["points"][-1]["visitors"] == 77
+        assert response.headers["cache-control"] == NO_STORE
+
+    async def test_a_degraded_answer_waits_as_long_as_the_rate_limit_asks(
+        self, plausible, api: Harness, monkeypatch
+    ) -> None:
+        clock = [1000.0]
+        monkeypatch.setattr(stats_cache, "clock", lambda: clock[0])
+        limited = httpx.Response(429, headers={"Retry-After": "3600"})
+        plausible[0] = FakePlausible(totals=TOTALS, engaged=limited)
+        response = await _visitors(api, monkeypatch, NOON)
+        assert response.headers["cache-control"] == NO_STORE
+        assert stats_cache._values["visitors"].refresh_at == pytest.approx(
+            1000.0 + plausible_visitors.MAX_RETRY_AFTER_S
+        )
+
+    async def test_two_failures_keep_the_longer_delay(self, plausible, api: Harness, monkeypatch) -> None:
+        clock = [1000.0]
+        monkeypatch.setattr(stats_cache, "clock", lambda: clock[0])
+        limited = httpx.Response(429, headers={"Retry-After": "900"})
+        plausible[0] = FakePlausible(totals=httpx.Response(503), engaged=limited)
+        response = await _visitors(api, monkeypatch, NOON)
+        assert response.json()["status"] == "unavailable"
+        assert stats_cache._failed_until["visitors"] == pytest.approx(1900.0)
+
+    @pytest.mark.parametrize(
+        ("offset_s", "expected_s"),
+        [
+            (300, 300.0),  # an HTTP-date five minutes ahead
+            (-300, stats_cache.RETRY_AFTER_S),  # a date already past clamps up to the floor
+            (99999, plausible_visitors.MAX_RETRY_AFTER_S),
+        ],
+    )
+    def test_retry_after_reads_an_http_date(self, offset_s: int, expected_s: float) -> None:
+        now = datetime(2026, 12, 24, 12, tzinfo=UTC)
+        header = format_datetime(now + timedelta(seconds=offset_s), usegmt=True)
+        response = httpx.Response(429, headers={"Retry-After": header})
+        assert plausible_visitors._retry_after(response, now) == pytest.approx(expected_s)
+
+    def test_retry_after_reads_seconds_and_tolerates_nonsense(self) -> None:
+        assert plausible_visitors._retry_after(httpx.Response(429, headers={"Retry-After": "120"})) == 120.0
+        nonsense = httpx.Response(429, headers={"Retry-After": "soon"})
+        assert plausible_visitors._retry_after(nonsense) == plausible_visitors.REFUSED_RETRY_AFTER_S
 
     async def test_an_engaged_failure_before_engaged_since_is_no_degradation(
         self, plausible, api: Harness, monkeypatch
@@ -401,6 +467,18 @@ class TestVisitors:
         assert {headers["Authorization"] for headers in plausible[0].headers} == {f"Bearer {API_KEY}"}
         assert API_KEY not in caplog.text
         assert "HTTP 401" in caplog.text
+
+    async def test_a_key_echoed_back_is_redacted_from_the_log(
+        self, plausible, api: Harness, monkeypatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        echoed = httpx.Response(
+            401, text=f"Invalid key {API_KEY}; header was Authorization: Bearer someone-elses-token"
+        )
+        plausible[0] = FakePlausible(totals=echoed, engaged=echoed)
+        with caplog.at_level(logging.DEBUG):
+            await _visitors(api, monkeypatch, NOON)
+        assert API_KEY not in caplog.text and "someone-elses-token" not in caplog.text
+        assert "Invalid key [redacted]" in caplog.text and "Bearer [redacted]" in caplog.text
 
 
 class TestMachineReaders:

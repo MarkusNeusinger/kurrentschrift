@@ -103,9 +103,10 @@ async def get_visitors(response: Response) -> VisitorsResponse:
     carry one. Kept an hour like every tile, which also keeps the API far under Plausible's 600 requests an hour.
 
     A DEGRADED answer — the visitors came, the engaged count did not, on a day it should exist — never replaces a
-    kept answer: the refresh fails instead, the kept answer stands and the failure is retried after the short
-    negative span. On a cold miss it is served, but `no-store` and retried after `RETRY_AFTER_S`, never held an
-    hour at the edge or in the process.
+    kept good answer: the refresh fails instead, the kept answer stands and the failure is retried after its own
+    delay. It does replace a kept degraded answer, so the visitors move on. Served, it goes out `no-store` and is
+    asked again after the engaged failure's delay (45 s, a refusal's ten minutes, a 429's `Retry-After`), never
+    held an hour at the edge or in the process.
     """
     api_key = settings.plausible_api_key
     timezone, engaged_since = settings.plausible_timezone, settings.engaged_since
@@ -115,6 +116,9 @@ async def get_visitors(response: Response) -> VisitorsResponse:
         now = _now()
 
         async def fetch() -> VisitorsResponse:
+            # Read when the query starts, not when the request came: only a GOOD kept answer is protected — a
+            # degraded one gives way to a newer degraded one, or its visitors would freeze until it expires.
+            current = stats_cache.kept(VISITORS_KEY)
             return await plausible_visitors.read_public(
                 api_key=api_key,
                 site_id=settings.plausible_site_id,
@@ -122,7 +126,7 @@ async def get_visitors(response: Response) -> VisitorsResponse:
                 timezone=timezone,
                 engaged_since=engaged_since,
                 now=now,
-                refuse_degraded=stats_cache.has_value(VISITORS_KEY),
+                refuse_degraded=isinstance(current, VisitorsResponse) and not current.degraded,
             )
 
         try:
@@ -132,7 +136,8 @@ async def get_visitors(response: Response) -> VisitorsResponse:
                 window=_visitors_window(now),
                 refresh_after=PUBLIC_REFRESH_AFTER_S,
                 expire_after=PUBLIC_EXPIRE_AFTER_S,
-                refresh_for=lambda kept: stats_cache.RETRY_AFTER_S if kept.degraded else PUBLIC_REFRESH_AFTER_S,
+                # A degraded answer is asked again as soon as its engaged failure allows (a 429's Retry-After).
+                refresh_for=lambda kept: kept.retry_after_s if kept.degraded else PUBLIC_REFRESH_AFTER_S,
             )
         except Exception:  # noqa: BLE001 — logged by the read and the cache; the tile shows its sentence
             answer = plausible_visitors.empty_public("unavailable", timezone=timezone, engaged_since=engaged_since)

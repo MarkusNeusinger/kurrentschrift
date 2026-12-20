@@ -26,8 +26,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from email.utils import parsedate_to_datetime
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -93,7 +95,10 @@ class VisitorsResponse(BaseModel):
     generated_at: str
     degraded: bool = Field(default=False, exclude=True)
     """Not on the wire: the engaged query failed on a day it should have answered. The router serves such an
-    answer `no-store` and retries it soon, and a refresh never puts it in place of a kept answer."""
+    answer `no-store` and retries it soon, and a refresh never puts it in place of a kept non-degraded answer."""
+    retry_after_s: float = Field(default=RETRY_AFTER_S, exclude=True)
+    """Not on the wire: when a degraded answer is asked again — the engaged failure's own delay (a rate limit's
+    `Retry-After`, a refusal's ten minutes), so the retry respects what Plausible asked for."""
 
 
 class PlausibleUnavailable(Exception):
@@ -160,32 +165,55 @@ async def _days(client: httpx.AsyncClient, url: str, api_key: str, query: dict[s
     return days
 
 
-def _retry_after(response: httpx.Response) -> float:
-    header = response.headers.get("retry-after", "")
-    seconds = float(header) if header.strip().isdigit() else REFUSED_RETRY_AFTER_S
+def _retry_after(response: httpx.Response, now: datetime | None = None) -> float:
+    """A 429's `Retry-After` in seconds — delta-seconds or an HTTP-date (RFC 9110 §10.2.3) — clamped to
+    [`RETRY_AFTER_S`, `MAX_RETRY_AFTER_S`]; `REFUSED_RETRY_AFTER_S` when absent or unreadable."""
+    header = response.headers.get("retry-after", "").strip()
+    if header.isdigit():
+        seconds = float(header)
+    else:
+        try:
+            when = parsedate_to_datetime(header)
+        except (TypeError, ValueError, IndexError):
+            when = None
+        if when is None:
+            seconds = REFUSED_RETRY_AFTER_S
+        else:
+            # An HTTP-date is GMT by definition; a date without a zone is read as UTC. A past date clamps up.
+            when = when if when.tzinfo is not None else when.replace(tzinfo=UTC)
+            seconds = (when - (now or datetime.now(UTC))).total_seconds()
     return min(MAX_RETRY_AFTER_S, max(RETRY_AFTER_S, seconds))
 
 
-def _failure(exc: BaseException) -> str:
+_BEARER = re.compile(r"(?i)bearer\s+\S+")
+
+
+def _failure(exc: BaseException, secret: str | None = None) -> str:
     """What a failure says in the log: for a refused query its status and the start of Plausible's answer (which
-    names a filter it cannot answer); otherwise the kind of error. Never the request, which carries the key."""
+    names a filter it cannot answer); otherwise the kind of error. Never the request, which carries the key — and
+    never the key echoed back in the answer: `secret` and any `Bearer <token>` are redacted before the cut."""
     if isinstance(exc, httpx.HTTPStatusError):
+        text = exc.response.text
+        if secret:
+            text = text.replace(secret, "[redacted]")
+        text = _BEARER.sub("Bearer [redacted]", text)
         # One line, quoted: the body is someone else's text, so its line breaks must not forge log lines.
-        body = " ".join(exc.response.text.split())[:300]
+        body = " ".join(text.split())[:300]
         return f"HTTP {exc.response.status_code}: {body!r}"
     return type(exc).__name__
 
 
-def _unavailable(exc: BaseException) -> PlausibleUnavailable:
+def _unavailable(exc: BaseException, secret: str | None = None) -> PlausibleUnavailable:
+    reason = _failure(exc, secret)
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
         if code == 429:
-            return PlausibleUnavailable(_failure(exc), _retry_after(exc.response))
+            return PlausibleUnavailable(reason, _retry_after(exc.response))
         # Every other refusal of the request itself (a key, a plan, a site, a query Plausible will not answer)
         # stays refused on a retry; a request timeout (408) is the one 4xx worth asking again soon.
         if 400 <= code < 500 and code != 408:
-            return PlausibleUnavailable(_failure(exc), REFUSED_RETRY_AFTER_S)
-    return PlausibleUnavailable(_failure(exc))
+            return PlausibleUnavailable(reason, REFUSED_RETRY_AFTER_S)
+    return PlausibleUnavailable(reason)
 
 
 async def read_public(
@@ -224,18 +252,23 @@ async def read_public(
     for outcome in (totals, engaged):
         if isinstance(outcome, asyncio.CancelledError):
             raise outcome
+    engaged_failure = _unavailable(engaged, api_key) if isinstance(engaged, BaseException) else None
     if isinstance(totals, BaseException):
-        logger.warning("Plausible visitors read failed: %s", _failure(totals))
-        raise _unavailable(totals) from totals
+        failure = _unavailable(totals, api_key)
+        logger.warning("Plausible visitors read failed: %s", failure)
+        if engaged_failure is not None:
+            # Both refused: wait as long as the longer one asks (a 429 on either is still a 429 for the key).
+            failure.retry_after_s = max(failure.retry_after_s, engaged_failure.retry_after_s)
+        raise failure from totals
     engaged_days: _PlausibleDays | None = None
     degraded = False
-    if isinstance(engaged, BaseException):
-        logger.warning("Plausible engaged visitors read failed (no day is counted): %s", _failure(engaged))
+    if engaged_failure is not None:
+        logger.warning("Plausible engaged visitors read failed (no day is counted): %s", engaged_failure)
         degraded = today >= engaged_since
         if degraded and refuse_degraded:
-            raise _unavailable(engaged) from engaged
+            raise engaged_failure from engaged
     else:
-        engaged_days = engaged
+        engaged_days = cast(_PlausibleDays, engaged)
 
     points: list[VisitorPoint] = []
     sums = VisitorTotals()
@@ -262,4 +295,5 @@ async def read_public(
         totals=sums,
         generated_at=now_iso(),
         degraded=degraded,
+        retry_after_s=engaged_failure.retry_after_s if degraded and engaged_failure is not None else RETRY_AFTER_S,
     )

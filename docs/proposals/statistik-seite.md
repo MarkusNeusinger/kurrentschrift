@@ -1068,19 +1068,23 @@ Status-Nachzug hier.
    davor stehen in `points` weiter bereit. Scheitert nur die zweite
    Abfrage, bleibt die Antwort `ok` mit `engaged` = `null` an jedem Tag
    (die Verfallsregel aus §7) — ab `ENGAGED_SINCE` aber als **verminderte
-   Antwort**: sie ersetzt nie eine gehaltene Antwort (die Erneuerung
-   scheitert stattdessen, die alte gute Antwort bleibt, nach 45 s wird neu
-   gefragt), und bei einem kalten Abruf geht sie `private, no-store`
-   hinaus und wird schon nach 45 s erneuert, nie eine Stunde gehalten.
+   Antwort**: sie ersetzt nie eine gehaltene GUTE Antwort (die Erneuerung
+   scheitert stattdessen, die gute Antwort bleibt), wohl aber eine
+   gehaltene verminderte, damit die Besucherzahlen weiterlaufen; sie geht
+   `private, no-store` hinaus und wird nach der Wartezeit ihres Fehlers
+   erneut gefragt (45 s, eine Abweisung 10 min, eine Ratenbremse ihr
+   `Retry-After`), nie eine Stunde gehalten. Scheitern beide Abfragen,
+   gilt die längere Wartezeit.
    **Abweichungen von anyplot:** die drei Status statt
    `points: []` für „keine Daten"; `timezone` und `totals` in der Antwort;
    Zeitzone, Site und Datum als Einstellungen statt Modul-Konstanten; jede
    Abweisung mit 4xx außer 408 (Schlüssel, Tarif, Site, Abfrage) wird
    10 min gemerkt, eine Ratenbremse (429) so lange `Retry-After` sagt
-   (höchstens 1 h, ohne Kopf 10 min), jeder andere Fehler 45 s (anyplot
-   merkt keinen Fehler); die Log-Zeile nennt Status und Anfang der
-   Plausible-Antwort auf einer Zeile und in Anführung, nie die Anfrage mit
-   dem Schlüssel. Die Maschinenlese-Zeile nennt die Route `stats_visitors`.
+   (Sekunden oder HTTP-Datum; mindestens 45 s, höchstens 1 h, ohne Kopf
+   10 min), jeder andere Fehler 45 s (anyplot merkt keinen Fehler); die
+   Log-Zeile nennt Status und Anfang der Plausible-Antwort auf einer Zeile
+   und in Anführung, mit dem Schlüssel und jedem `Bearer …` geschwärzt, nie
+   die Anfrage mit dem Schlüssel. Die Maschinenlese-Zeile nennt die Route `stats_visitors`.
    Anyplots Fälle sind es heute zehn, nicht neun (die Tages-Fälle
    dreifach parametrisiert); alle zehn sind portiert, dazu Abweisung,
    Cache und Schlüssel-Schutz. **Vor dem Merge:** S12 — ohne das Secret
