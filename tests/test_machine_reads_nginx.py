@@ -123,6 +123,10 @@ class TestTheClosedSets:
             ("/schreiben/uebungsblatt", "uebungsblatt"),
             ("/federprobe?text=lesen", "federprobe"),
             ("/impressum", "impressum"),
+            ("/statistik", "statistik"),
+            ("/statistik/", "statistik"),
+            # The 301 to /statistik names no page.
+            ("/stats", "other"),
             ("/lehrbuch", "lehrbuch"),
             ("/robots.txt", "robots"),
             ("/llms.txt", "llms"),

@@ -663,6 +663,18 @@ WIDEST = {
 # register row and a Stand update of the same §7.11 row — and that is meant to
 # fit inside this ceiling, not to raise it again. Re-measured at 44 068, plus
 # the documented 10 %.
+#
+# `frontend` (22 795 → 25 136) raised 2026-12-20 by the statistics page
+# (`/statistik`, statistik-seite.md §10 PR 7). A new public route owes its row
+# in BOTH route tables this path carries — design-system.md §6 and
+# frontend-stack.md §2 — or the route map stops being one; the path stood at
+# a handful of tokens of room, so no wording of either row could have passed. Both rows
+# were cut first, twice, to the route, its name, `noindex` and the `/stats`
+# 301; the build detail (tiles, decay rule, the day strip, the anchors) lives
+# in the plan's §10 entry and the glossary („Statistik-Seite",
+# „Tagesstreifen"), which no reading path carries whole. `werkbank`, which
+# carries frontend-stack.md §2 too, still fits. Re-measured at 22 851, plus
+# the documented 10 %.
 BUDGETS: dict[str, int] = {
     "mandatory": 74_325,
     "mess-runde": 48_475,
@@ -670,7 +682,7 @@ BUDGETS: dict[str, int] = {
     "mess-runde-eintrag": 5_584,
     "glyph-optimierung": 8_504,
     "komposition": 10_756,
-    "frontend": 22_795,
+    "frontend": 25_136,
     "werkbank": 6_137,
     "werkzeug": 713,
     # Raised 2026-09-07 by „Kette R3 Zwei-Züge-Modell": the path is „the one

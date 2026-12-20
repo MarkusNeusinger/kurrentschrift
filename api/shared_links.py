@@ -75,9 +75,7 @@ OG_PAGES: dict[str, str] = {
 """Every page key of `/og/{page}.png` and the canonical route it previews (`app/src/routes/paths.ts`).
 
 Keys, not paths: the URL carries no `/`. The keys are `core.database.models.SHARE_PAGES` (the table's CHECK) and the
-machine-read route names of the same pages; `tests/test_shared_links.py` holds the three and `paths.ts` together.
-`statistik` is the one key whose page does not exist yet — PR 7 adds `/statistik` to `paths.ts`, and until then the
-test lists it as pending, so the day the route lands the test asks for the marker to go."""
+machine-read route names of the same pages; `tests/test_shared_links.py` holds the three and `paths.ts` together."""
 
 # A fetch by a client that is neither a preview platform nor a known crawler.
 OTHER = "other"

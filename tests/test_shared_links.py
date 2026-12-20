@@ -64,11 +64,6 @@ IMAGE_ONLY_TOKENS = frozenset({"slack-imgproxy", "github-camo"})
 Slackbot-LinkExpanding) and GitHub's camo proxy (an image embedded in Markdown). They need no prerendered page, so
 they are exempt from the `$is_bot` check."""
 
-PENDING_ROUTES = {"statistik": "/statistik"}
-"""Page keys whose route `app/src/routes/paths.ts` does not have yet. `/statistik` arrives with PR 7 (the page);
-its preview image and its CHECK value exist already so the page needs no migration. When the route lands,
-`test_a_pending_key_is_not_in_paths_ts_yet` fails and asks for this entry to go."""
-
 
 @pytest.fixture(autouse=True)
 def _origin_secret(monkeypatch):
@@ -696,15 +691,7 @@ class TestOneListOfPages:
         routes = set(_paths_ts_routes().values())
         assert routes, "paths.ts parsed to nothing — has its shape changed?"
         for page, route in OG_PAGES.items():
-            if page in PENDING_ROUTES:
-                assert route == PENDING_ROUTES[page]
-                continue
             assert route in routes, f"/og/{page}.png previews {route}, which paths.ts does not have"
-
-    def test_a_pending_key_is_not_in_paths_ts_yet(self) -> None:
-        """Once PR 7 adds `/statistik` to paths.ts, drop it from `PENDING_ROUTES` so the check above covers it."""
-        routes = set(_paths_ts_routes().values())
-        assert not routes & set(PENDING_ROUTES.values())
 
     def test_every_public_page_of_paths_ts_has_a_key(self) -> None:
         """Both directions: a new public page in paths.ts needs a preview key (or a reason to have none)."""

@@ -406,6 +406,7 @@ Unklarheit „gehört die Tafel zu Lesen oder Schreiben?".
 | `/schreiben/uebungsblatt` | Übungsblatt-Generator (PDF) | Schreiben |
 | `/federprobe` | Live-Schreiber (Sütterlin-Synthese) | Schreiben |
 | `/impressum` | Impressum, Datenschutz, Quellen | Footer |
+| `/statistik` | Die Seite in Zahlen (nur Footer + Impressum) | Footer |
 
 Routen in `app/src/routes/paths.ts` + `routes/sections/public.tsx`. `/lehrbuch`
 leitet weiter auf `/schriftkunde` (alter Name). Der Admin liegt unverändert hinter

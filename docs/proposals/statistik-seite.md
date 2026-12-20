@@ -22,8 +22,10 @@
 > Lese-API für Besuche (2026-12-20): öffentlich `GET /stats/visitors` über
 > die Plausible-Stats-API v2 (`api/plausible_visitors.py`), engagierte
 > Besucher ab `ENGAGED_SINCE` = 2026-12-20; zu mergen erst nach S12,
-> denn der Deploy verlangt das Secret `PLAUSIBLE_API_KEY`. Es fehlt noch
-> die Seite (PR 7). **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
+> denn der Deploy verlangt das Secret `PLAUSIBLE_API_KEY`. Gebaut ist auch
+> PR 7, die Seite (2026-12-20): `/statistik` mit drei Kacheln, verlinkt nur
+> im Footer und aus dem Impressum, `noindex`, `301` von `/stats`; offen
+> bleiben nur die Messungen nach dem Deploy (§10). **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
 > kann … gesichert / nicht gesichert über Cloudflare … und das mit den aktiv
@@ -595,8 +597,8 @@ Leser verträgt die ältere und die neuere API-Form.
   als Wert gecacht, aber 30–60 s lang negativ, damit ein Ausfall von
   BigQuery oder Plausible nicht jeden Aufruf erneut an den Dienst schickt.
 - Gestaltung nach `docs/concepts/design-system.md`, NICHT als Kopie:
-  `PageContainer width="text"`, `PageHeader` „Die Seite in Zahlen", Intro in
-  `Prose` (was gezählt wird, nichts Persönliches, Link aufs öffentliche
+  `PageContainer width="text"`, `PageHeader` „Die Seite in Zahlen", das
+  Intro als Kind des `PageHeader`, der es ins `Prose`-Maß setzt (was gezählt wird, nichts Persönliches, Link aufs öffentliche
   Plausible-Dashboard und den Datenschutz-Absatz). Je Kachel ein
   Tagesstreifen als Bild mit EINEM Namen, keine 28 Tab-Stopps, die
   Tageszahlen sichtbar in einer Aufklapp-Tabelle „Tageswerte" (§9.3/§9.4:
@@ -630,10 +632,11 @@ Leser verträgt die ältere und die neuere API-Form.
 | Maschinenleser | `MACHINE_READS_DATASET` ungesetzt (`not_configured`) | Satz oben |
 | Maschinenleser | BigQuery antwortet nicht, Rechte fehlen (`unavailable`, `NO_STORE`, 30–60 s negativ gecacht) | Satz oben; danach fragt der nächste Aufruf neu |
 | Maschinenleser | Dataset da, aber noch leer (Senke frisch) | Streifen aus Böden, „Noch keine Abrufe gezählt." |
-| Maschinenleser | noch kein Urteil verdrahtet (alles unverifiziert) | EINE neutrale Zeile „nach Anbieter: …", nichts wird „nicht verifiziert" genannt |
+| Maschinenleser | ~~noch kein Urteil verdrahtet~~ | entfallen (PR 7): das Urteil kam mit der ersten Maschinenlese-Zeile (PR 3), einen Zeitraum ohne gibt es nicht, und Anbieter bleiben im Admin (E4). Hauptzahl immer die bestätigten Abrufe, die unbestätigten auf eigener Zeile als Behauptung benannt |
 | Geteilte Links | Tabelle fehlt (`unavailable`) | Satz oben |
 | Geteilte Links | `ok`, null Teilungen | Streifen aus Böden, „Im Zeitraum noch nicht geteilt." |
-| Geteilte Links | ältere API-Form ohne `verified` | neutrale Zeile „nach Plattform: …" |
+| Geteilte Links | ~~ältere API-Form ohne `verified`~~ | entfallen (PR 7): diese API hat nie ohne `verified` und `status` geantwortet; ein Körper ohne `status` gilt als fremd → „nicht verfügbar" |
+| Besuche | im Fenster kein Tag gezählt / nur ein Teil | statt beider Summen „nicht gezählt" / „an N von 28 Tagen gezählt" in der Kopfzeile (PR 7) |
 
 **Verworfen:** Kacheln nur im Admin oder nur Summen öffentlich (§11 E4);
 erst mit vollem Fenster starten oder von „Besuchern" umschalten (§11 E9);
@@ -721,9 +724,11 @@ prerender` im selben Push. Neue Schlüssel brauchen ihre Zeile in
   einzeln löschen" liest sich direkt nach dem Löschversprechen als
   Verweigerung, und die neuen Zeilen betreffen keine Person.
 - **`lastUpdated`** — Monat des jeweiligen PRs.
-- **Anker:** die Absätze `data` und `analytics*` bekommen in
-  `ImpressumView.tsx` die `id`s `zaehlung` und `geteilte-links`, damit die
-  Kacheln darauf verlinken.
+- **Anker** (gebaut mit PR 7): in `ImpressumView.tsx` trägt der
+  `data`-Absatz die `id` `geteilte-links` (dort stehen der Teilungs- und
+  der Maschinenlese-Satz; Ziel der Teilungs- und der Maschinenleser-Kachel)
+  und der `analytics*`-Absatz die `id` `zaehlung` (Ziel der Besuche-Kachel
+  und des Intros); die vorgerenderte Seite trägt dieselben `id`s.
 
 Nicht übernommen aus anyplots Rechtsseite (#13182/#13203): Tabellenform,
 Feedback-/KI-Sätze (Leitsatz „keine KI-Offenlegung"), Turnstile.
@@ -1106,6 +1111,78 @@ Status-Nachzug hier.
    Kachel ein Seiten-Test, in dem nur ihr Abruf scheitert. Die
    Besuche-Kachel nimmt „heute" aus `points[-1].date` der Antwort, nicht
    aus der Uhr des Clients (PR 6).
+   **Gebaut (2026-12-20).** Route `paths.statistik` (lazy
+   `pages/StatistikPage.tsx`), die Seite in `sections/statistik/`:
+   `StatistikView` (`PageContainer width="text"`, `PageHeader` „Die Seite
+   in Zahlen" ohne Eyebrow, Intro mit Link auf `/impressum#zaehlung` und
+   das Plausible-Dashboard), drei Kacheln mit je eigenem Abruf
+   (`useTileRead`, ein Wiederholversuch) und eigenem Verfall, die Teile
+   in `TileParts.tsx`. Die Antworten liest `readers.ts` tolerant: fehlende
+   Felder sind „nichts gezählt", unbekannte werden übergangen; ein
+   Körper ohne oder mit unbekanntem `status` (`{}`, `{"error": …}`, die
+   HTML-Seite eines 502) ist fremd und „nicht verfügbar" statt einer
+   Ausnahme — diese API hat nie ohne `status` geantwortet, anyplots
+   Altformen werden nicht gelesen. Draht-Typen in `lib/api/types.ts`,
+   der Abruf `getStatsTile` in `lib/api/endpoints.ts`, Texte in
+   `locales/de/statistik.ts` (nicht im `de`-Fass, wie die Schriftkunde).
+   **Tagesstreifen:** ein Farbton (Viridian, 3,72 : 1 auf `paper.hi`,
+   3,28 : 1 auf `paper.bg`, `paper.test.ts`), ein Tag ohne Zahl ist ein
+   durchgezogener Boden, ein nicht gezählter Tag derselbe Boden
+   gepunktet (Strichart statt Farbe); der Streifen ist EIN `role="img"`
+   mit einem Namen (Zeitraum, stärkster Tag, Zahl ungezählter Tage,
+   Verweis auf die Tabelle), kein Balken ist fokussierbar. „Tageswerte"
+   ist ein natives `<details>` mit 44-px-`summary` und dem Fokusring;
+   die Tabelle nennt ihre Tage (UTC bzw. die Zeitzone der Antwort), die
+   Daten aus der Antwort, nie aus der Uhr; „heute" heißt keine Zeile,
+   denn nach Mitternacht kann die gehaltene Antwort noch das Fenster von
+   gestern sein (Prozess-Cache, PR 5). Die Besucher eines ungezählten Tags
+   stehen in der Tabelle (sie wurden gezählt), nur die beiden Summen
+   lassen ihn aus (InfoHint); ist kein Tag gezählt, steht statt beider
+   Summen „nicht gezählt", ist es nur ein Teil, sagt die Kopfzeile „an N
+   von 28 Tagen gezählt". Die alleinstehenden Links („Wie gezählt wird",
+   der Plausible-Link einer ausgefallenen Besuche-Kachel) tragen
+   `hitArea()`, Zeilen mit InfoHint sind auf 44 px gepolstert, damit zwei
+   untereinander sich die Trefferflächen nicht nehmen; die
+   Fünf-Spalten-Tabelle passt auf 390 px (knappe Zellen, Silbentrennung
+   in den Köpfen).
+   **Entscheide beim Bau.** (1) Die Anker: `geteilte-links` sitzt auf
+   dem `data`-Absatz, denn dort steht der Teilungs-Satz — und daneben der
+   Maschinenlese-Satz, darum verlinkt auch die Maschinenleser-Kachel
+   dorthin; `zaehlung` sitzt auf dem `analytics*`-Absatz („Und gezählt
+   wird …"), auf den die Besuche-Kachel und das Intro zeigen. Ein
+   Sprung auf `/impressum#…` scrollt nach dem Laden des Chunks
+   (wie die Schriftkunde), `scrollMarginTop` hält die Kopfleiste frei;
+   die vorgerenderte Impressum-Seite trägt dieselben `id`s. (2) Der
+   Widerspruch §7 ↔ E4 (siehe PR 5): E4 gilt, öffentlich gibt es keine
+   Anbieter — und die neutrale Zeile der Verfallsregel entfällt ganz: die
+   Maschinenlese-Zeilen gibt es erst seit PR 3 (2026-12-19), und das
+   Urteil kam mit ihnen, einen Zeitraum ohne Urteil gibt es in den Daten
+   nicht. Die Hauptzahl ist immer die Summe der drei bestätigten Publika
+   (mehr zählt die öffentliche Abfrage nicht), die unbestätigten stehen
+   immer auf eigener Zeile, als Behauptung benannt („Abrufe von
+   Programmen, die sich als bekannter Anbieter ausgeben, ohne Bestätigung
+   durch Cloudflare"). (3) Die ältere Teilungs-Form ohne `verified`
+   entfällt ebenso (siehe oben). (4) `/stats` ist in nginx'
+   `$machine_route` `other`, `/statistik` bekommt den Namen `statistik`
+   (nginx-Karte und `PAGE_ROUTES`; der Name stand im Typ schon bereit),
+   `PENDING_ROUTES` in `tests/test_shared_links.py` ist entfallen.
+   **Abweichungen vom Plan.** Vorgerendert wird die Seite doch (die
+   Prerender-Abdeckung verlangt jede Route): `noindex`, ohne `canonical`
+   (wie `usePageMeta` bei `noindex`), mit den Kachel-Titeln, ihren
+   Kopfzeilen und den drei JSON-Adressen; sie steht in keiner Sitemap und
+   nimmt darum wie die 404 das neueste Datum der Datei. Die
+   Crawler-Navigation und der Crawler-Footer nennen sie nicht — erreichbar
+   ist sie dort aus dem Impressum, so bleiben die übrigen Seiten
+   unverändert. `seoCoverage.test.ts` und `prerender.test.ts` führen
+   `noindex`-Routen als eigene Menge.
+   Geprüft: Vitest (u. a. `StatistikView.test.tsx` mit je Kachel einem
+   Seiten-Test, in dem nur ihr Abruf scheitert, `readers.test.ts` für die
+   Verfallsregel), `tests/test_shared_links.py`,
+   `tests/test_machine_reads*.py`, Build, Prerender, Playwright gegen
+   `vite preview` mit abgefangener API (alles ok, eine Kachel scheitert,
+   alles `not_configured`; 1440 und 390 px; Tastatur-Durchgang; keine
+   Konsolenfehler außer dem absichtlichen 502). Offen: nach dem Deploy
+   `/statistik` gegen Produktion ansehen und `/stats` → 301 messen.
 
 ## 11. Entschieden 2026-12-19, Eigner
 
