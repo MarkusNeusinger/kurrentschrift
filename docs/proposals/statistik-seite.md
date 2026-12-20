@@ -13,8 +13,13 @@
 > der geteilten Links (§5, §10): `GET /og/{page}.png`, die Tabelle
 > `link_shares` (Migration `0033`) und `api/shared_links.py`. Gebaut ist
 > auch PR 4b, die App-Hälfte (2026-12-20): `og:image` zeigt je Seite auf
-> diese URLs, der Teilungs-Satz steht im Impressum. Alles andere fehlt
-> noch: keine Lese-Route, keine Seite. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
+> diese URLs, der Teilungs-Satz steht im Impressum. Gebaut ist auch PR 5,
+> die Lese-API für Maschinen und Teilungen (2026-12-20): öffentlich
+> `GET /stats/machine-readers` und `GET /stats/shared-links`, für den
+> Eigner `GET /stats/detail`, BigQuery über den REST-Weg
+> (`api/machine_reads_query.py`), der Prozess-Cache mit negativer
+> Kurz-Speicherung (`api/stats_cache.py`). Alles andere fehlt noch: keine
+> Besuche-Route (PR 6), keine Seite (PR 7). **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
 > kann … gesichert / nicht gesichert über Cloudflare … und das mit den aktiv
@@ -934,6 +939,71 @@ Status-Nachzug hier.
    `api/cloudbuild.yaml`.
    Prüft: Port von anyplots `test_machine_reads_query.py`, `/verify-api`,
    `test_api_public_surface.py`.
+   **Gebaut (2026-12-20).** `api/machine_reads_query.py` (Port: `public_sql`,
+   `detail_sql`, `read_public`, `read_detail`, der REST-Client
+   `BigQueryRest` mit `decode_rows`, `DATASET_PATTERN`, `query_client`),
+   `api/routers/stats.py`, die Lese-Hälfte in `api/shared_links.py`
+   (`public_numbers`, `detail_numbers` über EINE Abfrage
+   `LinkShareRepository.window`), `STATS_CACHE` in `api/http.py`,
+   `machine_reads_dataset` in `core/config.py`, `_MACHINE_READS_DATASET` mit
+   der Vorgabe `kurrentschrift.machine_reads` in der `--set-env-vars`-Zeile;
+   `google-auth` und `requests` stehen ausdrücklich in `pyproject.toml`.
+   **Gleich wie die Views, gepinnt:** die Abfragen deduplizieren wie
+   `01_reads.sql` (je `line_id` nginx' Zeile zuerst, dann die früheste —
+   anyplot nimmt nur die früheste), ein Test liest die `QUALIFY`-Klausel aus
+   der View und vergleicht sie mit `DEDUP_PARTITION`/`DEDUP_ORDER`; `SERVED`
+   ist der `served`-Ausdruck von `02_daily.sql`, die öffentlichen Flächen
+   `page` · `shell` · `asset` sind die, die deren Kopf nennt; `og` kommt in
+   der öffentlichen Abfrage nicht vor (Test, aus dem Review von PR 4a).
+   **Der Prozess-Cache** `api/stats_cache.py` ist anyplots
+   `get_or_set_cache`, auf die wenigen Schlüssel verschmälert: eine Kachel
+   1 h, danach die alte Antwort sofort und EINE Erneuerung im Hintergrund,
+   nach 6 h verfallen; das Admin-Detail 600 s ohne Altphase; je Schlüssel
+   eine Abfrage zugleich; ein Fehler 45 s gemerkt (`RETRY_AFTER_S`), in der
+   Zeit antwortet jeder Abruf `unavailable` ohne neue Abfrage — auch eine
+   gescheiterte Hintergrund-Erneuerung, die alte Antwort bleibt dann
+   stehen. Der Schlüssel trägt den UTC-Tag, nach Mitternacht steht also
+   nie das Fenster von gestern.
+   **Antwort-Formen.** `/stats/machine-readers`: `status`, `days` (28),
+   `points` (je UTC-Tag `for_person`, `index_training`, `search`,
+   `unverified`), `totals` (dieselben vier), `generated_at`.
+   `/stats/shared-links`: `status`, `window_days` (28), `verified` (die
+   Hauptzahl), `unverified` (die Zeile daneben, nie hineingerechnet),
+   `days` (je UTC-Tag beide), `platforms` und `pages` (je `shares` und der
+   verifizierte Teil `verified`, die Seite mit `route`), `generated_at`.
+   `/stats/detail?days=7|28` (`require_admin`): `machine_readers`
+   (Summen, `synthetic`, die Anbieter-Matrix je Anbieter und Art mit allen
+   sieben Flächen, 404 und den fünf häufigsten Routen als
+   `Fläche:Route Id`, je Tag auch `seo`, `preview`, `other`) und
+   `shared_links` (öffentliche Zahlen, `other`, `other_verified`,
+   `synthetic`, Zeilen je Seite, Plattform und Herkunft). Jede Hälfte
+   scheitert für sich. Ausführlich in `docs/reference/frontend-stack.md` §6.
+   **Abweichungen.** Von anyplot: die Teilungs-Hauptzahl zählt nur
+   verifizierte Abrufe (anyplot summiert), und Plattformen und Seiten sind
+   nach dem verifizierten Teil sortiert — ein gefälschter Abruf ist immer
+   unverifiziert und schiebt so keinen Eintrag nach oben; das Admin-Fenster
+   ist 7/28 statt 7/30 (gleich dem öffentlichen); je Tag steht auch
+   `unverified`; ein Fehler wird kurz gemerkt (anyplot: nie). Ohne
+   Datenbank antwortet `/stats/shared-links` `not_configured` wie bei
+   anyplot, eine fehlende Tabelle `unavailable`. Die Maschinenlese-Zeile
+   nennt die beiden öffentlichen Routen `stats_machine_readers` und
+   `stats_shared_links` (Fläche `api`), `/stats/detail` wie jede
+   Admin-Route `other`. **Ein
+   Widerspruch im Plan:** die Verfallsregel (§7) will im Fall „noch kein
+   Urteil verdrahtet" eine neutrale Zeile „nach Anbieter: …", E4 legt die
+   Anbieter-Matrix aber ins Admin. PR 5 hält E4: öffentlich gibt es keine
+   Anbieter; die Kachel erkennt den Fall an `totals` (alle drei Publika
+   null, `unverified` größer null) und kann die Zahl neutral nennen — PR 7
+   entscheidet die Zeile, der Eigner gegebenenfalls die Weiche. Die
+   Draht-Typen in `app/src/lib/api/` kommen mit PR 7, der sie liest.
+   Geprüft: `tests/test_machine_reads_query.py`,
+   `tests/test_stats_cache.py`, `tests/test_api_stats.py`, die Lese-Fälle in
+   `tests/test_shared_links.py`, `test_api_public_surface.py` (zwei
+   öffentliche Routen, `/stats/detail` reserviert), `/verify-api` ohne
+   Datenbank und Dataset. Offen: S6 und S8 (Rechte des Laufzeit-Accounts)
+   — bis dahin antwortet die Maschinenleser-Kachel nach dem Deploy
+   `unavailable`; danach einmal `/stats/machine-readers` und
+   `/stats/detail` gegen Produktion lesen.
 6. **Lese-API für Besuche** (nach S12) — `/stats/visitors` über die
    Stats-API v2, `ENGAGED_SINCE`, Secret in `--update-secrets`. Prüft: Port
    der neun anyplot-Fälle (`tests/test_api_stats.py`).

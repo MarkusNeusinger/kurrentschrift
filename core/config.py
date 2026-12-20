@@ -67,6 +67,16 @@ class Settings(BaseSettings):
     # api/cloudbuild.yaml, never by hand (docs/proposals/statistik-seite.md §9 S3).
     seo_hop_secret: str | None = None
 
+    # ------------------------------------------------------------------ Statistics
+    # `<project>.<dataset>` of the machine-read views (api/machine_reads_query.py):
+    # the queries read `_AllLogs` of the linked log dataset `<this>_logs`, so the
+    # one value names both. Not a secret: api/cloudbuild.yaml passes its default
+    # `kurrentschrift.machine_reads` in `--set-env-vars` on every deploy (a value
+    # set by hand would be gone after the next one). Unset — every local run —
+    # answers `not_configured`; set without the dataset or the runtime account's
+    # rights, `unavailable` (docs/proposals/statistik-seite.md §4).
+    machine_reads_dataset: str | None = None
+
     # ------------------------------------------------------------------ Rate limit
     # Two token buckets per client, both in `api/rate_limit.py`, narrow first.
     #

@@ -93,6 +93,12 @@ async def api(monkeypatch):
 
     app.dependency_overrides[get_db] = _override_get_db
     monkeypatch.setattr(api_dependencies, "is_db_configured", lambda: True)
+    # The statistics read through `get_db_context`, not `get_db`, so the override above never reaches them: they
+    # see no database unless a test wires one (tests/test_api_stats.py) — never the real one a `.env` names.
+    import api.routers.stats as stats_router
+
+    monkeypatch.setattr(stats_router, "is_db_configured", lambda: False)
+    monkeypatch.setattr(settings, "machine_reads_dataset", None)
     monkeypatch.setattr(settings, "admin_token", ADMIN_TOKEN)
     write_limiter.reset()
     public_limiter.reset()

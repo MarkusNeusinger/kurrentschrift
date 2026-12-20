@@ -68,6 +68,11 @@ PUBLIC = {
     # never the vocabulary (its load is the admin POST/DELETE, not a GET).
     "/lesarten",
     "/lesarten/dictionary",
+    # The statistics tiles (docs/proposals/statistik-seite.md §7, §11 E4):
+    # counts per day, audience, platform and page — no vendor matrix, no
+    # `other`, no probe; those are `/stats/detail`'s.
+    "/stats/machine-readers",
+    "/stats/shared-links",
 }
 
 RESERVED = {
@@ -112,6 +117,9 @@ RESERVED = {
     # not a different dataset.
     "/eigenhand/strips/{hand}/{strip}/{fassung}/pfade",
     "/eigenhand/pfade/{hand}",
+    # The owner's statistics: the vendor matrix, `other`, the probes and the
+    # shares per page, platform and source (statistik-seite.md §11 E4).
+    "/stats/detail",
 }
 
 # Non-GET operations that are deliberately open to the public. It exists so

@@ -56,6 +56,12 @@ dependencies = [
     "shapely>=2.1.2",
     "orjson>=3.11.9",
     "httpx>=0.28.1",
+    # The statistics' BigQuery reads (api/machine_reads_query.py): jobs.query
+    # over REST through google-auth's AuthorizedSession, no BigQuery library and
+    # no gRPC in the image. Both arrived transitively (cloud-sql-python-connector)
+    # and are pinned here so the reader does not hang on another package's tree.
+    "google-auth>=2.53.0",
+    "requests>=2.34.2",
 ]
 
 [project.optional-dependencies]

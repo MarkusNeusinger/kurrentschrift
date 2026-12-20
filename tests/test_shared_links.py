@@ -36,7 +36,9 @@ from api.shared_links import (
     OTHER,
     SHARE_PLATFORMS,
     SHARE_TOKENS,
+    detail_numbers,
     fetch_facts,
+    public_numbers,
     record_share,
     share_platform,
 )
@@ -712,3 +714,87 @@ class TestOneListOfPages:
         html = (ROOT / "app" / "index.html").read_text(encoding="utf-8")
         images = re.findall(r'<meta (?:property="og:image"|name="twitter:image") content="([^"]*)"', html)
         assert images == ["https://api.kurrentschrift.ink/og/home.png"] * 2
+
+
+class TestTheNumbers:
+    """The read half: the public numbers and the owner's split from the window's counters (pure, no database).
+
+    The binding rule from the review of PR 4a: an unverified fetch is shown apart and never in the main number, and
+    `other` and `synthetic` never reach the public answer."""
+
+    def test_an_unverified_fetch_never_reaches_the_main_number(self) -> None:
+        rows = [(TODAY, "whatsapp", False, "home", "live", 7), (TODAY, "slack", True, "home", "live", 1)]
+        numbers = public_numbers(rows, today=TODAY)
+        assert (numbers.verified, numbers.unverified) == (1, 7)
+        assert sum(day.verified for day in numbers.days) == 1
+
+    def test_a_forged_fetch_moves_only_the_side_line(self) -> None:
+        """A forged messenger fetch is always unverified (the edge's verdict cannot be brought along): whatever its
+        number, it changes no main number and puts no page above one a verified fetch named."""
+        honest = [(TODAY, "slack", True, "lesen", "live", 1)]
+        forged = [*honest, (TODAY, "whatsapp-lite", False, "quiz", "live", 1000)]
+        before, after = public_numbers(honest, today=TODAY), public_numbers(forged, today=TODAY)
+        assert after.verified == before.verified == 1
+        assert after.unverified == 1000
+        assert [page.page for page in after.pages] == ["lesen", "quiz"]
+        assert [platform.platform for platform in after.platforms] == ["slack", "whatsapp-lite"]
+
+    def test_other_and_synthetic_stay_out_of_the_public_numbers(self) -> None:
+        rows = [(TODAY, OTHER, True, "home", "live", 4), (TODAY, "slack", True, "home", "synthetic", 5)]
+        numbers = public_numbers(rows, today=TODAY)
+        assert (numbers.verified, numbers.unverified, numbers.platforms, numbers.pages) == (0, 0, [], [])
+
+    def test_the_window_is_28_utc_days_ending_today(self) -> None:
+        rows = [
+            (date(2026, 11, 22), "slack", True, "home", "live", 9),
+            (date(2026, 11, 23), "slack", True, "home", "live", 1),
+        ]
+        numbers = public_numbers(rows, today=TODAY)
+        assert numbers.days[0].date == "2026-11-22" and len(numbers.days) == 28
+        assert numbers.verified == 10
+        numbers = public_numbers(rows, today=date(2026, 12, 20))
+        assert numbers.days[0].date == "2026-11-23" and numbers.verified == 1
+
+    def test_a_page_is_named_by_its_key_and_route(self) -> None:
+        numbers = public_numbers([(TODAY, "slack", True, "vergleichen", "live", 2)], today=TODAY)
+        assert [(page.page, page.route) for page in numbers.pages] == [("vergleichen", "/lesen/vergleichen")]
+
+    def test_the_owner_split_keeps_everything_apart(self) -> None:
+        rows = [
+            (TODAY, "slack", True, "home", "live", 3),
+            (TODAY, "whatsapp", False, "home", "live", 2),
+            (TODAY, OTHER, True, "lesen", "live", 4),
+            (TODAY, OTHER, False, "lesen", "live", 1),
+            (TODAY, "slack", True, "quiz", "synthetic", 5),
+            (date(2026, 12, 12), "slack", True, "home", "live", 100),
+        ]
+        detail = detail_numbers(rows, today=TODAY, days=7)
+        assert (detail.verified, detail.unverified, detail.other, detail.other_verified, detail.synthetic) == (
+            3,
+            2,
+            5,
+            4,
+            5,
+        )
+        assert [(row.page, row.platform, row.source, row.verified, row.unverified) for row in detail.rows] == [
+            ("lesen", OTHER, "live", 4, 1),
+            ("quiz", "slack", "synthetic", 5, 0),
+            ("home", "slack", "live", 3, 0),
+            ("home", "whatsapp", "live", 0, 2),
+        ]
+
+    def test_the_owner_split_has_two_windows(self) -> None:
+        with pytest.raises(ValueError):
+            detail_numbers([], today=TODAY, days=30)
+
+    async def test_the_repository_reads_the_window_with_both_ends(self, api: Harness) -> None:
+        async with api.session_maker() as session:
+            repository = LinkShareRepository(session)
+            for day in (date(2026, 11, 21), date(2026, 11, 22), TODAY, date(2026, 12, 20)):
+                await repository.count(day=day, platform="slack", verified=True, page="home", source="live")
+            await session.commit()
+            rows = await repository.window(date(2026, 11, 22), TODAY)
+        assert rows == [
+            (date(2026, 11, 22), "slack", True, "home", "live", 1),
+            (TODAY, "slack", True, "home", "live", 1),
+        ]

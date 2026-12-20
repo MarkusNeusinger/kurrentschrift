@@ -957,7 +957,8 @@ AND jsonPayload.log_type="machine_read"`) → Log-Bucket `machine-reads`
 `kurrentschrift.machine_reads_logs` → Views `kurrentschrift.machine_reads`
 (`api/telemetry/views/01_reads.sql`, `02_daily.sql`; die Publikums-Faltung
 `AUDIENCE_SQL` steht wortgleich in `api/machine_reads.py`). `_Default`
-schließt dieselben Zeilen aus. Gelesen wird erst mit PR 5 des Plans.
+schließt dieselben Zeilen aus. Gelesen werden sie von den Statistik-Routen
+(nächster Abschnitt).
 
 **Blinde Flecken.** Kanten-Treffer aus dem Cache erreichen keinen
 Schreiber: `/seo-proxy` antwortet darum `private, no-store` (Befund
@@ -972,6 +973,60 @@ sieht ebenfalls niemand. `/seo-proxy/*` ist von Gate und Rate-Limit
 ausgenommen: ein direkter Aufrufer erzeugt dort ungedrosselt Zeilen
 (`synthetic`, je rund 400 Bytes) — hingenommen, der Preis ist
 Logging-Volumen.
+
+### Statistik-Routen der API (seit 2026-12-20)
+
+Die Lese-Hälfte zu Maschinenlese-Zeilen und geteilten Links (Bauplan
+[`statistik-seite.md`](../proposals/statistik-seite.md) §7, PR 5;
+`api/routers/stats.py`). Zwei öffentliche Routen, je eine Kachel, die für
+sich lädt und scheitert, und eine für den Eigner ohne eigene Oberfläche
+(§11 E4). Jede Antwort trägt `status`: `ok`, `not_configured` (kein
+Dataset-Name bzw. keine Datenbank) oder `unavailable` (der Dienst antwortet
+nicht, Tabelle oder Dataset fehlen, keine Rechte). **Cache-Control:**
+`STATS_CACHE` = `public, max-age=300, stale-while-revalidate=3600`
+(`api/http.py`) nur auf `ok`, jeder andere Status `private, no-store` —
+ein Ausfall landet nie für fünf Minuten an der Kante (anyplot stempelt nach
+dem Pfad, egal welcher Status).
+
+| Route | Quelle | Antwort |
+|---|---|---|
+| `GET /stats/machine-readers` | BigQuery, `_AllLogs` von `<MACHINE_READS_DATASET>_logs` | `status`, `days` (28), `points[]` je UTC-Tag mit `for_person`, `index_training`, `search`, `unverified`, `totals` (dieselben vier), `generated_at` |
+| `GET /stats/shared-links` | Postgres `link_shares` | `status`, `window_days` (28), `verified` (Hauptzahl), `unverified` (eigene Zeile, nie hineingerechnet), `days[]` je UTC-Tag mit beiden, `platforms[]` (`platform`, `shares`, `verified`), `pages[]` (`page`, `route`, `shares`, `verified`), `generated_at` |
+| `GET /stats/detail?days=7\|28` | beides, `require_admin` | `days`, `machine_readers` (Summen, `synthetic`, Anbieter-Matrix je Anbieter und Art mit allen Flächen, 404 und den fünf häufigsten `Fläche:Route`, Tageszeilen mit `seo`, `preview`, `other`), `shared_links` (öffentliche Zahlen, `other`, `other_verified`, `synthetic`, `rows[]` je Seite, Plattform und Herkunft) |
+
+**Was öffentlich zählt.** Maschinenleser: `live`, von Cloudflare
+verifiziert, bedient (2xx/304), auf den Flächen `page`, `shell`, `asset`,
+gefaltet nach `AUDIENCE_SQL` in drei Publika; `unverified` sind dieselben
+Abrufe benannter Anbieter aus `AI_AGENTS` ohne Urteil. Ein Vorschaubild
+(`og`) zählt hier nie — das ist eine Teilung. Geteilte Links: `live`-Abrufe
+einer benannten Plattform; die verifizierten sind die Hauptzahl, die
+unverifizierten stehen daneben (WhatsApp, Signal und iMessage holen vom
+Telefon und sind nie verifiziert; ein gefälschter Abruf ist es auch nie),
+Plattformen und Seiten nach dem verifizierten Teil sortiert. `other`, die
+Proben (`synthetic`) und die Anbieter stehen nur in `/stats/detail`.
+
+**Dieselbe Regel wie die Views.** Die Abfragen lesen `_AllLogs` direkt
+(die Basis-View dedupliziert über den ganzen Bucket, das beschneidet keine
+Zeitbedingung): erst `timestamp >= @since`, dann je `line_id` nginx' Zeile
+zuerst, dann die früheste — genau die `QUALIFY`-Klausel von
+`api/telemetry/views/01_reads.sql`, die ein Test aus der Datei liest;
+`SERVED` und die drei Flächen sind die von `02_daily.sql`, ebenso gepinnt.
+Der BigQuery-Weg ist anyplots REST-Client (`jobs.query` über google-auths
+`AuthorizedSession`, `decode_rows`), keine BigQuery-Bibliothek im Image;
+`MACHINE_READS_DATASET` setzt `api/cloudbuild.yaml` mit der Vorgabe
+`kurrentschrift.machine_reads` bei jedem Deploy. Der Laufzeit-Account
+braucht `roles/bigquery.jobUser` im Projekt und Leserechte auf
+`kurrentschrift.machine_reads_logs` (Bauplan §9 S6, S8); fehlen sie,
+antwortet die Kachel `unavailable`.
+
+**Prozess-Cache** (`api/stats_cache.py`, Port von anyplots
+`get_or_set_cache`): eine Kachel bleibt 1 h, danach geht die alte Antwort
+sofort raus und EINE Erneuerung läuft im Hintergrund, nach 6 h verfällt
+sie; das Detail bleibt 600 s. Je Schlüssel läuft höchstens eine Abfrage.
+Ein Fehler wird 45 s gemerkt (`RETRY_AFTER_S`, negative
+Kurz-Speicherung): so lange antwortet jeder Abruf `unavailable`, ohne den
+Dienst erneut zu fragen. Der Schlüssel trägt den UTC-Tag, das Fenster
+beginnt also nie gestern.
 
 ### Schrift-Auslieferung (seit 2026-08-27)
 

@@ -40,6 +40,16 @@ BROWSER_ONLY_CACHE = "private, max-age=300"
 # the origin can afford the misses.
 STATUS_CACHE = "public, max-age=30"
 
+# The statistics tiles (`/stats/machine-readers`, `/stats/shared-links`): five
+# minutes in the browser and at the edge, then served stale for up to an hour
+# while one revalidation runs — the numbers are per day, and the process keeps
+# its own answer for an hour anyway (api/stats_cache.py). Not CACHE_CONTROL,
+# whose `s-maxage=86400` would freeze a day's numbers at the edge for a day.
+# ONLY on an `ok` answer: `not_configured` and `unavailable` go out NO_STORE,
+# so a passing outage is never what the edge hands the next visitor for five
+# minutes (anyplot stamps by path, whatever the status; not taken over).
+STATS_CACHE = "public, max-age=300, stale-while-revalidate=3600"
+
 # The routes that have a PATH form beside their query form, with the hint
 # `no_query_string_body` gives for each: what to fetch instead when the query
 # string does not survive the way to this API.

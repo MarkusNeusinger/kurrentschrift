@@ -47,6 +47,7 @@ from api.routers import (  # noqa: E402
     quiz_words_router,
     seo_router,
     sources_router,
+    stats_router,
     styles_router,
     templates_router,
     word_samples_router,
@@ -351,6 +352,7 @@ app.include_router(health_router)
 app.include_router(csp_router)
 app.include_router(seo_router)
 app.include_router(og_router)
+app.include_router(stats_router)
 app.include_router(styles_router)
 app.include_router(hands_router)
 app.include_router(aggregates_router)

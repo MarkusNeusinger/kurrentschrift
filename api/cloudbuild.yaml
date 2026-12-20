@@ -68,6 +68,16 @@ substitutions:
   # no one and only the X-Admin-Token fallback (ADMIN_TOKEN secret) is active,
   # so an empty value never locks admin out.
   _ADMIN_ALLOWED_EMAILS: ""
+  # `<project>.<dataset>` of the machine-read views; the statistics read
+  # `_AllLogs` of the linked log dataset `<this>_logs`
+  # (api/machine_reads_query.py). Not a secret, so the default lives HERE and
+  # no trigger has to carry it (statistics plan §9 S9); it rides in
+  # `--set-env-vars` below, which replaces every plain variable on each deploy,
+  # so a value set on the service by hand would be gone after the next one.
+  # Until the runtime account may read the dataset (plan §9 S6, S8), the
+  # machine-reader tile answers `unavailable`; empty it to answer
+  # `not_configured` instead.
+  _MACHINE_READS_DATASET: "kurrentschrift.machine_reads"
 
 steps:
   - name: "gcr.io/cloud-builders/docker"
@@ -156,7 +166,7 @@ steps:
       - "--update-secrets=DATABASE_URL=DATABASE_URL:latest,ADMIN_TOKEN=ADMIN_TOKEN:latest,CF_ACCESS_TEAM_DOMAIN=CF_ACCESS_TEAM_DOMAIN:latest,CF_ACCESS_AUD=CF_ACCESS_AUD:latest,SEO_HOP_SECRET=SEO_HOP_SECRET:latest"
       - "--execution-environment=gen2"
       # ^|^ alt delimiter: ADMIN_ALLOWED_EMAILS_RAW contains @ and may contain ,
-      - "--set-env-vars=^|^ENVIRONMENT=production|ADMIN_ALLOWED_EMAILS_RAW=${_ADMIN_ALLOWED_EMAILS}"
+      - "--set-env-vars=^|^ENVIRONMENT=production|ADMIN_ALLOWED_EMAILS_RAW=${_ADMIN_ALLOWED_EMAILS}|MACHINE_READS_DATASET=${_MACHINE_READS_DATASET}"
       - "--cpu-throttling"
       # 30, not 15: with _MAX_INSTANCES=1 this limit is the whole capacity —
       # see the note at _MAX_INSTANCES.
