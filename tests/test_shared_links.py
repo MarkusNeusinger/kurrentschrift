@@ -30,11 +30,21 @@ from api import shared_links
 from api.analytics import detect_ai_agent
 from api.machine_reads import OG_ROUTES, Route, route_of
 from api.routers import og
-from api.shared_links import HEAD_SCOPE_KEY, OG_PAGES, OTHER, SHARE_PLATFORMS, fetch_facts, record_share, share_platform
+from api.shared_links import (
+    HEAD_SCOPE_KEY,
+    OG_PAGES,
+    OTHER,
+    SHARE_PLATFORMS,
+    SHARE_TOKENS,
+    fetch_facts,
+    record_share,
+    share_platform,
+)
 from core.config import settings
 from core.database import LinkShare, LinkShareRepository
 from core.database.models import SHARE_PAGES, SHARE_SOURCES
 from tests.api_harness import Harness
+from tests.test_app_crawler_path import is_bot
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,6 +55,11 @@ EDGE = {"X-Origin-Secret": ORIGIN_SECRET}
 SLACK = "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)"
 BROWSER = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0 Safari/537.36"
 RUN_APP = "kurrentschrift-api-661695800706.europe-west4.run.app"
+
+IMAGE_ONLY_TOKENS = frozenset({"slack-imgproxy", "github-camo"})
+"""Share tokens that only ever fetch the image, never the page: Slack's image proxy (the page itself is read by
+Slackbot-LinkExpanding) and GitHub's camo proxy (an image embedded in Markdown). They need no prerendered page, so
+they are exempt from the `$is_bot` check."""
 
 PENDING_ROUTES = {"statistik": "/statistik"}
 """Page keys whose route `app/src/routes/paths.ts` does not have yet. `/statistik` arrives with PR 7 (the page);
@@ -548,6 +563,15 @@ class TestTheRoute:
         await _settle()
         counted.assert_not_called()
 
+    async def test_the_daily_monitor_probe_sees_an_image_and_counts_nothing(self, api: Harness, counted, production):
+        """`bot-serving-check.yml` probes the live card as a HEAD with a plain browser UA: it must read 200
+        `image/png` from the headers alone and leave no share behind."""
+        head = await api.client.request("HEAD", "/og/home.png", headers={**EDGE, "User-Agent": BROWSER})
+        assert head.status == 200
+        assert head.headers.get("content-type", "").startswith("image/png")
+        await _settle()
+        counted.assert_not_called()
+
     async def test_a_counting_failure_never_changes_the_image(self, api: Harness, production, _card) -> None:
         with patch.object(shared_links, "share_platform", side_effect=RuntimeError("boom")):
             res = await api.client.request("GET", "/og/home.png", headers={**EDGE, "User-Agent": SLACK})
@@ -658,3 +682,33 @@ class TestOneListOfPages:
         without_preview = {"/impressum"}
         missing = set(_paths_ts_routes().values()) - set(OG_PAGES.values()) - without_preview
         assert not missing, f"public routes without a /og key: {sorted(missing)}"
+
+    def test_the_prerender_twin_is_the_same_table(self) -> None:
+        """`OG_PAGES` in `app/src/lib/seo/prerender.ts` picks each prerendered page's `og:image` key: same keys,
+        same routes, same order — a key the app links but the API does not serve would preview a 404."""
+        text = (ROOT / "app" / "src" / "lib" / "seo" / "prerender.ts").read_text(encoding="utf-8")
+        block = re.search(r"^export const OG_PAGES = \{\n(.*?)^\} as const;", text, flags=re.MULTILINE | re.DOTALL)
+        assert block, "OG_PAGES not found in prerender.ts — has its shape changed?"
+        assert re.findall(r"^  (\w+): '(/[^']*)',$", block.group(1), flags=re.MULTILINE) == list(OG_PAGES.items())
+
+    @pytest.mark.parametrize(
+        "token", [token for token, _ in SHARE_TOKENS if token not in IMAGE_ONLY_TOKENS] + ["whatsapp"]
+    )
+    def test_every_page_reading_share_platform_gets_the_prerendered_page(self, token: str) -> None:
+        """A share platform outside nginx's `$is_bot` reads the SPA shell, whose `og:image` is always `home` — every
+        share of a deeper page would be counted as a share of the landing page. The map is anyplot's verbatim, so a
+        failure here is fixed in both repos, never here alone."""
+        assert is_bot(f"Mozilla/5.0 (compatible; {token}/1.0)") == "1", f"{token!r} is not in $is_bot"
+
+    def test_imessage_gets_the_prerendered_page(self) -> None:
+        assert is_bot("Mozilla/5.0 (Macintosh) facebookexternalhit/1.1 Facebot Twitterbot/1.0") == "1"
+
+    def test_image_only_tokens_are_share_tokens(self) -> None:
+        """The exemption list names real rows, so a renamed token cannot slip out of the check above."""
+        assert IMAGE_ONLY_TOKENS <= {token for token, _ in SHARE_TOKENS}
+
+    def test_the_spa_shell_previews_home_on_the_api_host(self) -> None:
+        """`app/index.html` is what a preview fetcher outside `$is_bot` reads: home's counted card, never the apex."""
+        html = (ROOT / "app" / "index.html").read_text(encoding="utf-8")
+        images = re.findall(r'<meta (?:property="og:image"|name="twitter:image") content="([^"]*)"', html)
+        assert images == ["https://api.kurrentschrift.ink/og/home.png"] * 2

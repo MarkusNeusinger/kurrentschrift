@@ -32,6 +32,10 @@ import {
   escapeHtml,
   KENNWERTE_LEGEND,
   kennwerte,
+  LEGACY_OG_IMAGE,
+  OG_PAGES,
+  type OgPage,
+  ogImageFor,
   ORIGIN,
   PAGES,
   PRERENDER_MARKER,
@@ -122,6 +126,26 @@ describe('crawler prerender', () => {
       expect(html).toContain('gesondert vorbehalten');
       expect(html).toContain('<html lang="de">');
     }
+  });
+
+  it('previews every keyed page with its own counted card on the API host, the rest with the legacy card', () => {
+    // The key table itself is pinned against api/shared_links.py by
+    // tests/test_shared_links.py; this checks the head actually uses it.
+    const keyed = new Set<string>(Object.values(OG_PAGES));
+    for (const spec of PAGES) {
+      const html = rendered.get(spec.file)!;
+      const key = (Object.keys(OG_PAGES) as OgPage[]).find((k) => OG_PAGES[k] === spec.route);
+      const image = key ? `${PUBLIC_API}/og/${key}.png` : `${ORIGIN}/og.png`;
+      expect(key !== undefined, `${spec.file}: keyed`).toBe(spec.route !== null && keyed.has(spec.route));
+      expect(html, spec.file).toContain(`<meta property="og:image" content="${image}">`);
+      expect(html, spec.file).toContain(`<meta name="twitter:image" content="${image}">`);
+    }
+    // Only the Impressum and the 404 stay on the uncounted apex card — the
+    // counter's key list leaves them out on purpose (statistik-seite.md §5).
+    expect(PAGES.filter((s) => ogImageFor(s.route) === LEGACY_OG_IMAGE).map((s) => s.file)).toEqual([
+      'impressum.html',
+      '404.html',
+    ]);
   });
 
   it('restates the API host and public source the SPA uses', () => {

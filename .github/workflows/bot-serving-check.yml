@@ -50,8 +50,9 @@ jobs:
     runs-on: ubuntu-latest
     # 32 check calls (11 pages + 15 crawler UAs + 4 machine files + 2 human
     # controls) x (--retry 2 -> up to 3 attempts x --max-time 30) can reach
-    # ~48 min worst-case, plus the retried /_health gate probe (90s) and three
-    # non-retried probes (charset, trailing slash, og.png — 30s each); 57 leaves
+    # ~48 min worst-case, plus the retried /_health gate probe (90s) and four
+    # non-retried probes (charset, trailing slash, og.png, the API's
+    # /og/home.png — 30s each); 57 leaves
     # room to report a clean failure rather than dying to the job timeout, which
     # reports nothing useful. Recompute this when adding checks: the ceiling is
     # check calls x 90s, plus margin. The page sweep grows with app/prerender/,
@@ -83,6 +84,8 @@ jobs:
           # Cloud Run origin of the kurrentschrift-app service (see header
           # comment for why not https://kurrentschrift.ink).
           ORIGIN="https://kurrentschrift-app-661695800706.europe-west4.run.app"
+          # The API service's origin, for the one probe of the preview card.
+          API_ORIGIN="https://kurrentschrift-api-661695800706.europe-west4.run.app"
           GOOGLEBOT="Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
           TWITTERBOT="Twitterbot/1.0"
           CLAUDEBOT="Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)"
@@ -249,6 +252,20 @@ jobs:
           case "$code" in
             "200 image/png"*) echo "OK: og.png served as image to a preview bot" ;;
             *) echo "::error::og.png for a preview bot: $code (expected 200 image/png)"; fail=1 ;;
+          esac
+          # Since stats PR 4b every page's og:image is the API's counted card,
+          # /og/{key}.png (app/src/lib/seo/prerender.ts OG_PAGES), so a broken
+          # route there blanks every new preview. Probed on the API's Cloud Run
+          # origin for the same reason as above, with the same secret (the API
+          # gate checks the one Secret Manager value). A HEAD with a plain
+          # browser UA on purpose: a HEAD counts no share and writes no
+          # machine-read line (api/shared_links.py), so the monitor never adds
+          # to the numbers it exists to keep honest — tests/test_shared_links.py
+          # pins that this exact probe reads 200 image/png and counts nothing.
+          code=$(curl -sS --max-time 30 --head "${HDR[@]}" -A "$HUMAN" -o /dev/null -w '%{http_code} %{content_type}' "$API_ORIGIN/og/home.png") || code="000"
+          case "$code" in
+            "200 image/png"*) echo "OK: /og/home.png served as image by the API" ;;
+            *) echo "::error::/og/home.png on the API: $code (expected 200 image/png)"; fail=1 ;;
           esac
 
           # llms.txt carries UTF-8 punctuation; without an explicit charset a

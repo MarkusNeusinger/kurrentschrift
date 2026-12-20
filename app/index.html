@@ -88,7 +88,10 @@
     <!-- Static SEO defaults (home / no-JS crawlers). usePageMeta overrides
          title, description, canonical and the og/twitter title+description+url
          per route at runtime. og:image stays absolute and route-independent so
-         link previews (which never run JS) always get the card. -->
+         link previews (which never run JS) always get the card: home's on the
+         API host, where the fetch counts as a share (api/shared_links.py) —
+         a mapped preview bot gets its page's own key from the prerender
+         instead (OG_PAGES in src/lib/seo/prerender.ts). -->
     <link rel="canonical" href="https://kurrentschrift.ink/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="kurrentschrift.ink" />
@@ -96,14 +99,14 @@
     <meta property="og:url" content="https://kurrentschrift.ink/" />
     <meta property="og:title" content="kurrentschrift.ink — deutsche Kurrent &amp; Sütterlin lesen und schreiben" />
     <meta property="og:description" content="Alte deutsche Schrift lesen und schreiben lernen: Kurrent, Sütterlin, Offenbacher — Quiz, Schreibtafel, Übungsblatt und eine Feder, die live schreibt." />
-    <meta property="og:image" content="https://kurrentschrift.ink/og.png" />
+    <meta property="og:image" content="https://api.kurrentschrift.ink/og/home.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Das Wort „Kurrentſchrift“, von der Synthese-Engine in Sütterlin geschrieben, über dem Satz „Alte Briefe wieder lesen — und selbst zur Feder greifen“" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="kurrentschrift.ink — deutsche Kurrent &amp; Sütterlin lesen und schreiben" />
     <meta name="twitter:description" content="Alte deutsche Schrift lesen und schreiben lernen: Kurrent, Sütterlin, Offenbacher — Quiz, Schreibtafel, Übungsblatt und eine Feder, die live schreibt." />
-    <meta name="twitter:image" content="https://kurrentschrift.ink/og.png" />
+    <meta name="twitter:image" content="https://api.kurrentschrift.ink/og/home.png" />
     <meta name="twitter:image:alt" content="Das Wort „Kurrentſchrift“, von der Synthese-Engine in Sütterlin geschrieben, über dem Satz „Alte Briefe wieder lesen — und selbst zur Feder greifen“" />
 
     <!-- Structured data: one static, minimal WebSite node with the site owner

@@ -1,6 +1,6 @@
 # Statistik-Seite — geteilte Links, Maschinenleser mit Cloudflare-Urteil, engagierte Besuche
 
-> **Status (2026-12-19): teil-umgesetzt.** Gebaut ist PR 1, der
+> **Status (2026-12-20): teil-umgesetzt.** Gebaut ist PR 1, der
 > Besucher-Tracker (§6, §10): Seitenaufruf von Hand an einer Stelle,
 > `stayed_10s`, nichts auf `/admin*`, `page_not_found` entfernt. Gebaut
 > ist auch PR 2, der Sprung-Weg (§3, §10): nginx schickt Urteils-Kopie,
@@ -11,8 +11,9 @@
 > inhaltsfreie Zeile, die Views liegen in `api/telemetry/views/`, die
 > Bot-Site ist im Code stillgelegt. Gebaut ist auch PR 4a, die API-Hälfte
 > der geteilten Links (§5, §10): `GET /og/{page}.png`, die Tabelle
-> `link_shares` (Migration `0033`) und `api/shared_links.py`; gezählt wird
-> erst, wenn PR 4b `og:image` auf diese URLs stellt. Alles andere fehlt
+> `link_shares` (Migration `0033`) und `api/shared_links.py`. Gebaut ist
+> auch PR 4b, die App-Hälfte (2026-12-20): `og:image` zeigt je Seite auf
+> diese URLs, der Teilungs-Satz steht im Impressum. Alles andere fehlt
 > noch: keine Lese-Route, keine Seite. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
@@ -448,9 +449,11 @@ Bild-Abruf schreibt zusätzlich seine Maschinenlese-Zeile (`surface=og`,
   kanonische Route aus `app/src/routes/paths.ts` zu (`vergleichen` →
   `/lesen/vergleichen`, `uebungsblatt` → `/schreiben/uebungsblatt`, die
   übrigen → `/<name>`, `home` → `/`), und ein Test hält Tabelle und
-  `paths.ts` gleich; `prerender.ts` nimmt den Schlüssel aus derselben
-  Zuordnung. Jede Seite liefert vorerst dieselben Bytes
-  (`og.png` ins API-Image, `api/Dockerfile`), mit `Cache-Control:
+  `paths.ts` gleich; `prerender.ts` führt dieselbe Zuordnung als von Hand
+  gepflegten Zwilling `OG_PAGES`, den `tests/test_shared_links.py` gegen die
+  Python-Tabelle hält (Schlüssel, Routen, Reihenfolge). Jede Seite liefert
+  vorerst dieselben Bytes (`og.png` ins API-Image, `api/Dockerfile`), mit
+  `Cache-Control:
   private, no-store` wie `/seo-proxy` — nicht anyplots `max-age=300`, und
   auch nicht `no-cache`: Cloudflare cacht den API-Host per Regel
   (`docs/reference/frontend-stack.md`, Abschnitt zum Edge-Cache), und bei
@@ -460,11 +463,14 @@ Bild-Abruf schreibt zusätzlich seine Maschinenlese-Zeile (`surface=og`,
   Unbekannte Seite → 404, ungezählt.
 - Die URL ist **absolut und auf dem API-Host**:
   `https://api.kurrentschrift.ink/og/{page}.png` in `prerender.ts`
-  (`OG_IMAGE`, je Seite) und in `app/index.html` (`og:image`,
-  `twitter:image` → `home`). Auf dem Apex träfe `/og/*.png` die
-  Regex-Location für statische Endungen in `app/nginx.conf` (404), und
+  (`ogImageFor(route)` über `OG_PAGES` und `ogImageUrl`, je Seite) und in
+  `app/index.html` (`og:image`, `twitter:image` → `home`). Auf dem Apex
+  träfe `/og/*.png` die Regex-Location für statische Endungen in
+  `app/nginx.conf` (404), und
   jeder Umweg über nginx verlöre das Urteil. `/og.png` bleibt aus nginx
-  erreichbar (alte Vorschauen).
+  erreichbar (alte Vorschauen) und ist das Bild der beiden Seiten ohne
+  Schlüssel, Impressum und 404 — mit dem Schlüssel `home` zählten ihre
+  Teilungen als Teilungen der Startseite (PR 4b).
 - `api/shared_links.py` als Port von anyplot: `SHARE_TOKENS`,
   `share_platform` (WhatsApp vs. `whatsapp-lite`, iMessage, `other`),
   `record_share`, Schreibgrenzen (zwei Pool-Verbindungen, Rückstau 256,
@@ -676,7 +682,7 @@ prerender` im selben Push. Neue Schlüssel brauchen ihre Zeile in
   den bestätigt hat, der er zu sein behauptet. Diese Zeilen liegen bei
   Google Cloud in den Niederlanden und werden nach zehn Jahren gelöscht.
   Teilt jemand einen Link auf diese Seite in einem Messenger oder sozialen
-  Netz, holt dieser Dienst ein Vorschaubild; gezählt wird je Tag, Dienst und
+  Netz, wird ein Vorschaubild abgerufen; gezählt wird je Tag, Dienst und
   Seite, ebenfalls mit Cloudflares Urteil, in der Datenbank und ohne Frist.
   In keiner dieser Zahlen steckt eine Person."
 - **`analyticsBeforeLink`** (mit PR 1) — „Und gezählt wird, was sich ohne
@@ -888,6 +894,38 @@ Status-Nachzug hier.
    `/verify-migrations` (Kette, `alembic check` ohne Drift, Rundweg).
    Offen: Deploy (der Migrate-Job läuft `0033` gegen die geteilte DB),
    dann 4b, dann `cf-cache-status` messen.
+   **4b gebaut (2026-12-20)**, nachdem 4a live war (`/og/{page}.png`
+   antwortete 200 `image/png`, `private, no-store`). `prerender.ts` führt
+   `OG_PAGES` als TS-Zwilling der Python-Tabelle (wörtliche Routen, damit
+   `tests/test_shared_links.py` das Objekt als Text lesen und Schlüssel,
+   Routen und Reihenfolge gleichhalten kann; die Python-Tabelle hält
+   weiterhin `paths.ts`); jede vorgerenderte Seite nimmt ihr `og:image`
+   und `twitter:image` über `ogImageFor(route)` aus ihr, `index.html` zeigt
+   auf `home` (derselbe Test pinnt beide Zeilen). Abweichung vom Plan:
+   **Impressum und 404** haben keinen Schlüssel und behalten das ungezählte
+   `/og.png` des Apex, statt die Karte von `home` zu leihen — sonst stünde
+   eine geteilte Impressums-Seite in „Meistgeteilt" als Startseite (§5).
+   Die SPA setzt `og:image` zur Laufzeit nicht (`usePageMeta` nur Titel,
+   Beschreibung, URL), dort war nichts nachzuziehen. Der Teilungs-Satz steht
+   im `data`-Absatz vor dem Schlusssatz (§8.2), `lastUpdated` war schon
+   Dezember 2026. Weil sich der Kopf jeder vorgerenderten Seite ändert,
+   verlangte die Lastmod-Wache alle zehn `<lastmod>` in `sitemap.xml`
+   neu. Die Anker `zaehlung`/`geteilte-links` bleiben für PR 7, der die
+   Kacheln baut, die darauf verlinken. Im Satz heißt es „wird ein
+   Vorschaubild abgerufen", nicht „holt dieser Dienst": bei WhatsApp,
+   Signal und Viber holt es das Telefon des Absenders. Aus dem Review:
+   `bot-serving-check.yml` prüft täglich zusätzlich `/og/home.png` am
+   Cloud-Run-Origin der API, als HEAD mit Browser-Kennung, damit die Probe
+   keine Teilung und keine Zeile schreibt (ein Test pinnt 200 `image/png`
+   ohne Zählung); und ein Test hält jedes Teilungs-Token, das die Seite
+   liest, in `$is_bot` (ausgenommen die reinen Bild-Abrufer
+   `slack-imgproxy` und `github-camo`) — ein Dienst außerhalb bekäme die
+   SPA-Hülle und zählte jede Teilung als `home`. Heute fehlt keines. CSP und
+   `crawler-richtlinie.md` brauchten nichts.
+   Geprüft: `tests/test_shared_links.py`, `prerender.test.ts`, Build,
+   Playwright gegen den Build. Offen: `cf-cache-status` auf
+   `/og/home.png` nach dem App-Deploy messen und eine erste echte
+   Teilung in `link_shares` sehen.
 5. **Lese-API für Maschinen und Teilungen** (nach S8) —
    `api/machine_reads_query.py` + REST-Client, `/stats/machine-readers`,
    `/stats/shared-links`, `/stats/detail` (Admin), `STATS_CACHE` nur auf

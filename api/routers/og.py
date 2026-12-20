@@ -3,7 +3,8 @@
 A messenger or a social network that shows a preview of a shared link fetches the page's og:image. Served from the
 API host rather than the site's nginx, because only here does the fetch reach code that can count it with the
 edge's verdict (docs/proposals/statistik-seite.md §5; any detour through nginx would lose the verdict, and on the
-apex `/og/*.png` would hit nginx's static-file location). PR 4b points `og:image` at these URLs.
+apex `/og/*.png` would hit nginx's static-file location). Since PR 4b the app's `og:image` points here: each
+prerendered page at its own key (`OG_PAGES` in `app/src/lib/seo/prerender.ts`), the SPA shell at `home`.
 
 `page` is a key from a closed list (`api.shared_links.OG_PAGES`), never a path; an unknown key is a 404 and counts
 nothing. Every page serves the same card for now (`app/public/og.png`, shipped in the image by api/Dockerfile).
