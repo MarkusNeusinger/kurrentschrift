@@ -13,8 +13,13 @@
 > der geteilten Links (§5, §10): `GET /og/{page}.png`, die Tabelle
 > `link_shares` (Migration `0033`) und `api/shared_links.py`. Gebaut ist
 > auch PR 4b, die App-Hälfte (2026-12-20): `og:image` zeigt je Seite auf
-> diese URLs, der Teilungs-Satz steht im Impressum. Alles andere fehlt
-> noch: keine Lese-Route, keine Seite. **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
+> diese URLs, der Teilungs-Satz steht im Impressum. Gebaut ist auch PR 5,
+> die Lese-API für Maschinen und Teilungen (2026-12-20): öffentlich
+> `GET /stats/machine-readers` und `GET /stats/shared-links`, für den
+> Eigner `GET /stats/detail`, BigQuery über den REST-Weg
+> (`api/machine_reads_query.py`), der Prozess-Cache mit negativer
+> Kurz-Speicherung (`api/stats_cache.py`). Alles andere fehlt noch: keine
+> Besuche-Route (PR 6), keine Seite (PR 7). **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
 > kann … gesichert / nicht gesichert über Cloudflare … und das mit den aktiv
@@ -735,9 +740,9 @@ Laufzeit-Account `kurrentschrift-runtime@kurrentschrift.iam.gserviceaccount.com`
 | S3 | Secret `SEO_HOP_SECRET` (Zufallswert, nie mit `echo`) in Secret Manager anlegen und dem Laufzeit-Account `secretAccessor` geben — mehr nicht: an die Dienste hängen ihn `--update-secrets` in `app/cloudbuild.yaml` (PR 2) und `api/cloudbuild.yaml` (PR 3), nie ein manuelles `gcloud run services update` (klont den unbeförderten Kandidaten). Nicht das Origin-Geheimnis (§3 Teil 3). **Formprüfung vor dem Deploy von PR 2**, die nur Zahlen druckt: `gcloud secrets versions access latest --secret=SEO_HOP_SECRET --project=kurrentschrift \| grep -cE '^[0-9a-f]{64}$'` → `1` (genau 64 Hex-Zeichen, nichts, was das Template bräche), und dasselbe mit `\| wc -c` → `64` (kein Zeilenumbruch, der den Header zerbräche). Sonst eine neue Version, ohne Umbruch, und die alte deaktivieren | Secret Manager, IAM | vor PR 2 — ein Deploy mit fehlendem Secret scheitert, einer mit falsch geformtem schickt einen kaputten Beweis |
 | S4 | Apex-Worker aus der gespiegelten `.js` neu deployen (vier Header-Löschungen: `X-Verified-Bot-Category` und die drei `X-Prerender-*`) | Cloudflare Workers | direkt nach PR 2 |
 | S5 | ~~Historie von `bots.kurrentschrift.ink` als CSV exportieren~~ — **entfällt** (Eigner, 2026-12-19): die Historie wird ohne Export aufgegeben | plausible.io | — |
-| S6 | BigQuery-API im Projekt aktivieren; `roles/bigquery.jobUser` für den Laufzeit-Account (anyplots Account hatte die Rolle schon, dieser vermutlich nicht) | GCP | vor PR 3 |
+| S6 | BigQuery-API im Projekt aktivieren; `roles/bigquery.jobUser` für den Laufzeit-Account (anyplots Account hatte die Rolle schon, dieser vermutlich nicht). **Erledigt** (Eigner) | GCP | vor PR 3 |
 | S7 | Log-Bucket `machine-reads` (`europe-west4`, `--retention-days=3650`, `--enable-analytics`, ohne `--locked`, damit die Aufbewahrung änderbar bleibt), Senke `machine-reads` mit dem Filter aus §4, Ausschluss auf `_Default` | Cloud Logging | **vor dem Merge von PR 3** — eine Zeile vor der Senke landet 30 Tage in `_Default` und nie in BigQuery |
-| S8 | Bucket verknüpfen (`gcloud logging links create machine_reads_logs --bucket=machine-reads --location=europe-west4 --project=kurrentschrift` → `kurrentschrift.machine_reads_logs`), Views-Dataset `kurrentschrift:machine_reads` anlegen, `api/telemetry/views/0*.sql` ausführen, `READER` für den Laufzeit-Account auf beiden Datasets (Zugriffsliste per `bq show` → bearbeiten → `bq update --source`; vorher sichern) | BigQuery | nach dem Merge von PR 3, vor PR 5 |
+| S8 | Bucket verknüpfen (`gcloud logging links create machine_reads_logs --bucket=machine-reads --location=europe-west4 --project=kurrentschrift` → `kurrentschrift.machine_reads_logs`), Views-Dataset `kurrentschrift:machine_reads` anlegen, `api/telemetry/views/0*.sql` ausführen, `READER` für den Laufzeit-Account auf beiden Datasets (Zugriffsliste per `bq show` → bearbeiten → `bq update --source`; vorher sichern). **Erledigt am 2026-12-19** (Eigner): `machine_reads_logs` verknüpft, `READER` auf beiden Datasets, Views `reads` und `daily` angelegt | BigQuery | nach dem Merge von PR 3, vor PR 5 |
 | S9 | **entfällt** — der Dataset-Name ist kein Geheimnis: PR 5 setzt `_MACHINE_READS_DATASET: kurrentschrift.machine_reads` als Vorgabe in die Substitutionen von `api/cloudbuild.yaml`, kein Trigger-Eingriff. Die Nummer bleibt frei, damit S10–S13 ihre Namen behalten | — | — |
 | S10 | Bot-Site löschen — unumkehrbar, darum vorher prüfen, dass es wirklich `bots.kurrentschrift.ink` ist und nicht `kurrentschrift.ink` (ein CSV-Export entfällt, S5). Vorher in der Site nachsehen, dass seit dem Deploy von PR 3 kein `bot_fetch`/`asset_fetch` mehr ankommt | plausible.io | nach dem Deploy von PR 3 |
 | S11 | Plausible: Ziel `stayed_10s`, Eigenschaften `input`, `actions`; `page_not_found` + `path`/`source` löschen, sobald nichts mehr ankommt; Site-Zeitzone ablesen | plausible.io | nach PR 1 |
@@ -934,6 +939,109 @@ Status-Nachzug hier.
    `api/cloudbuild.yaml`.
    Prüft: Port von anyplots `test_machine_reads_query.py`, `/verify-api`,
    `test_api_public_surface.py`.
+   **Gebaut (2026-12-20).** `api/machine_reads_query.py` (Port: `public_sql`,
+   `detail_sql`, `read_public`, `read_detail`, der REST-Client
+   `BigQueryRest` mit `decode_rows`, `DATASET_PATTERN`, `query_client`),
+   `api/routers/stats.py`, die Lese-Hälfte in `api/shared_links.py`
+   (`public_numbers`, `detail_numbers` über EINE Abfrage
+   `LinkShareRepository.window`), `STATS_CACHE` in `api/http.py`,
+   `machine_reads_dataset` in `core/config.py`, `_MACHINE_READS_DATASET` mit
+   der Vorgabe `kurrentschrift.machine_reads` in der `--set-env-vars`-Zeile;
+   `google-auth` und `requests` stehen ausdrücklich in `pyproject.toml`.
+   **Gleich wie die Views, gepinnt:** die Abfragen deduplizieren wie
+   `01_reads.sql` (je `line_id` nginx' Zeile zuerst, dann die früheste —
+   anyplot nimmt nur die früheste), ein Test liest die `QUALIFY`-Klausel aus
+   der View und vergleicht sie mit `DEDUP_PARTITION`/`DEDUP_ORDER`; `SERVED`
+   ist der `served`-Ausdruck von `02_daily.sql`, die öffentlichen Flächen
+   `page` · `shell` · `asset` sind die, die deren Kopf nennt; `og` kommt in
+   der öffentlichen Abfrage nicht vor (Test, aus dem Review von PR 4a).
+   Damit ein Sprung über den Fensteranfang so zählt wie in der View, liest
+   die Deduplizierung einen Tag mehr (`DEDUP_MARGIN`; eine unter
+   `--cpu-throttling` eingereihte API-Zeile kann Stunden nach nginx' Zeile
+   landen) und das Fenster wird erst danach geschnitten, an beiden Enden:
+   `@since` bis ausschließlich `@until` (Beginn des nächsten UTC-Tags), so
+   deckt jedes Feld einer Antwort dieselben Tage. Das ist eine begrenzte
+   Näherung an die View, die über den ganzen Bucket dedupliziert; der Tag
+   mehr kostet rund 4 % Scan, weiter Megabytes. Eine Zeile ohne Anbieter oder Art heißt
+   `unknown`, die Anbieter-Zeilen summieren sich so zu `requests`;
+   `synthetic` ist jede Zeile, die nicht `live` ist.
+   **Der BigQuery-Aufruf** läuft in `europe-west4` (Ort des Buckets) mit
+   `maximumBytesBilled` = 1 GiB: das Fenster scannt Megabytes, eine
+   Abfrage nahe an einem Gibibyte hieße verlorene Partitions-Beschneidung
+   und soll scheitern statt abrechnen. Eine zweite Ergebnisseite
+   (`pageToken`) wird als Fehler gemeldet statt still abgeschnitten; jeder
+   Thread hat seine eigene Session, so wartet keine Abfrage auf eine
+   andere. Die beiden Hälften des Admin-Details laufen nebeneinander.
+   **Der Prozess-Cache** `api/stats_cache.py` ist anyplots
+   `get_or_set_cache`, auf die wenigen Schlüssel verschmälert: eine Kachel
+   1 h, danach die alte Antwort sofort und EINE Erneuerung im Hintergrund,
+   nach 6 h verfallen; das Admin-Detail 600 s ohne Altphase; je Schlüssel
+   eine Abfrage zugleich, als eigene Aufgabe: ein kalter Abruf wartet
+   höchstens 5 s (`WAIT_S`) und antwortet dann `unavailable`, die Abfrage
+   läuft weiter und legt ihre Antwort für den nächsten ab — bei einer
+   Instanz mit 30 Plätzen hält so kein Abruf einen Platz für eine ganze
+   BigQuery-Zeitgrenze. Die Abfrage selbst ist auf 60 s begrenzt
+   (`FACTORY_TIMEOUT_S`): eine hängende wird aufgegeben, als Fehler gemerkt
+   und freigegeben, ein späterer Abruf versucht es neu. Beim Herunterfahren
+   nimmt `stats_cache.shutdown` vor `close_db()` keine Abfrage mehr an und
+   bricht die laufenden ab, damit keine späte Erneuerung die DB-Engine neu
+   öffnet. Ein Fehler wird 45 s gemerkt (`RETRY_AFTER_S`), eine
+   von BigQuery nicht fertig gewordene Abfrage 5 min (sie hat ihren Scan
+   schon abgerechnet); in der Zeit antwortet jeder Abruf `unavailable`
+   ohne neue Abfrage — auch nach einer gescheiterten
+   Hintergrund-Erneuerung, die alte Antwort bleibt dann stehen. Der UTC-Tag
+   steht nicht im Schlüssel, sondern an der Antwort: nach Mitternacht geht
+   die gestrige Antwort noch einmal sofort hinaus, und eine Erneuerung im
+   Hintergrund rechnet das neue Fenster — nach dem Tageswechsel kann die
+   Kachel also eine Weile das Fenster von gestern zeigen. Wie lange, hängt
+   an `--cpu-throttling`: nach der Antwort hat die Instanz kaum CPU, eine
+   Erneuerung kann erst mit einem späteren Abruf fertig werden. So gewollt
+   (stale-while-revalidate); begrenzt ist es durch das Verfallen nach 6 h.
+   **Antwort-Formen.** `/stats/machine-readers`: `status`, `days` (28),
+   `points` (je UTC-Tag `for_person`, `index_training`, `search`,
+   `unverified`), `totals` (dieselben vier), `generated_at`.
+   `/stats/shared-links`: `status`, `window_days` (28), `verified` (die
+   Hauptzahl), `unverified` (die Zeile daneben, nie hineingerechnet),
+   `days` (je UTC-Tag beide), `platforms` und `pages` (je `verified` und
+   daneben `unverified`, nie eine Summe; die Seite mit `route`; gelistet
+   nur, was mindestens einen verifizierten Abruf hat, geordnet nach ihm),
+   `generated_at`.
+   `/stats/detail?days=7|28` (`require_admin`): `machine_readers`
+   (Summen, `synthetic`, die Anbieter-Matrix je Anbieter und Art mit allen
+   sieben Flächen, 404 und den fünf häufigsten Routen als
+   `Fläche:Route Id`, je Tag auch `seo`, `preview`, `other`) und
+   `shared_links` (öffentliche Zahlen, `other`, `other_verified`,
+   `synthetic`, Zeilen je Seite, Plattform und Herkunft). Jede Hälfte
+   scheitert für sich. Ausführlich in `docs/reference/frontend-stack.md` §6.
+   **Abweichungen.** Von anyplot: die Teilungs-Hauptzahl zählt nur
+   verifizierte Abrufe (anyplot summiert), und Plattformen und Seiten
+   erscheinen nur mit einem verifizierten Abruf und nach ihm geordnet —
+   ein gefälschter Abruf ist immer unverifiziert und ändert so keine
+   öffentliche Zahl außer den unverifizierten (ein Test mit 10 000
+   gefälschten Abrufen pinnt das); reine Unverifiziert-Einträge stehen nur
+   im Admin-Detail. Das Admin-Fenster
+   ist 7/28 statt 7/30 (gleich dem öffentlichen); je Tag steht auch
+   `unverified`; ein Fehler wird kurz gemerkt (anyplot: nie). Ohne
+   Datenbank antwortet `/stats/shared-links` `not_configured` wie bei
+   anyplot, eine fehlende Tabelle `unavailable`. Die Maschinenlese-Zeile
+   nennt die beiden öffentlichen Routen `stats_machine_readers` und
+   `stats_shared_links` (Fläche `api`), `/stats/detail` wie jede
+   Admin-Route `other`. **Ein
+   Widerspruch im Plan:** die Verfallsregel (§7) will im Fall „noch kein
+   Urteil verdrahtet" eine neutrale Zeile „nach Anbieter: …", E4 legt die
+   Anbieter-Matrix aber ins Admin. PR 5 hält E4: öffentlich gibt es keine
+   Anbieter; die Kachel erkennt den Fall an `totals` (alle drei Publika
+   null, `unverified` größer null) und kann die Zahl neutral nennen — PR 7
+   entscheidet die Zeile, der Eigner gegebenenfalls die Weiche. Die
+   Draht-Typen in `app/src/lib/api/` kommen mit PR 7, der sie liest.
+   Geprüft: `tests/test_machine_reads_query.py`,
+   `tests/test_stats_cache.py`, `tests/test_api_stats.py`, die Lese-Fälle in
+   `tests/test_shared_links.py`, `test_api_public_surface.py` (zwei
+   öffentliche Routen, `/stats/detail` reserviert), `/verify-api` ohne
+   Datenbank und Dataset. S6 und S8 (Rechte des Laufzeit-Accounts, Views)
+   sind seit dem 2026-12-19 erledigt; offen ist nur, nach dem Deploy
+   einmal `/stats/machine-readers` und `/stats/detail` gegen Produktion zu
+   lesen.
 6. **Lese-API für Besuche** (nach S12) — `/stats/visitors` über die
    Stats-API v2, `ENGAGED_SINCE`, Secret in `--update-secrets`. Prüft: Port
    der neun anyplot-Fälle (`tests/test_api_stats.py`).

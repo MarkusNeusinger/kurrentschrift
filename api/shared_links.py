@@ -13,8 +13,10 @@ A user agent is whatever the client wrote, so a row also says whether Cloudflare
 bot it knows (`verified`), and where the fetch came from (`source`, `live` through the edge or `synthetic`). Both
 come from `api/verdict.py`: off the crawler hop only the edge's `X-Verified-Bot-Category` counts, and `live` needs
 the edge's `X-Origin-Secret` (plan §3 part 5). `verified` is a label, not a filter: WhatsApp and Signal fetch the
-preview from the sender's own phone, which no one can verify, so the public numbers (PR 5) count both and name the
-unverified part on a line of its own. Only `live` rows are ever shown in public.
+preview from the sender's own phone, which no one can verify, so the public numbers show both — the verified
+fetches as the main number, the unverified on a line of their own, never added in (`public_numbers`): anyone can
+send a messenger's user agent to `/og/*`, and a forged fetch may move only that side line. Only `live` rows are
+ever shown in public.
 
 Who fetched decides what the fetch is:
 
@@ -32,7 +34,8 @@ never delays or fails it.
 
 Ported from the sister project anyplot (`api/shared_links.py`, #13055/#13071/#13074): the platform table and the
 write bounds verbatim; one page key instead of anyplot's spec/language/library ids; `source` added to the key.
-The read half (the tile's numbers) comes with the stats API, PR 5.
+The read half — the tile's numbers (`GET /stats/shared-links`) and the owner's split (`GET /stats/detail`) — sits
+at the end of this module; unlike anyplot's, the public main number counts verified fetches only.
 """
 
 from __future__ import annotations
@@ -40,11 +43,15 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from datetime import UTC, date, datetime
+from collections.abc import Iterable
+from datetime import UTC, date, datetime, timedelta
+from typing import Literal
 
+from pydantic import BaseModel, Field
 from starlette.requests import Request
 
 from api.analytics import detect_ai_agent
+from api.machine_reads_query import Status, now_iso
 from api.verdict import Source, source_of, verified_category
 from core.config import settings
 from core.database import LinkShareRepository, get_db_context
@@ -263,3 +270,222 @@ async def settle(timeout: float = SETTLE_TIMEOUT_S) -> int:
         # Let the cancellations run their cleanup (the session's rollback) before the engine goes away.
         await asyncio.wait(unfinished, timeout=0.5)
     return len(unfinished)
+
+
+# --- Reading ------------------------------------------------------------------------------
+#
+# The public numbers (`GET /stats/shared-links`) and the owner's split (`GET /stats/detail`), both from one read of
+# the window's counters (`LinkShareRepository.window`). Public means: `live` rows of a named platform. Of those,
+# the verified fetches are the main number and the unverified ones a number of their own — never added in, because
+# a forged fetch is always unverified (plan §3, „Restrisiko"). `other` and `synthetic` are the owner's only.
+
+WINDOW_DAYS = 28
+"""The tile's window: today and the 27 UTC days before it, as the machine readers beside it."""
+DETAIL_WINDOWS = (7, 28)
+"""The windows of the owner's split, in days."""
+
+ShareRow = tuple[date, str, bool, str, str, int]
+"""(day, platform, verified, page, source, fetches), as `LinkShareRepository.window` answers."""
+
+
+class SharedLinksDay(BaseModel):
+    """One UTC day of the window: the public shares, verified and not."""
+
+    date: str
+    verified: int = Field(default=0, ge=0)
+    unverified: int = Field(default=0, ge=0)
+
+
+class SharedLinksPlatform(BaseModel):
+    """One platform's public shares over the window: its verified fetches and, apart, its unverified ones.
+
+    The unverified are not a verdict on the share — an app that fetches from the sender's phone is never verified —
+    but they are never added to the verified ones either.
+    """
+
+    platform: str
+    verified: int = Field(default=0, ge=0)
+    unverified: int = Field(default=0, ge=0)
+
+
+class SharedLinksPage(BaseModel):
+    """One page's public shares over the window, named by its key and its route („Meistgeteilt")."""
+
+    page: str
+    route: str
+    verified: int = Field(default=0, ge=0)
+    unverified: int = Field(default=0, ge=0)
+
+
+class SharedLinksResponse(BaseModel):
+    """The answer of `GET /stats/shared-links`: the `live` previews fetched by a named platform.
+
+    `verified` is the main number, `unverified` the line beside it; the two are never summed into one, here or in
+    an entry. `days` has one entry per UTC day of the window, oldest first, zeros included. `platforms` and `pages`
+    list only the ones with a verified share, by verified shares, then by name; an entry's `unverified` stands
+    beside, and an entry with unverified shares only is the owner's to see (`GET /stats/detail`). A forged fetch is
+    always unverified (the edge's verdict cannot be brought along), so however many there are, they change no
+    public number but the unverified ones: no main number, no entry, no order. `not_configured` without a database
+    and `unavailable` when it does not answer or the table is not there yet, both with zeros.
+    """
+
+    status: Status
+    window_days: int = WINDOW_DAYS
+    verified: int = Field(default=0, ge=0)
+    unverified: int = Field(default=0, ge=0)
+    days: list[SharedLinksDay] = Field(default_factory=list)
+    platforms: list[SharedLinksPlatform] = Field(default_factory=list)
+    pages: list[SharedLinksPage] = Field(default_factory=list)
+    generated_at: str = Field(default_factory=now_iso)
+
+
+class SharedLinksSplit(BaseModel):
+    """One page, platform and source of the owner's split, over the window."""
+
+    page: str
+    platform: str
+    source: Source
+    verified: int = Field(default=0, ge=0)
+    unverified: int = Field(default=0, ge=0)
+
+
+class SharedLinksDetail(BaseModel):
+    """The shares half of `GET /stats/detail?days=N`: everything the public numbers leave out, beside them.
+
+    `verified`/`unverified` are the public numbers of the window; `other` the `live` fetches of a client the
+    platform table does not name (`other_verified` of them verified: a verified fetcher there is a preview
+    platform the table does not know yet); `synthetic` every fetch off the edge, the probes first. `rows` splits
+    all of it by page, platform and source, most fetches first.
+    """
+
+    status: Status
+    window_days: int
+    verified: int = Field(default=0, ge=0)
+    unverified: int = Field(default=0, ge=0)
+    other: int = Field(default=0, ge=0)
+    other_verified: int = Field(default=0, ge=0)
+    synthetic: int = Field(default=0, ge=0)
+    rows: list[SharedLinksSplit] = Field(default_factory=list)
+    generated_at: str = Field(default_factory=now_iso)
+
+
+def window_start(today: date, days: int = WINDOW_DAYS) -> date:
+    """The first UTC day of the window of `days` that ends on `today`."""
+    return today - timedelta(days=days - 1)
+
+
+def _is_public(platform: str, source: str) -> bool:
+    return source == "live" and platform != OTHER
+
+
+def _ranked(totals: dict[str, list[int]]) -> list[tuple[str, int, int]]:
+    """(name, verified, unverified) of every name with a verified share, by verified shares, then by name.
+
+    The unverified count neither admits an entry nor orders one: that is what keeps a forged fetch out.
+    """
+    return sorted(
+        ((name, verified, unverified) for name, (verified, unverified) in totals.items() if verified > 0),
+        key=lambda item: (-item[1], item[0]),
+    )
+
+
+def public_numbers(rows: Iterable[ShareRow], *, today: date) -> SharedLinksResponse:
+    """The tile's numbers from the window's counters (rows outside the window are ignored)."""
+    since = window_start(today)
+    per_day = {since + timedelta(days=offset): [0, 0] for offset in range(WINDOW_DAYS)}
+    per_platform: dict[str, list[int]] = {}
+    per_page: dict[str, list[int]] = {}
+    for day, platform, verified, page, source, fetches in rows:
+        if day not in per_day or not _is_public(platform, source):
+            continue
+        slot = 0 if verified else 1
+        per_day[day][slot] += fetches
+        per_platform.setdefault(platform, [0, 0])[slot] += fetches
+        per_page.setdefault(page, [0, 0])[slot] += fetches
+    return SharedLinksResponse(
+        status="ok",
+        verified=sum(verified for verified, _ in per_day.values()),
+        unverified=sum(unverified for _, unverified in per_day.values()),
+        days=[
+            SharedLinksDay(date=day.isoformat(), verified=verified, unverified=unverified)
+            for day, (verified, unverified) in per_day.items()
+        ],
+        platforms=[
+            SharedLinksPlatform(platform=platform, verified=verified, unverified=unverified)
+            for platform, verified, unverified in _ranked(per_platform)
+        ],
+        # A page the CHECK knows but `OG_PAGES` no longer would have no route to name; none exists today.
+        pages=[
+            SharedLinksPage(page=page, route=OG_PAGES[page], verified=verified, unverified=unverified)
+            for page, verified, unverified in _ranked(per_page)
+            if page in OG_PAGES
+        ],
+    )
+
+
+def detail_numbers(rows: Iterable[ShareRow], *, today: date, days: int) -> SharedLinksDetail:
+    """The owner's split of the window's counters."""
+    if days not in DETAIL_WINDOWS:
+        raise ValueError("not a detail window")
+    since = window_start(today, days)
+    split: dict[tuple[str, str, str], list[int]] = {}
+    public = [0, 0]
+    other = [0, 0]
+    synthetic = 0
+    for day, platform, verified, page, source, fetches in rows:
+        if not since <= day <= today:
+            continue
+        slot = 0 if verified else 1
+        split.setdefault((page, platform, source), [0, 0])[slot] += fetches
+        if source != "live":
+            synthetic += fetches
+        elif platform == OTHER:
+            other[slot] += fetches
+        else:
+            public[slot] += fetches
+    return SharedLinksDetail(
+        status="ok",
+        window_days=days,
+        verified=public[0],
+        unverified=public[1],
+        other=sum(other),
+        other_verified=other[0],
+        synthetic=synthetic,
+        rows=[
+            SharedLinksSplit(page=page, platform=platform, source=source, verified=verified, unverified=unverified)
+            for (page, platform, source), (verified, unverified) in sorted(
+                split.items(), key=lambda item: (-sum(item[1]), item[0])
+            )
+        ],
+    )
+
+
+async def _window(since: date, until: date) -> list[ShareRow]:
+    async with get_db_context() as session:
+        return await LinkShareRepository(session).window(since, until)
+
+
+async def load_public(today: date | None = None) -> SharedLinksResponse:
+    """The public numbers through a session of their own (a kept answer is refreshed outside any request).
+
+    Raises when the database does not answer or the table is not there yet; the caller turns that into
+    `unavailable`.
+    """
+    until = today or datetime.now(UTC).date()
+    return public_numbers(await _window(window_start(until), until), today=until)
+
+
+async def load_detail(days: int, today: date | None = None) -> SharedLinksDetail:
+    """The owner's split through a session of its own; raises like `load_public`."""
+    until = today or datetime.now(UTC).date()
+    return detail_numbers(await _window(window_start(until, days), until), today=until, days=days)
+
+
+def empty_public(status: Literal["not_configured", "unavailable"]) -> SharedLinksResponse:
+    """The tile's answer without numbers."""
+    return SharedLinksResponse(status=status)
+
+
+def empty_detail(status: Literal["not_configured", "unavailable"], days: int) -> SharedLinksDetail:
+    """The owner's split without numbers."""
+    return SharedLinksDetail(status=status, window_days=days)

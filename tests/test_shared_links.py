@@ -18,7 +18,7 @@ import re
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
-from typing import get_args
+from typing import Any, get_args
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -36,7 +36,10 @@ from api.shared_links import (
     OTHER,
     SHARE_PLATFORMS,
     SHARE_TOKENS,
+    SharedLinksResponse,
+    detail_numbers,
     fetch_facts,
+    public_numbers,
     record_share,
     share_platform,
 )
@@ -448,10 +451,15 @@ class TestTheShutdown:
         async def close_db() -> None:
             order.append("close_db")
 
+        async def stats_shutdown() -> int:
+            order.append("stats_shutdown")
+            return 0
+
         with (
             patch.object(api_main, "is_db_configured", return_value=False),
             patch.object(api_main, "close_db", side_effect=close_db),
             patch.object(shared_links, "settle", side_effect=settle),
+            patch.object(api_main.stats_cache, "shutdown", side_effect=stats_shutdown),
             patch.object(machine_reads, "start_writer"),
             patch.object(machine_reads, "stop_writer", side_effect=stop_writer),
             patch.object(machine_reads, "SHUTDOWN_UNWRITTEN", 0),
@@ -460,9 +468,30 @@ class TestTheShutdown:
             manager = api_main.lifespan(api_main.app)
             await manager.__aenter__()
             await manager.__aexit__(None, None, None)
-        assert order == ["settle", "stop_writer", "close_db"]
+        # The statistics' queries are refused and cancelled before the DB closes: a late shared-links refresh
+        # would otherwise open a fresh engine through `get_db_context()`.
+        assert order == ["settle", "stats_shutdown", "stop_writer", "close_db"]
         assert "machine read lines not written at shutdown: 5" in caplog.text
         assert "share counts cancelled at shutdown: 3" in caplog.text
+
+    async def test_the_db_closes_even_when_the_stats_shutdown_raises(self) -> None:
+        import api.main as api_main
+        from api import machine_reads
+
+        with (
+            patch.object(api_main, "is_db_configured", return_value=False),
+            patch.object(api_main, "close_db", new_callable=AsyncMock) as close_db,
+            patch.object(shared_links, "settle", return_value=0),
+            patch.object(api_main.stats_cache, "shutdown", side_effect=RuntimeError("stats-failed")),
+            patch.object(machine_reads, "start_writer"),
+            patch.object(machine_reads, "stop_writer") as stop_writer,
+        ):
+            manager = api_main.lifespan(api_main.app)
+            await manager.__aenter__()
+            with pytest.raises(RuntimeError, match="stats-failed"):
+                await manager.__aexit__(None, None, None)
+        stop_writer.assert_called_once()
+        close_db.assert_awaited_once()
 
     async def test_the_db_closes_even_when_the_settle_raises(self) -> None:
         import api.main as api_main
@@ -712,3 +741,103 @@ class TestOneListOfPages:
         html = (ROOT / "app" / "index.html").read_text(encoding="utf-8")
         images = re.findall(r'<meta (?:property="og:image"|name="twitter:image") content="([^"]*)"', html)
         assert images == ["https://api.kurrentschrift.ink/og/home.png"] * 2
+
+
+class TestTheNumbers:
+    """The read half: the public numbers and the owner's split from the window's counters (pure, no database).
+
+    The binding rule from the review of PR 4a: an unverified fetch is shown apart and never in the main number, and
+    `other` and `synthetic` never reach the public answer."""
+
+    def test_an_unverified_fetch_never_reaches_the_main_number(self) -> None:
+        rows = [(TODAY, "whatsapp", False, "home", "live", 7), (TODAY, "slack", True, "home", "live", 1)]
+        numbers = public_numbers(rows, today=TODAY)
+        assert (numbers.verified, numbers.unverified) == (1, 7)
+        assert sum(day.verified for day in numbers.days) == 1
+
+    def test_a_forged_fetch_moves_only_the_side_line(self) -> None:
+        """A forged messenger fetch is always unverified (the edge's verdict cannot be brought along): 10,000 of
+        them — on a page and a platform of their own, and on ones a verified fetch already named — change no public
+        number but the unverified ones: no main number, no entry, no order."""
+        honest = [(TODAY, "slack", True, "lesen", "live", 2), (TODAY, "linkedin", True, "home", "live", 1)]
+        forged = [
+            *honest,
+            (TODAY, "whatsapp-lite", False, "quiz", "live", 5_000),
+            (TODAY, "linkedin", False, "home", "live", 5_000),
+        ]
+        before, after = public_numbers(honest, today=TODAY), public_numbers(forged, today=TODAY)
+        assert after.unverified == 10_000
+
+        def without_side_line(numbers: SharedLinksResponse) -> dict[str, Any]:
+            body = numbers.model_dump(exclude={"generated_at", "unverified"})
+            for entry in (*body["days"], *body["platforms"], *body["pages"]):
+                entry.pop("unverified")
+            return body
+
+        assert without_side_line(after) == without_side_line(before)
+        assert [page.page for page in after.pages] == ["lesen", "home"]
+        assert [platform.platform for platform in after.platforms] == ["slack", "linkedin"]
+
+    def test_an_entry_with_unverified_shares_only_is_not_listed(self) -> None:
+        numbers = public_numbers([(TODAY, "whatsapp", False, "tafel", "live", 3)], today=TODAY)
+        assert (numbers.verified, numbers.unverified, numbers.platforms, numbers.pages) == (0, 3, [], [])
+
+    def test_other_and_synthetic_stay_out_of_the_public_numbers(self) -> None:
+        rows = [(TODAY, OTHER, True, "home", "live", 4), (TODAY, "slack", True, "home", "synthetic", 5)]
+        numbers = public_numbers(rows, today=TODAY)
+        assert (numbers.verified, numbers.unverified, numbers.platforms, numbers.pages) == (0, 0, [], [])
+
+    def test_the_window_is_28_utc_days_ending_today(self) -> None:
+        rows = [
+            (date(2026, 11, 22), "slack", True, "home", "live", 9),
+            (date(2026, 11, 23), "slack", True, "home", "live", 1),
+        ]
+        numbers = public_numbers(rows, today=TODAY)
+        assert numbers.days[0].date == "2026-11-22" and len(numbers.days) == 28
+        assert numbers.verified == 10
+        numbers = public_numbers(rows, today=date(2026, 12, 20))
+        assert numbers.days[0].date == "2026-11-23" and numbers.verified == 1
+
+    def test_a_page_is_named_by_its_key_and_route(self) -> None:
+        numbers = public_numbers([(TODAY, "slack", True, "vergleichen", "live", 2)], today=TODAY)
+        assert [(page.page, page.route) for page in numbers.pages] == [("vergleichen", "/lesen/vergleichen")]
+
+    def test_the_owner_split_keeps_everything_apart(self) -> None:
+        rows = [
+            (TODAY, "slack", True, "home", "live", 3),
+            (TODAY, "whatsapp", False, "home", "live", 2),
+            (TODAY, OTHER, True, "lesen", "live", 4),
+            (TODAY, OTHER, False, "lesen", "live", 1),
+            (TODAY, "slack", True, "quiz", "synthetic", 5),
+            (date(2026, 12, 12), "slack", True, "home", "live", 100),
+        ]
+        detail = detail_numbers(rows, today=TODAY, days=7)
+        assert (detail.verified, detail.unverified, detail.other, detail.other_verified, detail.synthetic) == (
+            3,
+            2,
+            5,
+            4,
+            5,
+        )
+        assert [(row.page, row.platform, row.source, row.verified, row.unverified) for row in detail.rows] == [
+            ("lesen", OTHER, "live", 4, 1),
+            ("quiz", "slack", "synthetic", 5, 0),
+            ("home", "slack", "live", 3, 0),
+            ("home", "whatsapp", "live", 0, 2),
+        ]
+
+    def test_the_owner_split_has_two_windows(self) -> None:
+        with pytest.raises(ValueError):
+            detail_numbers([], today=TODAY, days=30)
+
+    async def test_the_repository_reads_the_window_with_both_ends(self, api: Harness) -> None:
+        async with api.session_maker() as session:
+            repository = LinkShareRepository(session)
+            for day in (date(2026, 11, 21), date(2026, 11, 22), TODAY, date(2026, 12, 20)):
+                await repository.count(day=day, platform="slack", verified=True, page="home", source="live")
+            await session.commit()
+            rows = await repository.window(date(2026, 11, 22), TODAY)
+        assert rows == [
+            (date(2026, 11, 22), "slack", True, "home", "live", 1),
+            (TODAY, "slack", True, "home", "live", 1),
+        ]

@@ -15,6 +15,7 @@ from api.routers.pairs import router as pairs_router
 from api.routers.quiz_words import router as quiz_words_router
 from api.routers.seo import router as seo_router
 from api.routers.sources import router as sources_router
+from api.routers.stats import router as stats_router
 from api.routers.styles import router as styles_router
 from api.routers.templates import router as templates_router
 from api.routers.word_samples import router as word_samples_router
@@ -39,6 +40,7 @@ __all__ = [
     "quiz_words_router",
     "seo_router",
     "sources_router",
+    "stats_router",
     "styles_router",
     "templates_router",
     "word_samples_router",

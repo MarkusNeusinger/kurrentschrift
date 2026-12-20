@@ -25,7 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 
-from api import machine_reads, shared_links  # noqa: E402
+from api import machine_reads, shared_links, stats_cache  # noqa: E402
 from api.body_bounds import BODY_BOUNDS  # noqa: E402
 from api.body_limit import BodyLimitMiddleware, rules_for  # noqa: E402
 from api.http import NO_STORE, no_query_string_body  # noqa: E402
@@ -47,6 +47,7 @@ from api.routers import (  # noqa: E402
     quiz_words_router,
     seo_router,
     sources_router,
+    stats_router,
     styles_router,
     templates_router,
     word_samples_router,
@@ -165,15 +166,23 @@ async def lifespan(_app: FastAPI):
             unsettled = await shared_links.settle()
         finally:
             try:
-                # Bounded (api/machine_reads.py STOP_TIMEOUT_S): a blocked stdout must not keep the DB open.
-                machine_reads.stop_writer()
+                # The same for the statistics' queries: a background refresh of the shared-links tile opens its own
+                # session. Refused and cancelled (bounded, api/stats_cache.py SHUTDOWN_TIMEOUT_S), never awaited
+                # to the end — a number lost at shutdown is computed again by the next instance.
+                await stats_cache.shutdown()
             finally:
-                await close_db()
-                # Reported only now, with the DB closed: a log write can block on the same stderr as the lines.
-                if machine_reads.SHUTDOWN_UNWRITTEN:
-                    logger.warning("machine read lines not written at shutdown: %d", machine_reads.SHUTDOWN_UNWRITTEN)
-                if unsettled:
-                    logger.warning("share counts cancelled at shutdown: %d", unsettled)
+                try:
+                    # Bounded (api/machine_reads.py STOP_TIMEOUT_S): a blocked stdout must not keep the DB open.
+                    machine_reads.stop_writer()
+                finally:
+                    await close_db()
+                    # Reported only now, with the DB closed: a log write can block on the same stderr as the lines.
+                    if machine_reads.SHUTDOWN_UNWRITTEN:
+                        logger.warning(
+                            "machine read lines not written at shutdown: %d", machine_reads.SHUTDOWN_UNWRITTEN
+                        )
+                    if unsettled:
+                        logger.warning("share counts cancelled at shutdown: %d", unsettled)
     logger.info("kurrentschrift API stopped")
 
 
@@ -351,6 +360,7 @@ app.include_router(health_router)
 app.include_router(csp_router)
 app.include_router(seo_router)
 app.include_router(og_router)
+app.include_router(stats_router)
 app.include_router(styles_router)
 app.include_router(hands_router)
 app.include_router(aggregates_router)

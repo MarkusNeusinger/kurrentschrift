@@ -1,0 +1,202 @@
+"""The statistics reads behind `/statistik` (docs/proposals/statistik-seite.md §4, §5, §7).
+
+Public, one route per tile, each loaded and failing on its own:
+
+- `GET /stats/machine-readers` — verified crawler and AI assistant reads per UTC day for the last 28 days, by
+  audience, plus the unverified reads of named vendors as a number apart (`api/machine_reads_query.py`, BigQuery).
+- `GET /stats/shared-links` — link previews fetched by messengers and social networks per UTC day for the last 28
+  days: the verified fetches as the main number, the unverified apart, by platform and by page
+  (`api/shared_links.py`, Postgres `link_shares`).
+
+Admin, without a surface of its own (§11 E4): `GET /stats/detail?days=7|28` — what the tiles leave out: the vendor
+matrix, the vendor `other`, the `seo` and `preview` audiences, the probes (`synthetic`), and the shares split by
+page, platform and source, `other` included.
+
+Every answer carries a `status`: `ok`, `not_configured` (no dataset name, no database) or `unavailable` (the
+service did not answer, the table is not there yet, no permission). `STATS_CACHE` goes on an `ok` answer only;
+every other status is `NO_STORE`, so neither the browser nor the edge keeps an outage. Behind both sits the process
+cache (`api/stats_cache.py`): an hour per tile with a background refresh (and one at the turn of the UTC day),
+ten minutes for the owner's detail, a cold miss answered `unavailable` after `WAIT_S` rather than holding a request
+slot for a whole query, and a failure kept briefly so an outage does not send every load to the service again.
+Counts only — every
+key is a closed name or a validated id, never an address, a user agent, a query or a requested word.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel
+
+from api import machine_reads_query, shared_links
+from api.auth import require_admin
+from api.http import NO_STORE, STATS_CACHE
+from api.machine_reads_query import (
+    DATASET_PATTERN,
+    MachineReadersResponse,
+    MachineReadsDetail,
+    query_client,
+    read_detail,
+    read_public,
+)
+from api.shared_links import SharedLinksDetail, SharedLinksResponse
+from api.stats_cache import cached
+from core.config import settings
+from core.database import is_db_configured
+
+
+router = APIRouter(prefix="/stats", tags=["stats"])
+
+PUBLIC_REFRESH_AFTER_S = 3600.0
+"""A tile's kept answer is refreshed in the background after an hour."""
+PUBLIC_EXPIRE_AFTER_S = 6 * 3600.0
+"""…and dropped after six, when every refresh in between failed: older numbers are not shown at all."""
+DETAIL_TTL_S = 600.0
+"""The owner's detail is kept ten minutes, without a stale phase: who asks for it wants it current."""
+DETAIL_DEFAULT_DAYS = 28
+
+
+def _stamp(response: Response, answer_status: str) -> None:
+    response.headers["Cache-Control"] = STATS_CACHE if answer_status == "ok" else NO_STORE
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _window(now: datetime) -> str:
+    # The windows end on the current UTC day. The day is the kept answer's `window`, not part of its key: after
+    # midnight yesterday's answer is still served at once while one background refresh computes today's.
+    return now.date().isoformat()
+
+
+def _dataset() -> str | None:
+    dataset = settings.machine_reads_dataset
+    return dataset if dataset and DATASET_PATTERN.fullmatch(dataset) else None
+
+
+@router.get("/machine-readers", response_model=MachineReadersResponse)
+async def get_machine_readers(response: Response) -> MachineReadersResponse:
+    """Verified crawler and AI assistant reads per UTC day for the last 28 days, by audience.
+
+    Live reads of a page, the shell or an asset that were served and that Cloudflare verified; the unverified
+    reads of a named vendor are a count of their own. Never a preview image's fetch (that is a share).
+    """
+    dataset = _dataset()
+    if dataset is None:
+        answer = machine_reads_query.empty_public("not_configured")
+    else:
+        now = _now()
+
+        async def fetch() -> MachineReadersResponse:
+            return await run_in_threadpool(lambda: read_public(query_client(dataset), dataset, now=now))
+
+        try:
+            answer = await cached(
+                "machine-readers",
+                fetch,
+                window=_window(now),
+                refresh_after=PUBLIC_REFRESH_AFTER_S,
+                expire_after=PUBLIC_EXPIRE_AFTER_S,
+            )
+        except Exception:  # noqa: BLE001 — logged by the cache, by type; the tile shows its sentence
+            answer = machine_reads_query.empty_public("unavailable")
+    _stamp(response, answer.status)
+    return answer
+
+
+@router.get("/shared-links", response_model=SharedLinksResponse)
+async def get_shared_links(response: Response) -> SharedLinksResponse:
+    """Link previews fetched per UTC day for the last 28 days: verified as the main number, unverified apart.
+
+    Live fetches of a named messenger or social network only, by platform and by page; a fetch by a client the
+    platform table does not name, and every probe, are the owner's to see.
+    """
+    if not is_db_configured():
+        answer = shared_links.empty_public("not_configured")
+    else:
+        now = _now()
+
+        async def fetch() -> SharedLinksResponse:
+            return await shared_links.load_public(now.date())
+
+        try:
+            answer = await cached(
+                "shared-links",
+                fetch,
+                window=_window(now),
+                refresh_after=PUBLIC_REFRESH_AFTER_S,
+                expire_after=PUBLIC_EXPIRE_AFTER_S,
+            )
+        except Exception:  # noqa: BLE001 — logged by the cache, by type; the tile shows its sentence
+            answer = shared_links.empty_public("unavailable")
+    _stamp(response, answer.status)
+    return answer
+
+
+class StatsDetail(BaseModel):
+    """The answer of `GET /stats/detail`: both halves, each with its own status."""
+
+    days: int
+    machine_readers: MachineReadsDetail
+    shared_links: SharedLinksDetail
+
+
+async def _machine_detail(days: int) -> MachineReadsDetail:
+    dataset = _dataset()
+    if dataset is None:
+        return machine_reads_query.empty_detail("not_configured", days)
+
+    now = _now()
+
+    async def fetch() -> MachineReadsDetail:
+        return await run_in_threadpool(lambda: read_detail(query_client(dataset), dataset, days, now=now))
+
+    try:
+        return await cached(
+            f"detail:machine-readers:{days}",
+            fetch,
+            window=_window(now),
+            refresh_after=DETAIL_TTL_S,
+            expire_after=DETAIL_TTL_S,
+        )
+    except Exception:  # noqa: BLE001 — logged by the cache, by type
+        return machine_reads_query.empty_detail("unavailable", days)
+
+
+async def _shares_detail(days: int) -> SharedLinksDetail:
+    if not is_db_configured():
+        return shared_links.empty_detail("not_configured", days)
+
+    now = _now()
+
+    async def fetch() -> SharedLinksDetail:
+        return await shared_links.load_detail(days, now.date())
+
+    try:
+        return await cached(
+            f"detail:shared-links:{days}",
+            fetch,
+            window=_window(now),
+            refresh_after=DETAIL_TTL_S,
+            expire_after=DETAIL_TTL_S,
+        )
+    except Exception:  # noqa: BLE001 — logged by the cache, by type
+        return shared_links.empty_detail("unavailable", days)
+
+
+@router.get("/detail", response_model=StatsDetail, dependencies=[Depends(require_admin)])
+async def get_detail(days: int = Query(default=DETAIL_DEFAULT_DAYS)) -> StatsDetail:
+    """The owner's numbers for the last 7 or 28 UTC days: the vendor matrix, `other`, the probes, the shares per
+    page, platform and source. Admin only, `private, no-store` like every gated answer (`require_admin`)."""
+    if days not in machine_reads_query.DETAIL_WINDOWS:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"days must be one of {', '.join(str(window) for window in machine_reads_query.DETAIL_WINDOWS)}",
+        )
+    # Side by side: the two halves read different services, and neither raises (each answers its own status).
+    machine, shares = await asyncio.gather(_machine_detail(days), _shares_detail(days))
+    return StatsDetail(days=days, machine_readers=machine, shared_links=shares)

@@ -191,7 +191,7 @@ class LesartRepository:
 
 
 class LinkShareRepository:
-    """The share counters (`link_shares`): one upsert per preview fetch. The reader comes with the stats API.
+    """The share counters (`link_shares`): one upsert per preview fetch, and the window the statistics read.
 
     No id: a row's five key columns are its identity.
     """
@@ -220,6 +220,31 @@ class LinkShareRepository:
                 set_={"fetches": LinkShare.fetches + 1},
             )
         )
+
+    async def window(self, since: date, until: date) -> list[tuple[date, str, bool, str, str, int]]:
+        """Every counter of the days *since* to *until*, both included: (day, platform, verified, page, source,
+        fetches), oldest first.
+
+        The rows themselves, not sums: ten pages, a few platforms and two sources keep a 28-day window to a few
+        hundred rows at most, and every split the statistics need (`api/shared_links.py`) is then one pass in
+        Python over one query, never a second query that could see a different window.
+        """
+        result = await self.session.execute(
+            select(
+                LinkShare.day,
+                LinkShare.platform,
+                LinkShare.verified,
+                LinkShare.page,
+                LinkShare.source,
+                LinkShare.fetches,
+            )
+            .where(LinkShare.day >= since, LinkShare.day <= until)
+            .order_by(LinkShare.day, LinkShare.platform, LinkShare.verified, LinkShare.page, LinkShare.source)
+        )
+        return [
+            (day, platform, bool(verified), page, source, int(fetches))
+            for day, platform, verified, page, source, fetches in result.all()
+        ]
 
 
 class HandRepository:
