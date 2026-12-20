@@ -15,7 +15,14 @@ ported from anyplot's `api/cache.py` (`get_or_set_cache`) and narrowed to the fe
 - **A bounded wait.** A cold miss waits at most `WAIT_S` for its query and then answers `StatsUnavailable`; the
   query runs on and keeps its answer for the next request. The API runs as one instance with 30 requests at a
   time (api/cloudbuild.yaml), and a request slot held for a whole BigQuery timeout is a slot a reader lacks.
-  The task is shielded, so a client that goes away cancels its wait, never the query.
+  The task is shielded, so a client that goes away cancels its wait, never the query. The query itself is bounded
+  too (`FACTORY_TIMEOUT_S`): a factory that hangs is given up, kept as a failure and retired, so a later request
+  starts a fresh one instead of waiting on it forever.
+- **Background work under `--cpu-throttling`.** A refresh runs after the response that started it, when Cloud Run
+  gives the instance little CPU; it may finish only with a later request. Stale-while-revalidate by design: the
+  kept answer stands until then, bounded by `expire_after`.
+- **A bounded shutdown.** `shutdown` (from the lifespan, before `close_db()`) refuses new queries and cancels the
+  ones in flight, so a late refresh cannot reopen the database engine.
 - **Kept failures (negative caching).** A failed query — no table yet, no permission, a timeout — is remembered,
   for `RETRY_AFTER_S` or the exception's own `retry_after_s` (a query BigQuery did not finish in time is kept
   longer: re-issuing it every few seconds would bill the same scan again and again), and every request in that
@@ -46,6 +53,14 @@ RETRY_AFTER_S = 45.0
 window, not one per page load, and a recovered service is seen within the minute."""
 WAIT_S = 5.0
 """How long a cold miss waits for its query before it answers `unavailable` (the query runs on)."""
+FACTORY_TIMEOUT_S = 60.0
+"""How long a query may run at all. Twice the BigQuery call's own bound (`QUERY_TIMEOUT_S` plus the HTTP slack in
+`api/machine_reads_query.py`), so it only ever catches a factory that hangs, never a slow but working one."""
+SHUTDOWN_TIMEOUT_S = 1.0
+"""How long the shutdown waits for the cancelled queries to clean up before the DB closes."""
+
+_closing = False
+"""Set by `shutdown`: no query starts after it, so none can reopen the engine behind `close_db()`."""
 
 clock: Callable[[], float] = time.monotonic
 
@@ -68,12 +83,32 @@ _inflight: dict[str, asyncio.Task[Any]] = {}
 
 
 def clear() -> None:
-    """Forget every kept answer and failure and cancel the queries in flight (tests)."""
+    """Forget every kept answer and failure, cancel the queries in flight and lift a shutdown (tests)."""
+    global _closing
     for task in _inflight.values():
         task.cancel()
     _inflight.clear()
     _values.clear()
     _failed_until.clear()
+    _closing = False
+
+
+async def shutdown(timeout: float = SHUTDOWN_TIMEOUT_S) -> int:
+    """At shutdown, before `close_db()`: refuse new queries, cancel the ones in flight and wait at most `timeout`
+    for their cleanup (a session's rollback); how many were cancelled.
+
+    A kept answer's background refresh runs outside any request, and the shared-links one opens its own session
+    through `get_db_context()`; left running, it would initialise a fresh engine after the DB closed. Bounded like
+    `api/shared_links.py` `settle`.
+    """
+    global _closing
+    _closing = True
+    running = [task for task in _inflight.values() if not task.done()]
+    for task in running:
+        task.cancel()
+    if running:
+        await asyncio.wait(running, timeout=timeout)
+    return len(running)
 
 
 def _store(key: str, value: Any, *, window: str, refresh_after: float, expire_after: float) -> None:
@@ -108,14 +143,18 @@ def _settled(key: str, task: asyncio.Task[Any]) -> None:
 def _start(
     key: str, factory: Callable[[], Awaitable[Any]], *, window: str, refresh_after: float, expire_after: float
 ) -> asyncio.Task[Any]:
-    """The key's query in flight, or a new one."""
+    """The key's query in flight, or a new one; `StatsUnavailable` once the shutdown began."""
+    if _closing:
+        raise StatsUnavailable
     running = _inflight.get(key)
     if running is not None and not running.done():
         return running
 
     async def run() -> Any:
         try:
-            value = await factory()
+            # Bounded, so a factory that never returns cannot hold its key forever: on the timeout the task gives
+            # up (a thread under it may still finish, unheard), the failure is kept, and a later request retries.
+            value = await asyncio.wait_for(factory(), FACTORY_TIMEOUT_S)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -150,7 +189,7 @@ async def cached(
     entry = _values.get(key)
     now = clock()
     if entry is not None and now < entry.expire_at:
-        if (now >= entry.refresh_at or entry.window != window) and not _failed(key):
+        if (now >= entry.refresh_at or entry.window != window) and not _failed(key) and not _closing:
             _start(key, factory, window=window, refresh_after=refresh_after, expire_after=expire_after)
         return cast(T, entry.value)
     if _failed(key):

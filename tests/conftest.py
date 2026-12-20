@@ -12,6 +12,17 @@ import numpy as np
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _stats_cache_open() -> Iterator[None]:
+    """Every test that runs the API's lifespan to its end calls `stats_cache.shutdown`, which refuses new queries
+    for the rest of the process; lift that around each test so no suite depends on the order the others ran in."""
+    from api import stats_cache
+
+    stats_cache._closing = False
+    yield
+    stats_cache._closing = False
+
+
 @pytest.fixture
 def synthetic_chart() -> np.ndarray:
     """800x800 white grayscale ([0,1] float) with a thick black '|' downstroke

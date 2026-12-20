@@ -24,6 +24,7 @@ key is a closed name or a validated id, never an address, a user agent, a query 
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -196,4 +197,6 @@ async def get_detail(days: int = Query(default=DETAIL_DEFAULT_DAYS)) -> StatsDet
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"days must be one of {', '.join(str(window) for window in machine_reads_query.DETAIL_WINDOWS)}",
         )
-    return StatsDetail(days=days, machine_readers=await _machine_detail(days), shared_links=await _shares_detail(days))
+    # Side by side: the two halves read different services, and neither raises (each answers its own status).
+    machine, shares = await asyncio.gather(_machine_detail(days), _shares_detail(days))
+    return StatsDetail(days=days, machine_readers=machine, shared_links=shares)

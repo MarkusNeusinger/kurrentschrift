@@ -246,6 +246,56 @@ async def test_clear_cancels_the_queries_in_flight(clock: Clock) -> None:
     assert task.cancelled() and stats_cache._inflight == {}
 
 
+async def test_a_factory_that_never_returns_is_given_up_and_retried_later(clock: Clock, monkeypatch) -> None:
+    """The wait bounds a request; this bounds the query itself, so a hung one does not hold its key forever."""
+    monkeypatch.setattr(stats_cache, "FACTORY_TIMEOUT_S", 0.02)
+    calls = 0
+    hang = asyncio.Event()
+
+    async def stuck() -> str:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await hang.wait()  # never set
+        return "a"
+
+    with pytest.raises(StatsUnavailable):
+        await cached("k", stuck, wait=0.01)
+    task = stats_cache._inflight["k"]
+    with pytest.raises(TimeoutError):
+        await task
+    await _drain()
+    assert "k" not in stats_cache._inflight  # retired
+    with pytest.raises(StatsUnavailable):  # kept as a failure for the retry span
+        await cached("k", stuck)
+    clock.now += RETRY_AFTER_S + 1
+    assert await cached("k", stuck) == "a" and calls == 2
+
+
+async def test_shutdown_refuses_new_queries_and_cancels_the_running_ones(clock: Clock) -> None:
+    started = asyncio.Event()
+    never = asyncio.Event()
+
+    async def stuck() -> str:
+        started.set()
+        await never.wait()
+        return "a"
+
+    await cached("kept", Factory("old"), refresh_after=0)
+    with pytest.raises(StatsUnavailable):
+        await cached("k", stuck, wait=0.01)
+    task = stats_cache._inflight["k"]
+    assert await stats_cache.shutdown(timeout=0.5) == 1
+    assert task.cancelled()
+    factory = Factory("new")
+    with pytest.raises(StatsUnavailable):
+        await cached("other", factory)
+    # A kept answer is still served, but no refresh starts behind the closed DB.
+    assert await cached("kept", factory, refresh_after=0) == "old"
+    await _drain()
+    assert factory.calls == 0 and stats_cache._inflight == {}
+
+
 async def test_keys_are_apart_and_expired_ones_are_dropped(clock: Clock) -> None:
     await cached("a", Factory(1), expire_after=100)
     await cached("b", Factory(2))

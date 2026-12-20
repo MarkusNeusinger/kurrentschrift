@@ -102,12 +102,12 @@ DETAIL_ROW: dict[str, Any] = {
 
 class FakeQuery:
     def __init__(self, rows: list[dict[str, Any]] | None = None, error: Exception | None = None) -> None:
-        self.calls: list[tuple[str, datetime]] = []
+        self.calls: list[tuple[str, datetime, datetime]] = []
         self._rows = rows if rows is not None else [DETAIL_ROW]
         self._error = error
 
-    def rows(self, sql: str, since: datetime) -> list[dict[str, Any]]:
-        self.calls.append((sql, since))
+    def rows(self, sql: str, since: datetime, until: datetime) -> list[dict[str, Any]]:
+        self.calls.append((sql, since, until))
         if self._error is not None:
             raise self._error
         return self._rows
@@ -176,10 +176,15 @@ class TestQueries:
         margin = f"timestamp >= TIMESTAMP_SUB(@since, INTERVAL {DEDUP_MARGIN})"
         qualify = sql.index("QUALIFY ROW_NUMBER()")
         assert sql.index(margin) < qualify  # partitions pruned before the deduplication
-        assert sql.index("WHERE ts >= @since") > qualify  # the window cut after it
-        assert "timestamp >= @since" not in sql
+        # The window cut after it, both ends: every field of an answer covers the same UTC days.
+        assert sql.index("WHERE ts >= @since AND ts < @until") > qualify
+        assert "timestamp >= @since" not in sql and "@until" not in sql[:qualify]
         # Every count reads the cut lines, never the margin.
         assert sql.count("FROM deduplicated") == 1
+
+    def test_the_margin_is_a_day(self) -> None:
+        """An API line queued under `--cpu-throttling` can land hours after nginx's copy of the same hop."""
+        assert DEDUP_MARGIN == "1 DAY"
 
     def test_the_tile_counts_verified_served_live_reads_on_page_shell_and_asset(self) -> None:
         sql = public_sql(DATASET)
@@ -267,7 +272,8 @@ class TestReadPublic:
             "unverified": 0,
         }
         assert answer.totals.model_dump() == {"for_person": 3, "index_training": 16, "search": 8, "unverified": 27}
-        assert fake.calls[0][1] == datetime(2026, 11, 23, tzinfo=UTC)
+        # The window is [since, until): 28 whole UTC days, ending at the start of tomorrow.
+        assert fake.calls[0][1:] == (datetime(2026, 11, 23, tzinfo=UTC), datetime(2026, 12, 21, tzinfo=UTC))
         assert answer.generated_at.endswith("Z")
 
     def test_the_answer_has_no_vendor_and_no_preview(self) -> None:
@@ -313,7 +319,7 @@ class TestReadDetail:
         assert [day.date for day in detail.daily] == [f"2026-12-{n}" for n in range(20, 13, -1)]
         assert (detail.daily[0].seo, detail.daily[0].preview, detail.daily[0].other) == (30, 2, 1)
         assert detail.daily[1].unverified == 0
-        assert fake.calls[0][1] == datetime(2026, 12, 14, tzinfo=UTC)
+        assert fake.calls[0][1:] == (datetime(2026, 12, 14, tzinfo=UTC), datetime(2026, 12, 21, tzinfo=UTC))
 
     def test_an_empty_answer_is_every_day_with_zeros(self) -> None:
         detail = read_detail(FakeQuery(rows=[]), DATASET, 28, now=NOW)
@@ -436,7 +442,7 @@ class TestRestAnswer:
 
     def test_feeds_the_detail(self) -> None:
         class Rest:
-            def rows(self, sql: str, since: datetime) -> list[dict[str, Any]]:
+            def rows(self, sql: str, since: datetime, until: datetime) -> list[dict[str, Any]]:
                 return decode_rows(TestRestAnswer.ANSWER)
 
         detail = read_detail(Rest(), DATASET, 7, now=NOW)
@@ -470,7 +476,7 @@ class TestTheClient:
             def __init__(self, project: str) -> None:
                 made.append(project)
 
-            def rows(self, sql: str, since: datetime) -> list[dict[str, Any]]:
+            def rows(self, sql: str, since: datetime, until: datetime) -> list[dict[str, Any]]:
                 return []
 
         monkeypatch.setattr(machine_reads_query, "BigQueryRest", Client)
@@ -493,22 +499,23 @@ class TestTheClient:
                 sent.update(url=url, body=json, timeout=timeout)
                 return Answer()
 
-        client = object.__new__(machine_reads_query.BigQueryRest)
-        client._session = Session()  # type: ignore[attr-defined]
-        client._url = machine_reads_query.QUERY_URL.format(project="kurrentschrift")  # type: ignore[attr-defined]
-        client._lock = threading.Lock()  # type: ignore[attr-defined]
-        assert client.rows("SELECT 1", datetime(2026, 11, 23, tzinfo=UTC)) == []
+        client = machine_reads_query.BigQueryRest("kurrentschrift", session_factory=Session)
+        assert client.rows("SELECT 1", datetime(2026, 11, 23, tzinfo=UTC), datetime(2026, 12, 21, tzinfo=UTC)) == []
         assert sent["url"].endswith("/projects/kurrentschrift/queries")
         assert sent["body"]["useLegacySql"] is False
-        assert sent["body"]["queryParameters"][0]["parameterValue"]["value"] == "2026-11-23 00:00:00+00:00"
+        assert {p["name"]: p["parameterValue"]["value"] for p in sent["body"]["queryParameters"]} == {
+            "since": "2026-11-23 00:00:00+00:00",
+            "until": "2026-12-21 00:00:00+00:00",
+        }
         # The bucket's region, and a bill cap: a query that would scan more fails instead of running.
         assert sent["body"]["location"] == "europe-west4"
         assert sent["body"]["maximumBytesBilled"] == str(1 << 30)
 
-    def test_calls_on_one_client_do_not_overlap(self) -> None:
-        """The session is shared by the request pool's threads; `requests` does not promise that is safe."""
-        inside = 0
-        overlapped = False
+    def test_each_thread_has_its_own_session_and_threads_run_side_by_side(self) -> None:
+        """No session is used by two threads at once (`requests` does not promise that is safe), and no call waits
+        for another: a slow owner's detail must not hold up a cold public tile."""
+        sessions: list[Any] = []
+        all_inside = threading.Barrier(3, timeout=2)
 
         class Answer:
             def raise_for_status(self) -> None:
@@ -518,21 +525,54 @@ class TestTheClient:
                 return {"jobComplete": True, "schema": {"fields": []}, "rows": []}
 
         class Session:
+            def __init__(self) -> None:
+                self.inside = 0
+                self.overlapped = False
+                sessions.append(self)
+
             def post(self, url: str, json: dict[str, Any], timeout: float) -> Answer:
-                nonlocal inside, overlapped
-                inside += 1
-                overlapped = overlapped or inside > 1
+                self.inside += 1
+                self.overlapped = self.overlapped or self.inside > 1
+                all_inside.wait()  # passes only when three calls are in flight at the same time
                 time.sleep(0.01)
-                inside -= 1
+                self.inside -= 1
                 return Answer()
 
-        client = object.__new__(machine_reads_query.BigQueryRest)
-        client._session = Session()  # type: ignore[attr-defined]
-        client._url = "https://example.invalid"  # type: ignore[attr-defined]
-        client._lock = threading.Lock()  # type: ignore[attr-defined]
-        threads = [threading.Thread(target=client.rows, args=("SELECT 1", NOW)) for _ in range(5)]
+        client = machine_reads_query.BigQueryRest("kurrentschrift", session_factory=Session)
+        errors: list[BaseException] = []
+
+        def call() -> None:
+            try:
+                client.rows("SELECT 1", NOW, NOW)
+            except BaseException as exc:  # noqa: BLE001 — collected for the assertion below
+                errors.append(exc)
+
+        threads = [threading.Thread(target=call) for _ in range(3)]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
-        assert not overlapped
+        assert errors == []
+        assert len(sessions) == 3 and not any(session.overlapped for session in sessions)
+
+    def test_a_thread_keeps_its_session(self) -> None:
+        made: list[int] = []
+
+        class Session:
+            def __init__(self) -> None:
+                made.append(1)
+
+            def post(self, url: str, json: dict[str, Any], timeout: float) -> Any:
+                class Answer:
+                    def raise_for_status(self) -> None:
+                        return None
+
+                    def json(self) -> dict[str, Any]:
+                        return {"jobComplete": True, "schema": {"fields": []}, "rows": []}
+
+                return Answer()
+
+        client = machine_reads_query.BigQueryRest("kurrentschrift", session_factory=Session)
+        client.rows("SELECT 1", NOW, NOW)
+        client.rows("SELECT 1", NOW, NOW)
+        assert len(made) == 1

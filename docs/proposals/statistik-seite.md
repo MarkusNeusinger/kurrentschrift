@@ -956,16 +956,22 @@ Status-Nachzug hier.
    `page` · `shell` · `asset` sind die, die deren Kopf nennt; `og` kommt in
    der öffentlichen Abfrage nicht vor (Test, aus dem Review von PR 4a).
    Damit ein Sprung über den Fensteranfang so zählt wie in der View, liest
-   die Deduplizierung eine Stunde mehr (`DEDUP_MARGIN`) und das Fenster wird
-   erst danach geschnitten. Eine Zeile ohne Anbieter oder Art heißt
+   die Deduplizierung einen Tag mehr (`DEDUP_MARGIN`; eine unter
+   `--cpu-throttling` eingereihte API-Zeile kann Stunden nach nginx' Zeile
+   landen) und das Fenster wird erst danach geschnitten, an beiden Enden:
+   `@since` bis ausschließlich `@until` (Beginn des nächsten UTC-Tags), so
+   deckt jedes Feld einer Antwort dieselben Tage. Das ist eine begrenzte
+   Näherung an die View, die über den ganzen Bucket dedupliziert; der Tag
+   mehr kostet rund 4 % Scan, weiter Megabytes. Eine Zeile ohne Anbieter oder Art heißt
    `unknown`, die Anbieter-Zeilen summieren sich so zu `requests`;
    `synthetic` ist jede Zeile, die nicht `live` ist.
    **Der BigQuery-Aufruf** läuft in `europe-west4` (Ort des Buckets) mit
    `maximumBytesBilled` = 1 GiB: das Fenster scannt Megabytes, eine
    Abfrage nahe an einem Gibibyte hieße verlorene Partitions-Beschneidung
    und soll scheitern statt abrechnen. Eine zweite Ergebnisseite
-   (`pageToken`) wird als Fehler gemeldet statt still abgeschnitten; die
-   Aufrufe eines Clients laufen nacheinander (eine geteilte Session).
+   (`pageToken`) wird als Fehler gemeldet statt still abgeschnitten; jeder
+   Thread hat seine eigene Session, so wartet keine Abfrage auf eine
+   andere. Die beiden Hälften des Admin-Details laufen nebeneinander.
    **Der Prozess-Cache** `api/stats_cache.py` ist anyplots
    `get_or_set_cache`, auf die wenigen Schlüssel verschmälert: eine Kachel
    1 h, danach die alte Antwort sofort und EINE Erneuerung im Hintergrund,
@@ -974,15 +980,23 @@ Status-Nachzug hier.
    höchstens 5 s (`WAIT_S`) und antwortet dann `unavailable`, die Abfrage
    läuft weiter und legt ihre Antwort für den nächsten ab — bei einer
    Instanz mit 30 Plätzen hält so kein Abruf einen Platz für eine ganze
-   BigQuery-Zeitgrenze. Ein Fehler wird 45 s gemerkt (`RETRY_AFTER_S`), eine
+   BigQuery-Zeitgrenze. Die Abfrage selbst ist auf 60 s begrenzt
+   (`FACTORY_TIMEOUT_S`): eine hängende wird aufgegeben, als Fehler gemerkt
+   und freigegeben, ein späterer Abruf versucht es neu. Beim Herunterfahren
+   nimmt `stats_cache.shutdown` vor `close_db()` keine Abfrage mehr an und
+   bricht die laufenden ab, damit keine späte Erneuerung die DB-Engine neu
+   öffnet. Ein Fehler wird 45 s gemerkt (`RETRY_AFTER_S`), eine
    von BigQuery nicht fertig gewordene Abfrage 5 min (sie hat ihren Scan
    schon abgerechnet); in der Zeit antwortet jeder Abruf `unavailable`
    ohne neue Abfrage — auch nach einer gescheiterten
    Hintergrund-Erneuerung, die alte Antwort bleibt dann stehen. Der UTC-Tag
    steht nicht im Schlüssel, sondern an der Antwort: nach Mitternacht geht
    die gestrige Antwort noch einmal sofort hinaus, und eine Erneuerung im
-   Hintergrund rechnet das neue Fenster — für kurze Zeit nach dem
-   Tageswechsel kann die Kachel also das Fenster von gestern zeigen.
+   Hintergrund rechnet das neue Fenster — nach dem Tageswechsel kann die
+   Kachel also eine Weile das Fenster von gestern zeigen. Wie lange, hängt
+   an `--cpu-throttling`: nach der Antwort hat die Instanz kaum CPU, eine
+   Erneuerung kann erst mit einem späteren Abruf fertig werden. So gewollt
+   (stale-while-revalidate); begrenzt ist es durch das Verfallen nach 6 h.
    **Antwort-Formen.** `/stats/machine-readers`: `status`, `days` (28),
    `points` (je UTC-Tag `for_person`, `index_training`, `search`,
    `unverified`), `totals` (dieselben vier), `generated_at`.

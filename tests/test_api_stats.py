@@ -35,7 +35,7 @@ class FakeQuery:
         self._rows = rows or []
         self._error = error
 
-    def rows(self, sql: str, since: datetime) -> list[dict[str, Any]]:
+    def rows(self, sql: str, since: datetime, until: datetime) -> list[dict[str, Any]]:
         self.calls.append(sql)
         if self._error is not None:
             raise self._error
@@ -121,9 +121,9 @@ class TestMachineReaders:
         release = threading.Event()
 
         class Slow(FakeQuery):
-            def rows(self, sql: str, since: datetime) -> list[dict[str, Any]]:
+            def rows(self, sql: str, since: datetime, until: datetime) -> list[dict[str, Any]]:
                 release.wait(5)
-                return super().rows(sql, since)
+                return super().rows(sql, since, until)
 
         bigquery[0] = Slow()
         monkeypatch.setattr(stats_cache, "WAIT_S", 0.05)
@@ -264,3 +264,22 @@ class TestDetail:
         body = (await api.client.request("GET", "/stats/detail", headers=api.admin_headers())).json()
         assert body["machine_readers"]["status"] == "unavailable"
         assert body["shared_links"]["status"] == "not_configured"
+
+    async def test_the_two_halves_run_side_by_side(self, api: Harness, monkeypatch) -> None:
+        """Each half passes a barrier only while the other is in flight: run one after the other, neither would."""
+        both = asyncio.Barrier(2)
+        real_machine, real_shares = stats._machine_detail, stats._shares_detail
+
+        async def machine(days: int) -> Any:
+            await asyncio.wait_for(both.wait(), 1)
+            return await real_machine(days)
+
+        async def shares(days: int) -> Any:
+            await asyncio.wait_for(both.wait(), 1)
+            return await real_shares(days)
+
+        monkeypatch.setattr(stats, "_machine_detail", machine)
+        monkeypatch.setattr(stats, "_shares_detail", shares)
+        response = await api.client.request("GET", "/stats/detail", headers=api.admin_headers())
+        assert response.status == 200
+        assert response.json()["machine_readers"]["status"] == "not_configured"

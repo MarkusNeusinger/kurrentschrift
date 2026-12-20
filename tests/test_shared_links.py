@@ -451,10 +451,15 @@ class TestTheShutdown:
         async def close_db() -> None:
             order.append("close_db")
 
+        async def stats_shutdown() -> int:
+            order.append("stats_shutdown")
+            return 0
+
         with (
             patch.object(api_main, "is_db_configured", return_value=False),
             patch.object(api_main, "close_db", side_effect=close_db),
             patch.object(shared_links, "settle", side_effect=settle),
+            patch.object(api_main.stats_cache, "shutdown", side_effect=stats_shutdown),
             patch.object(machine_reads, "start_writer"),
             patch.object(machine_reads, "stop_writer", side_effect=stop_writer),
             patch.object(machine_reads, "SHUTDOWN_UNWRITTEN", 0),
@@ -463,9 +468,30 @@ class TestTheShutdown:
             manager = api_main.lifespan(api_main.app)
             await manager.__aenter__()
             await manager.__aexit__(None, None, None)
-        assert order == ["settle", "stop_writer", "close_db"]
+        # The statistics' queries are refused and cancelled before the DB closes: a late shared-links refresh
+        # would otherwise open a fresh engine through `get_db_context()`.
+        assert order == ["settle", "stats_shutdown", "stop_writer", "close_db"]
         assert "machine read lines not written at shutdown: 5" in caplog.text
         assert "share counts cancelled at shutdown: 3" in caplog.text
+
+    async def test_the_db_closes_even_when_the_stats_shutdown_raises(self) -> None:
+        import api.main as api_main
+        from api import machine_reads
+
+        with (
+            patch.object(api_main, "is_db_configured", return_value=False),
+            patch.object(api_main, "close_db", new_callable=AsyncMock) as close_db,
+            patch.object(shared_links, "settle", return_value=0),
+            patch.object(api_main.stats_cache, "shutdown", side_effect=RuntimeError("stats-failed")),
+            patch.object(machine_reads, "start_writer"),
+            patch.object(machine_reads, "stop_writer") as stop_writer,
+        ):
+            manager = api_main.lifespan(api_main.app)
+            await manager.__aenter__()
+            with pytest.raises(RuntimeError, match="stats-failed"):
+                await manager.__aexit__(None, None, None)
+        stop_writer.assert_called_once()
+        close_db.assert_awaited_once()
 
     async def test_the_db_closes_even_when_the_settle_raises(self) -> None:
         import api.main as api_main

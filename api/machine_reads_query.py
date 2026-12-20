@@ -42,6 +42,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 
@@ -74,10 +75,12 @@ DEDUP_PARTITION = "JSON_VALUE(json_payload.line_id)"
 """One row per line id, as in the base view."""
 DEDUP_ORDER = "IF(JSON_VALUE(json_payload.writer) = 'nginx', 0, 1), timestamp"
 """nginx's row of a hop first, then the earliest copy, as in the base view."""
-DEDUP_MARGIN = "1 HOUR"
-"""How far before the window the deduplication reads. A hop's two lines lie seconds apart (nginx's read timeout is
-10 s, a queued API line can wait for the next request under `--cpu-throttling`); an hour covers both with room,
-at the price of one more hourly partition scanned."""
+DEDUP_MARGIN = "1 DAY"
+"""How far before the window the deduplication reads, so both lines of a hop across the window's start meet in
+the `QUALIFY`. nginx writes its line when the hop ends (read timeout 10 s); the API queues its own, and under
+`--cpu-throttling` a queued line can wait for the instance's next request — on a quiet night that can be well over
+an hour. A day covers that with room. A bounded heuristic, not the view's rule: the view deduplicates over the
+whole bucket. The cost is one more day of partitions in a 28-day scan (about 4 %, still megabytes)."""
 
 DATASET_PATTERN = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]\.[A-Za-z_][A-Za-z0-9_]{0,1018}$")
 """`<project>.<dataset>`, checked before it goes into the SQL text: a dataset name cannot be a query parameter.
@@ -218,12 +221,15 @@ def _quoted(values: tuple[str, ...]) -> str:
 def _lines(dataset: str, columns: str) -> str:
     """The window's machine-read lines of the linked log dataset, deduplicated like the base view.
 
-    The deduplication reads `DEDUP_MARGIN` more than the window and the window is cut after it: the two lines of
-    one hop are written seconds apart, and with the cut before the `QUALIFY` a hop straddling the window's start
-    would keep the API's line inside it although the view keeps nginx's, outside. So a hop counts in the window
-    exactly when the view's row of it does. nginx writes an empty `verified_category` for an unverified request;
-    it reads as NULL, as in the view. A line without a vendor or a purpose (none is written so, but the sink keeps
-    whatever arrives) reads as `unknown`, so it still has a vendor row and the totals stay the rows' sum.
+    The deduplication reads `DEDUP_MARGIN` more than the window and the window, `@since` up to the exclusive
+    `@until`, is cut after it: with the cut before the `QUALIFY`, a hop straddling the window's start would keep
+    the API's line inside it although the view keeps nginx's, outside. The view deduplicates over the whole bucket;
+    this is a bounded stand-in for it — a hop whose two lines lie more than the margin apart could still count
+    differently, which a day makes practically impossible. Above the window nothing is cut before the `QUALIFY`.
+    `@until` makes every field of an answer cover the same UTC days, whatever arrives while the query runs.
+    nginx writes an empty `verified_category` for an unverified request; it reads as NULL, as in the view. A line
+    without a vendor or a purpose (none is written so, but the sink keeps whatever arrives) reads as `unknown`, so
+    it still has a vendor row and the totals stay the rows' sum.
     """
     return f"""deduplicated AS (
   SELECT
@@ -243,7 +249,7 @@ def _lines(dataset: str, columns: str) -> str:
   ) = 1
 ),
 lines AS (
-  SELECT * FROM deduplicated WHERE ts >= @since
+  SELECT * FROM deduplicated WHERE ts >= @since AND ts < @until
 )"""
 
 
@@ -369,9 +375,10 @@ SELECT
 
 
 class RowsQuery(Protocol):
-    """Runs one standard-SQL query with a TIMESTAMP `@since` parameter and returns its rows as dicts."""
+    """Runs one standard-SQL query with the TIMESTAMP parameters `@since` and `@until` (exclusive) and returns its
+    rows as dicts."""
 
-    def rows(self, sql: str, since: datetime) -> list[dict[str, Any]]: ...
+    def rows(self, sql: str, since: datetime, until: datetime) -> list[dict[str, Any]]: ...
 
 
 BIGQUERY_SCOPE = "https://www.googleapis.com/auth/bigquery"
@@ -407,21 +414,33 @@ class BigQueryRest:
     It runs through google-auth's `AuthorizedSession` (the runtime service account's credentials on Cloud Run), so
     the API image carries no BigQuery client library and no gRPC. One synchronous call: the query is small, and an
     answer that is not complete within `QUERY_TIMEOUT_S` counts as a failure (`QueryIncomplete`), never a poll.
-    One call at a time per client: the session (a `requests.Session` underneath) is shared by every thread of the
-    request pool, and `requests` does not promise a session is safe across threads.
+    One session per thread of the request pool: `requests` does not promise that a session is safe across threads,
+    and one shared session behind a lock would make a slow owner's detail hold up a cold public tile. The
+    credentials are shared; each session refreshes its token under its own lock.
     """
 
-    def __init__(self, project: str) -> None:
-        # Deferred: only a configured dataset needs credentials, and a local run never resolves them.
-        import google.auth
-        from google.auth.transport.requests import AuthorizedSession
+    def __init__(self, project: str, session_factory: Callable[[], Any] | None = None) -> None:
+        if session_factory is None:
+            # Deferred: only a configured dataset needs credentials, and a local run never resolves them.
+            import google.auth
+            from google.auth.transport.requests import AuthorizedSession
 
-        credentials, _ = google.auth.default(scopes=[BIGQUERY_SCOPE])
-        self._session = AuthorizedSession(credentials)
+            credentials, _ = google.auth.default(scopes=[BIGQUERY_SCOPE])
+
+            def session_factory() -> Any:
+                return AuthorizedSession(credentials)
+
+        self._new_session = session_factory
+        self._local = threading.local()
         self._url = QUERY_URL.format(project=project)
-        self._lock = threading.Lock()
 
-    def rows(self, sql: str, since: datetime) -> list[dict[str, Any]]:
+    def _session(self) -> Any:
+        session = getattr(self._local, "session", None)
+        if session is None:
+            session = self._local.session = self._new_session()
+        return session
+
+    def rows(self, sql: str, since: datetime, until: datetime) -> list[dict[str, Any]]:
         body = {
             "query": sql,
             "useLegacySql": False,
@@ -433,14 +452,14 @@ class BigQueryRest:
             "parameterMode": "NAMED",
             "queryParameters": [
                 {
-                    "name": "since",
+                    "name": name,
                     "parameterType": {"type": "TIMESTAMP"},
-                    "parameterValue": {"value": since.strftime("%Y-%m-%d %H:%M:%S+00:00")},
+                    "parameterValue": {"value": value.strftime("%Y-%m-%d %H:%M:%S+00:00")},
                 }
+                for name, value in (("since", since), ("until", until))
             ],
         }
-        with self._lock:
-            response = self._session.post(self._url, json=body, timeout=QUERY_TIMEOUT_S + 10)
+        response = self._session().post(self._url, json=body, timeout=QUERY_TIMEOUT_S + 10)
         response.raise_for_status()
         return decode_rows(response.json())
 
@@ -552,7 +571,7 @@ def read_public(query: RowsQuery | None, dataset: str, *, now: datetime | None =
     """
     query = _checked(query, dataset)
     since = public_start(now)
-    rows = query.rows(public_sql(dataset), since)
+    rows = query.rows(public_sql(dataset), since, since + timedelta(days=PUBLIC_DAYS))
     by_day = {day: row for row in rows if (day := _day(row.get("day")))}
     points = []
     for offset in range(PUBLIC_DAYS):
@@ -628,7 +647,7 @@ def read_detail(query: RowsQuery | None, dataset: str, days: int, *, now: dateti
         raise ValueError("not a detail window")
     query = _checked(query, dataset)
     since = detail_start(days, now)
-    rows = query.rows(detail_sql(dataset), since)
+    rows = query.rows(detail_sql(dataset), since, since + timedelta(days=days))
     row = rows[0] if rows else {}
     entries = [entry for entry in row.get("daily") or [] if isinstance(entry, dict)]
     by_day = {day: entry for entry in entries if (day := _day(entry.get("day")))}

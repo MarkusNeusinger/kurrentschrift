@@ -1010,17 +1010,22 @@ Einträge mit nur unverifizierten Abrufen stehen nur in `/stats/detail`.
 
 **Dieselbe Regel wie die Views.** Die Abfragen lesen `_AllLogs` direkt
 (die Basis-View dedupliziert über den ganzen Bucket, das beschneidet keine
-Zeitbedingung): erst `timestamp` ab eine Stunde vor dem Fenster
+Zeitbedingung): erst `timestamp` ab einem Tag vor dem Fenster
 (`DEDUP_MARGIN`, damit beide Zeilen eines Sprungs über den Fensteranfang
-dabei sind), dann je `line_id` nginx' Zeile zuerst, dann die früheste —
-genau die `QUALIFY`-Klausel von `api/telemetry/views/01_reads.sql`, die
-ein Test aus der Datei liest —, erst danach der Schnitt aufs Fenster;
+dabei sind — eine unter `--cpu-throttling` eingereihte API-Zeile kann
+Stunden später landen; eine begrenzte Näherung an die View, rund 4 % mehr
+Scan), dann je `line_id` nginx' Zeile zuerst, dann die früheste — genau
+die `QUALIFY`-Klausel von `api/telemetry/views/01_reads.sql`, die ein Test
+aus der Datei liest —, erst danach der Schnitt aufs Fenster `@since` bis
+ausschließlich `@until`, damit jedes Feld dieselben UTC-Tage deckt;
 `SERVED` und die drei Flächen sind die von `02_daily.sql`, ebenso gepinnt.
 Der BigQuery-Weg ist anyplots REST-Client (`jobs.query` über google-auths
 `AuthorizedSession`, `decode_rows`), keine BigQuery-Bibliothek im Image;
 jede Abfrage läuft in `europe-west4` mit `maximumBytesBilled` = 1 GiB
 (gescannt werden Megabytes; darüber scheitert sie statt abzurechnen), eine
-zweite Ergebnisseite wird als Fehler gemeldet statt still abgeschnitten.
+zweite Ergebnisseite wird als Fehler gemeldet statt still abgeschnitten;
+jeder Thread hat seine eigene Session, keine Abfrage wartet auf eine
+andere, und die zwei Hälften des Details laufen nebeneinander.
 `MACHINE_READS_DATASET` setzt `api/cloudbuild.yaml` mit der Vorgabe
 `kurrentschrift.machine_reads` bei jedem Deploy. Der Laufzeit-Account
 braucht `roles/bigquery.jobUser` im Projekt und Leserechte auf
@@ -1033,14 +1038,19 @@ sofort raus und EINE Erneuerung läuft im Hintergrund, nach 6 h verfällt
 sie; das Detail bleibt 600 s. Je Schlüssel läuft höchstens eine Abfrage,
 als eigene Aufgabe: ein kalter Abruf wartet höchstens 5 s (`WAIT_S`) und
 antwortet dann `unavailable`, die Abfrage läuft weiter und legt ihre
-Antwort für den nächsten ab. Ein Fehler wird 45 s gemerkt
+Antwort für den nächsten ab; die Abfrage selbst endet spätestens nach 60 s
+(`FACTORY_TIMEOUT_S`), eine hängende wird als Fehler gemerkt und
+freigegeben. Vor `close_db()` nimmt `stats_cache.shutdown` keine Abfrage
+mehr an und bricht die laufenden ab. Ein Fehler wird 45 s gemerkt
 (`RETRY_AFTER_S`, negative Kurz-Speicherung), eine von BigQuery nicht
 fertig gewordene Abfrage 5 min: so lange antwortet jeder Abruf
 `unavailable`, ohne den Dienst erneut zu fragen. Der UTC-Tag steht an der
 Antwort, nicht im Schlüssel: nach Mitternacht geht die gestrige Antwort
 noch sofort hinaus, während eine Erneuerung im Hintergrund das neue
-Fenster rechnet — kurz nach dem Tageswechsel kann die Kachel also das
-Fenster von gestern zeigen. Im schlimmsten Fall (jede Erneuerung
+Fenster rechnet — nach dem Tageswechsel kann die Kachel also eine Weile
+das Fenster von gestern zeigen; unter `--cpu-throttling` wird eine
+Erneuerung womöglich erst mit einem späteren Abruf fertig (so gewollt,
+begrenzt durch das Verfallen). Im schlimmsten Fall (jede Erneuerung
 scheitert) sind öffentliche Zahlen mit der Altphase der Kante rund sieben
 Stunden alt, nie älter.
 
