@@ -1,6 +1,6 @@
 # Frontend-Stack
 
-> **Status (2026-12-10): lebend.** Ist-Stand von Stack, Routen, i18n-Soll,
+> **Status (2026-12-21): lebend.** Ist-Stand von Stack, Routen, i18n-Soll,
 > Deploy, Admin-Gate und Crawler-Prerender.
 >
 > **Was gilt.** React 19 + Vite + MUI + React Router, EINE SPA für

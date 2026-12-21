@@ -10,6 +10,8 @@
   records that the Free plan fills `cf.verified_bot_category` with Cloudflare's
   own strings, Google's search crawler included, so the single Transform Rule
   stays, and that the Plausible Worker is not mirrored in the directory yet.
+  It and both agent guides now say that the site's own origin gate is armed in
+  production, not only that the image ships it switched off.
   `docs/reference/frontend-stack.md` no longer calls Bot Fight Mode active.
   The comment in `app/nginx.conf` says the Transform Rule exists and
   only `$prerender_category` is still unported. The statistics plan marks S1,

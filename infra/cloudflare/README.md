@@ -1,6 +1,6 @@
 # Cloudflare — the edge in front of both Cloud Run services
 
-> **Status (2026-09-02): live.** This directory is the SOURCE for Cloudflare
+> **Status (2026-12-21): live.** This directory is the SOURCE for Cloudflare
 > configuration that would otherwise exist only in the dashboard. It was created
 > because the Worker went unmentioned in the repo until the origin gate's
 > rollout (PR #493), so nobody without dashboard access could see what it does.
@@ -11,7 +11,8 @@
 
 Two services stand behind the edge and both have an origin gate now. The API's
 is in Python (`api/origin_gate.py`), armed since 2026-09-03; the site's is in
-nginx (`app/origin-gate.conf.template`) and ships switched off. They share one
+nginx (`app/origin-gate.conf.template`), switched off in the image and armed in
+production (measured again on 2026-12-21). They share one
 secret, one set of five verdicts and one rollout procedure — the app's is
 [at the end of this file](#the-sites-own-origin-kurrentschrift-app).
 
@@ -308,10 +309,15 @@ first, arm second. The order and the rollback are in
 
 ## The site's own origin (`kurrentschrift-app`)
 
-The same door, on the other service. `kurrentschrift-app` also stands with
-`ingress=all`, so `https://kurrentschrift-app-661695800706.europe-west4.run.app`
-serves the whole site with no bot challenge, no WAF and no rate limit — and a
-crawler user agent sent there is relayed by `@seo_proxy` to
+The same door, on the other service, and **closed in production**: on
+2026-12-21 `/_health` said `ok` through the edge and `missing` on the raw
+`run.app` address, and `/` answered 403 there. When it was armed is not on
+record; the bot monitor's oldest kept log, 2026-09-12, already says `ok`.
+
+Why it exists: `kurrentschrift-app` also stands with `ingress=all`, so without
+the gate `https://kurrentschrift-app-661695800706.europe-west4.run.app` serves
+the whole site with no bot challenge, no WAF and no rate limit — and a crawler
+user agent sent there is relayed by `@seo_proxy` to
 `https://api.kurrentschrift.ink`, where the edge stamps the API's secret
 legitimately. The API gate cannot see that: the request it receives really did
 come through the front door. Every such relay is a prerender read on the API

@@ -1,6 +1,6 @@
 # Statistik-Seite — geteilte Links, Maschinenleser mit Cloudflare-Urteil, engagierte Besuche
 
-> **Status (2026-12-20): teil-umgesetzt.** Gebaut ist PR 1, der
+> **Status (2026-12-21): teil-umgesetzt.** Gebaut ist PR 1, der
 > Besucher-Tracker (§6, §10): Seitenaufruf von Hand an einer Stelle,
 > `stayed_10s`, nichts auf `/admin*`, `page_not_found` entfernt. Gebaut
 > ist auch PR 2, der Sprung-Weg (§3, §10): nginx schickt Urteils-Kopie,
@@ -1258,12 +1258,12 @@ weil ohne sie die eigenen Proben die öffentliche Zahl stellen.
 
 ## 12. Nachzieh-Funde (eigener kleiner PR)
 
-Beim Prüfen gesehen, nicht Teil dieses Plans und hier nicht korrigiert:
+Beim Prüfen gesehen, nicht Teil dieses Plans; beide sind seit dem
+2026-12-21 in einem eigenen Doku-PR nachgezogen:
 
-- `docs/reference/frontend-stack.md` nennt Bot Fight Mode an drei Stellen
-  als aktiv (Abschnitte zum CLS auf `/tafel` und zur CSP); seit dem
-  2026-12-10 ist er aus.
-- `infra/cloudflare/README.md` sagt im Kopf, das Site-Gate werde
+- `docs/reference/frontend-stack.md` nannte Bot Fight Mode an drei Stellen
+  als aktiv (Abschnitte zum CLS auf `/tafel` und zur CSP); er ist seit dem
+  2026-12-10 aus.
+- `infra/cloudflare/README.md` sagte im Kopf, das Site-Gate werde
   ausgeschaltet ausgeliefert, ohne dazuzusagen, dass es in Produktion
-  scharf ist (`docs/reference/frontend-stack.md`, gemessen 2026-12-10) —
-  und §3 Teil 3 hängt jetzt daran.
+  scharf ist — und §3 Teil 3 hängt daran.
