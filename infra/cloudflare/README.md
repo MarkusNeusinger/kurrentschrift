@@ -124,16 +124,15 @@ other request (rejected in the plan's §3).
 
 **Free-plan fallback.** The sister project's rule has only ever run on a Pro
 zone, and the dashboard could not tell whether Free fills the field (the editor
-accepting the field proves nothing). Production has answered the general half:
-on 2026-12-20 `/stats/machine-readers` counted 52 verified reads over two days,
-and with only the one rule above installed, a verdict on a line can only have
-come from `cf.verified_bot_category` itself — Free fills the field for some
-verified bots, so the one rule stays for now. That count spans all vendors and
-the `page`/`shell`/`asset` surfaces, so the narrower check of plan §9 S13 (a)
-— Googlebot's `page` lines carry a verdict — is still to be read from the
-`verified_category` column (the `gcloud logging read` in S13 (a)). Should the
-field come back empty for Googlebot's `page` rows, replace the one rule with a
-pair that again covers every request together:
+accepting the field proves nothing). Production answered it on 2026-12-21 (plan
+§9 S13 (a), read from the `reads` view): **Free fills the field with
+Cloudflare's own strings.** Google's search crawler carries `Search Engine
+Crawler` on a `page` line, and so do Bing, Yandex and DuckDuckGo; `AI Crawler`,
+`AI Search`, `AI Assistant`, `Page Preview` and `Search Engine Optimization`
+arrived as well. With only the one rule above installed, such a string can only
+have come from `cf.verified_bot_category` itself, so the one rule stays and the
+pair below is not needed. It is kept here for the day the field comes back
+empty for Google's `page` rows; the pair again covers every request together:
 
 | Expression | Action |
 |---|---|
@@ -155,15 +154,16 @@ skips this rule (see [The Worker](#the-worker)).
 
 ## Bot Fight Mode and JavaScript Detections
 
-All three are off, because the site promises its readers no cookies and no
+All of these are off, because the site promises its readers no cookies and no
 third-party request (`app/src/locales/de/impressum.ts`, `privacy.intro` and
 `analyticsBeforeLink`; plan §8.1, §11 E6):
 
 | Setting | State | Since |
 |---|---|---|
-| Bot Fight Mode | off (dashboard: Security → Bots) | 2026-12-10 |
+| Bot Fight Mode | off (dashboard: Security → Settings, „Bot traffic") | 2026-12-10 |
 | JavaScript Detections | off — **only through the API**, see below | 2026-12-19 |
 | Web Analytics (RUM beacon) | off (dashboard: Analytics → Web Analytics) | 2026-12-19 |
+| Precursor | off (dashboard: Security → Settings); armed, it would set `cf_clearance` too | read 2026-12-21 |
 
 The verdict this site counts (`cf.verified_bot_category`, the Transform Rule
 above) does not depend on any of them.
@@ -185,6 +185,28 @@ curl -sS -X PUT "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/bot_managem
 dashboard can put JavaScript Detections back on. Check from outside with a
 fresh browser: no `cf_clearance` cookie, no request to
 `/cdn-cgi/challenge-platform/` and none to `static.cloudflareinsights.com`.
+
+## The other rules in the zone
+
+Read from the dashboard on 2026-12-21. These rules live only in Cloudflare, so
+this table is their written record; when the two disagree, the dashboard wins.
+
+| Rule | Kind | What it does | Free limit |
+|---|---|---|---|
+| `api.kurrentschrift.ink: 100 requests per 10 s per IP, block 10 s (health exempt)` | rate limiting | `(http.host eq "api.kurrentschrift.ink" and http.request.uri.path ne "/health")`, 100 requests in 10 s per IP, Block for 10 s | 1 of 1 |
+| `Cache api.kurrentschrift.ink public reads` | cache rule | caches the API host's public reads as their `Cache-Control` says (`docs/reference/write-api.md`) | 1 of 10 |
+| `www auf Apex umleiten` | redirect rule | `www` → apex | 1 of 10 |
+| — | custom rules | none; the crawler block rule is deleted | 0 of 5 |
+| Free Managed Ruleset | managed rules | on by default, not editable on Free | — |
+
+The AI crawler policies (Search, Agent, Training) all stand on Allow. Keep
+Training there: Cloudflare counts Googlebot, Bingbot and Applebot as crawlers
+that also train, and a Block takes them out with it.
+
+**Do not delete the rate limiting rule to try something else.** Cloudflare's
+documentation allows only path and verified bot in a rate limiting expression
+on Free, yet this rule matches a host and is active. Whether Free would accept
+it a second time is untested.
 
 ## Deploying
 
