@@ -1,6 +1,6 @@
 # Cloudflare — the edge in front of both Cloud Run services
 
-> **Status (2026-09-02): live.** This directory is the SOURCE for Cloudflare
+> **Status (2026-12-21): live.** This directory is the SOURCE for Cloudflare
 > configuration that would otherwise exist only in the dashboard. It was created
 > because the Worker went unmentioned in the repo until the origin gate's
 > rollout (PR #493), so nobody without dashboard access could see what it does.
@@ -11,7 +11,8 @@
 
 Two services stand behind the edge and both have an origin gate now. The API's
 is in Python (`api/origin_gate.py`), armed since 2026-09-03; the site's is in
-nginx (`app/origin-gate.conf.template`) and ships switched off. They share one
+nginx (`app/origin-gate.conf.template`), switched off in the image and armed in
+production (measured again on 2026-12-21). They share one
 secret, one set of five verdicts and one rollout procedure — the app's is
 [at the end of this file](#the-sites-own-origin-kurrentschrift-app).
 
@@ -123,10 +124,16 @@ A rule on `cf.client.bot` alone would leave a forged header standing on every
 other request (rejected in the plan's §3).
 
 **Free-plan fallback.** The sister project's rule has only ever run on a Pro
-zone; whether Free fills the field is unknown and cannot be decided in the
-dashboard (the editor accepting the field proves nothing). It is decided on day
-one (plan §9 S13 (a)): if Googlebot's `page` rows carry no verdict, replace the
-one rule with a pair that again covers every request together:
+zone, and the dashboard could not tell whether Free fills the field (the editor
+accepting the field proves nothing). Production answered it on 2026-12-21 (plan
+§9 S13 (a), read from the `reads` view): **Free fills the field with
+Cloudflare's own strings.** Google's search crawler carries `Search Engine
+Crawler` on a `page` line, and so do Bing, Yandex and DuckDuckGo; `AI Crawler`,
+`AI Search`, `AI Assistant`, `Page Preview` and `Search Engine Optimization`
+arrived as well. With only the one rule above installed, such a string can only
+have come from `cf.verified_bot_category` itself, so the one rule stays and the
+pair below is not needed. It is kept here for the day the field comes back
+empty for Google's `page` rows; the pair again covers every request together:
 
 | Expression | Action |
 |---|---|
@@ -145,6 +152,62 @@ because the rule also fires on that hop — the app container is no verified
 bot — and removes the header there; the API believes that copy only beside a
 valid `X-Prerender-Proof`. The apex Worker deletes both, since its subrequest
 skips this rule (see [The Worker](#the-worker)).
+
+## Bot Fight Mode and JavaScript Detections
+
+All of these are off, because the site promises its readers no cookies and no
+third-party request (`app/src/locales/de/impressum.ts`, `privacy.intro` and
+`analyticsBeforeLink`; plan §8.1, §11 E6):
+
+| Setting | State | Since |
+|---|---|---|
+| Bot Fight Mode | off (dashboard: Security → Settings, „Bot traffic") | 2026-12-10 |
+| JavaScript Detections | off — **only through the API**, see below | 2026-12-19 |
+| Web Analytics (RUM beacon) | off (dashboard: Analytics → Web Analytics) | 2026-12-19 |
+| Precursor | off (dashboard: Security → Settings); armed, it would set `cf_clearance` too | read 2026-12-21 |
+
+The verdict this site counts (`cf.verified_bot_category`, the Transform Rule
+above) does not depend on any of them.
+
+**JavaScript Detections have no dashboard switch on Free.** With them on, the
+edge injects a script into every HTML answer, and that script sets the
+one-year cookie `cf_clearance` (measured 2026-12-18, plan §8.1). The zone
+setting is turned off with one API call; the token needs the zone permission
+"Bot Management: Edit" and should be deleted afterwards:
+
+```bash
+curl -sS -X PUT "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/bot_management" \
+  -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" \
+  --data '{"enable_js": false}'
+# expect "success": true and "enable_js": false in the result
+```
+
+**Repeat that call after every toggle of Bot Fight Mode** — switching it in the
+dashboard can put JavaScript Detections back on. Check from outside with a
+fresh browser: no `cf_clearance` cookie, no request to
+`/cdn-cgi/challenge-platform/` and none to `static.cloudflareinsights.com`.
+
+## The other rules in the zone
+
+Read from the dashboard on 2026-12-21. These rules live only in Cloudflare, so
+this table is their written record; when the two disagree, the dashboard wins.
+
+| Rule | Kind | What it does | Free limit |
+|---|---|---|---|
+| `api.kurrentschrift.ink: 100 requests per 10 s per IP, block 10 s (health exempt)` | rate limiting | `(http.host eq "api.kurrentschrift.ink" and http.request.uri.path ne "/health")`, 100 requests in 10 s per IP, Block for 10 s | 1 of 1 |
+| `Cache api.kurrentschrift.ink public reads` | cache rule | caches the API host's public reads as their `Cache-Control` says (`docs/reference/write-api.md`) | 1 of 10 |
+| `www auf Apex umleiten` | redirect rule | `www` → apex | 1 of 10 |
+| — | custom rules | none; the crawler block rule is deleted | 0 of 5 |
+| Free Managed Ruleset | managed rules | on by default, not editable on Free | — |
+
+The AI crawler policies (Search, Agent, Training) all stand on Allow. Keep
+Training there: Cloudflare counts Googlebot, Bingbot and Applebot as crawlers
+that also train, and a Block takes them out with it.
+
+**Do not delete the rate limiting rule to try something else.** Cloudflare's
+documentation allows only path and verified bot in a rate limiting expression
+on Free, yet this rule matches a host and is active. Whether Free would accept
+it a second time is untested.
 
 ## Deploying
 
@@ -246,10 +309,15 @@ first, arm second. The order and the rollback are in
 
 ## The site's own origin (`kurrentschrift-app`)
 
-The same door, on the other service. `kurrentschrift-app` also stands with
-`ingress=all`, so `https://kurrentschrift-app-661695800706.europe-west4.run.app`
-serves the whole site with no bot challenge, no WAF and no rate limit — and a
-crawler user agent sent there is relayed by `@seo_proxy` to
+The same door, on the other service, and **closed in production**: on
+2026-12-21 `/_health` said `ok` through the edge and `missing` on the raw
+`run.app` address, and `/` answered 403 there. When it was armed is not on
+record; the bot monitor's oldest kept log, 2026-09-12, already says `ok`.
+
+Why it exists: `kurrentschrift-app` also stands with `ingress=all`, so without
+the gate `https://kurrentschrift-app-661695800706.europe-west4.run.app` serves
+the whole site with no bot challenge, no WAF and no rate limit — and a crawler
+user agent sent there is relayed by `@seo_proxy` to
 `https://api.kurrentschrift.ink`, where the edge stamps the API's secret
 legitimately. The API gate cannot see that: the request it receives really did
 come through the front door. Every such relay is a prerender read on the API
@@ -300,7 +368,7 @@ the visitors it was meant to protect.
 | `kurrentschrift.ink` | Cloud Run domain mapping, proxied by Cloudflare | **required** — this is the only one |
 | `www.kurrentschrift.ink` | nothing today — there is no domain mapping for it. `app/nginx.conf` has a single catch-all `server_name _`, so the block would serve it the moment one existed | none today; add it in the same breath as the mapping, or arming locks that hostname out |
 | `kurrentschrift.ink/api/*` | the apex Worker — but it forwards to `api.kurrentschrift.ink`, **not** to this container | none, and the Worker needs no change (see below) |
-| `kurrentschrift.ink/{js/script.js,pa/event}` | a second Worker, straight to `plausible.io` — it does not reach this origin either (`app/index.html`) | none |
+| `kurrentschrift.ink/{js/script.js,pa/event}` | a second Worker, straight to `plausible.io` — it does not reach this origin either (`app/index.html`). Unlike the API proxy, its code is **not** mirrored in this directory yet | none |
 | `kurrentschrift-app-661695800706.europe-west4.run.app` | direct | none — this is the door being closed |
 | the service's other `*.run.app` form (`gcloud run services describe kurrentschrift-app --format='value(status.url)'`) | direct | none, same door |
 | `candidate---kurrentschrift-app-661695800706.europe-west4.run.app` | direct, the pre-traffic tag URL | none — `app/cloudbuild.yaml` sends the header itself |

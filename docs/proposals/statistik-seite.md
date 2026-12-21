@@ -1,6 +1,6 @@
 # Statistik-Seite — geteilte Links, Maschinenleser mit Cloudflare-Urteil, engagierte Besuche
 
-> **Status (2026-12-20): teil-umgesetzt.** Gebaut ist PR 1, der
+> **Status (2026-12-21): teil-umgesetzt.** Gebaut ist PR 1, der
 > Besucher-Tracker (§6, §10): Seitenaufruf von Hand an einer Stelle,
 > `stayed_10s`, nichts auf `/admin*`, `page_not_found` entfernt. Gebaut
 > ist auch PR 2, der Sprung-Weg (§3, §10): nginx schickt Urteils-Kopie,
@@ -21,11 +21,12 @@
 > Kurz-Speicherung (`api/stats_cache.py`). Gebaut ist auch PR 6, die
 > Lese-API für Besuche (2026-12-20): öffentlich `GET /stats/visitors` über
 > die Plausible-Stats-API v2 (`api/plausible_visitors.py`), engagierte
-> Besucher ab `ENGAGED_SINCE` = 2026-12-20; zu mergen erst nach S12,
-> denn der Deploy verlangt das Secret `PLAUSIBLE_API_KEY`. Gebaut ist auch
-> PR 7, die Seite (2026-12-20): `/statistik` mit drei Kacheln, verlinkt nur
-> im Footer und aus dem Impressum, `noindex`, `301` von `/stats`; offen
-> bleiben nur die Messungen nach dem Deploy (§10). **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
+> Besucher ab `ENGAGED_SINCE` = 2026-12-20 (gemergt nach S12, live seit
+> 2026-12-20). Gebaut ist auch PR 7, die Seite (2026-12-20): `/statistik`
+> mit drei Kacheln, verlinkt nur im Footer und aus dem Impressum,
+> `noindex`, `301` von `/stats` — live seit 2026-12-20 und nachgemessen
+> (301, `noindex`, alle drei Kacheln `ok`, keine Konsolenfehler). Offen
+> sind nur noch die Tag-eins-Prüfungen S13 (b), (c) und (e) (§9). **Alle neun Weichen hat der Eigner am 2026-12-19 entschieden** (§11); das
 > Doc ist damit der Bauplan, nicht mehr eine Vorlage zur Wahl. Auftrag
 > (2026-12-10): „wie bei anyplot, dass ich Shares und so in den Stats sehen
 > kann … gesichert / nicht gesichert über Cloudflare … und das mit den aktiv
@@ -115,8 +116,9 @@ kurrentschrift `97962e6`), gegen `origin/main` = `2b271ae` nachgeprüft.
   `$prerender`-Maps sind bewusst nicht portiert.
 - Bytespider ist nicht mehr ausgesperrt (robots.txt und Kante, #698).
 - Bot Fight Mode ist seit dem 2026-12-10 AUS (Eigner). Am Cookie-Befund
-  ändert das nichts (§8.1). `docs/reference/frontend-stack.md` nennt Bot
-  Fight Mode an drei Stellen noch als aktiv.
+  ändert das nichts (§8.1). Die drei Stellen in
+  `docs/reference/frontend-stack.md`, die ihn noch als aktiv nannten, sind
+  seit 2026-12-20 nachgezogen.
 - Seit #709 ist jeder anonyme Nicht-GET-Rumpf auf 64 KiB begrenzt
   (`api/body_limit.py`). Dieser Plan legt keine Rumpf-Route an: Besucher-
   Events gehen über den Plausible-Worker, gezählt wird bei GETs.
@@ -744,8 +746,8 @@ Laufzeit-Account `kurrentschrift-runtime@kurrentschrift.iam.gserviceaccount.com`
 
 | # | Schritt | Wo | Wann |
 |---|---|---|---|
-| S1 | JavaScript Detections und Web Analytics (RUM) abschalten; prüfen, dass keine WAF-Regel und keine Sicherheitsstufe Besucher herausfordert (auch das setzt `cf_clearance`); mit dem Probe aus §8.1 nachmessen. Die CSP braucht keine Änderung (§8.1) | Cloudflare | **sofort**, vor allem anderen — `privacy.intro` ist heute falsch |
-| S2 | Transform-Rule anlegen: eine Regel, Ausdruck `true`, Set `X-Verified-Bot-Category` ← `cf.verified_bot_category`, Phase `http_request_late_transform`. Ob Free das Feld füllt, entscheidet erst S13 (Googlebot-Zeilen); fehlt das Urteil dort, das Regelpaar aus §3 Teil 1 nachziehen. Kein PR hängt an der Antwort | Cloudflare | vor PR 3 (dem ersten, der die Header liest); vorher harmlos |
+| S1 | JavaScript Detections und Web Analytics (RUM) abschalten; prüfen, dass keine WAF-Regel und keine Sicherheitsstufe Besucher herausfordert (auch das setzt `cf_clearance`); mit dem Probe aus §8.1 nachmessen. Die CSP braucht keine Änderung (§8.1). **Erledigt am 2026-12-19** (Eigner): RUM aus, JavaScript Detections per API aus (`enable_js: false`, auf Free gibt es dafür keinen Schalter; nach jedem Umschalten des Bot Fight Mode wiederholen, `infra/cloudflare/README.md`); der Probe aus §8.1 fand danach kein Cookie und keinen fremden Host | Cloudflare | **sofort**, vor allem anderen — `privacy.intro` ist heute falsch |
+| S2 | Transform-Rule anlegen: eine Regel, Ausdruck `true`, Set `X-Verified-Bot-Category` ← `cf.verified_bot_category`, Phase `http_request_late_transform`. Ob Free das Feld füllt, entscheidet erst S13 (Googlebot-Zeilen); fehlt das Urteil dort, das Regelpaar aus §3 Teil 1 nachziehen. Kein PR hängt an der Antwort. **Erledigt am 2026-12-19** (Eigner): Regel `verified-bot-category`, ID und Stellung in `infra/cloudflare/README.md`; das Regelpaar wird nicht gebraucht (S13 (a), bestanden am 2026-12-21) | Cloudflare | vor PR 3 (dem ersten, der die Header liest); vorher harmlos |
 | S3 | Secret `SEO_HOP_SECRET` (Zufallswert, nie mit `echo`) in Secret Manager anlegen und dem Laufzeit-Account `secretAccessor` geben — mehr nicht: an die Dienste hängen ihn `--update-secrets` in `app/cloudbuild.yaml` (PR 2) und `api/cloudbuild.yaml` (PR 3), nie ein manuelles `gcloud run services update` (klont den unbeförderten Kandidaten). Nicht das Origin-Geheimnis (§3 Teil 3). **Formprüfung vor dem Deploy von PR 2**, die nur Zahlen druckt: `gcloud secrets versions access latest --secret=SEO_HOP_SECRET --project=kurrentschrift \| grep -cE '^[0-9a-f]{64}$'` → `1` (genau 64 Hex-Zeichen, nichts, was das Template bräche), und dasselbe mit `\| wc -c` → `64` (kein Zeilenumbruch, der den Header zerbräche). Sonst eine neue Version, ohne Umbruch, und die alte deaktivieren | Secret Manager, IAM | vor PR 2 — ein Deploy mit fehlendem Secret scheitert, einer mit falsch geformtem schickt einen kaputten Beweis |
 | S4 | Apex-Worker aus der gespiegelten `.js` neu deployen (vier Header-Löschungen: `X-Verified-Bot-Category` und die drei `X-Prerender-*`) | Cloudflare Workers | direkt nach PR 2 |
 | S5 | ~~Historie von `bots.kurrentschrift.ink` als CSV exportieren~~ — **entfällt** (Eigner, 2026-12-19): die Historie wird ohne Export aufgegeben | plausible.io | — |
@@ -753,10 +755,10 @@ Laufzeit-Account `kurrentschrift-runtime@kurrentschrift.iam.gserviceaccount.com`
 | S7 | Log-Bucket `machine-reads` (`europe-west4`, `--retention-days=3650`, `--enable-analytics`, ohne `--locked`, damit die Aufbewahrung änderbar bleibt), Senke `machine-reads` mit dem Filter aus §4, Ausschluss auf `_Default` | Cloud Logging | **vor dem Merge von PR 3** — eine Zeile vor der Senke landet 30 Tage in `_Default` und nie in BigQuery |
 | S8 | Bucket verknüpfen (`gcloud logging links create machine_reads_logs --bucket=machine-reads --location=europe-west4 --project=kurrentschrift` → `kurrentschrift.machine_reads_logs`), Views-Dataset `kurrentschrift:machine_reads` anlegen, `api/telemetry/views/0*.sql` ausführen, `READER` für den Laufzeit-Account auf beiden Datasets (Zugriffsliste per `bq show` → bearbeiten → `bq update --source`; vorher sichern). **Erledigt am 2026-12-19** (Eigner): `machine_reads_logs` verknüpft, `READER` auf beiden Datasets, Views `reads` und `daily` angelegt | BigQuery | nach dem Merge von PR 3, vor PR 5 |
 | S9 | **entfällt** — der Dataset-Name ist kein Geheimnis: PR 5 setzt `_MACHINE_READS_DATASET: kurrentschrift.machine_reads` als Vorgabe in die Substitutionen von `api/cloudbuild.yaml`, kein Trigger-Eingriff. Die Nummer bleibt frei, damit S10–S13 ihre Namen behalten | — | — |
-| S10 | Bot-Site löschen — unumkehrbar, darum vorher prüfen, dass es wirklich `bots.kurrentschrift.ink` ist und nicht `kurrentschrift.ink` (ein CSV-Export entfällt, S5). Vorher in der Site nachsehen, dass seit dem Deploy von PR 3 kein `bot_fetch`/`asset_fetch` mehr ankommt | plausible.io | nach dem Deploy von PR 3 |
+| S10 | Bot-Site löschen — unumkehrbar, darum vorher prüfen, dass es wirklich `bots.kurrentschrift.ink` ist und nicht `kurrentschrift.ink` (ein CSV-Export entfällt, S5). Vorher in der Site nachsehen, dass seit dem Deploy von PR 3 kein `bot_fetch`/`asset_fetch` mehr ankommt. **Erledigt am 2026-12-20** (Eigner) | plausible.io | nach dem Deploy von PR 3 |
 | S11 | Plausible: Ziel `stayed_10s`, Eigenschaften `input`, `actions`; `page_not_found` + `path`/`source` löschen, sobald nichts mehr ankommt; Site-Zeitzone ablesen. **Erledigt am 2026-12-19** (Eigner): Ziel `stayed_10s` mit beiden Eigenschaften angelegt, Site-Zeitzone `Europe/Zurich` bestätigt | plausible.io | nach PR 1 |
-| S12 | Prüfen, ob der Plausible-Tarif die Stats-API enthält; Schlüssel anlegen — er gilt kontoweit, liest also auch anyplots Sites, darum nur als Secret; `PLAUSIBLE_API_KEY` in Secret Manager (nie mit `echo`), Accessor für den Laufzeit-Account | plausible.io, Secret Manager | vor PR 6 |
-| S13 | Tag-eins-Prüfung, nach anyplots Liste: (a) die `page`-Zeilen von Googlebot tragen ein Urteil — sonst füllt Free das Feld nicht, und S2 bekommt das Regelpaar; (b) ein gefälschter Urteils-Header mit einem Nicht-Google-UA (AhrefsBot) auf `kurrentschrift.ink/impressum` landet unverifiziert; (c) ein direkter Abruf von `api.kurrentschrift.ink/seo-proxy/…` mit selbst gesetzten `X-Prerender-*` landet `synthetic`; (d) die Zeilen sind `jsonPayload`, kein `textPayload`, und stehen im Bucket, nicht in `_Default`; (e) eine Slack-/LinkedIn-Vorschau landet verifiziert. **(d) zuerst, gleich nach dem Deploy von PR 3** (Absicherung): `gcloud logging read 'jsonPayload.log_type="machine_read"' --project=kurrentschrift --bucket=machine-reads --location=europe-west4 --view=_AllLogs --freshness=1h --limit=3` muss Zeilen zeigen, sobald ein Crawler oder `curl -A Googlebot https://kurrentschrift.ink/robots.txt` die Seite erreicht hat. **Kommt dort binnen einer Stunde nichts an, sofort den Ausschluss auf `_Default` entfernen, damit keine Zeile verloren geht:** `gcloud logging sinks update _Default --project=kurrentschrift --remove-exclusions=machine-reads` — dann liegen die Zeilen wenigstens 30 Tage in `_Default`, und die Senke wird in Ruhe repariert | `gcloud logging read`, `bq query`, Admin-Route | (d) direkt nach dem Deploy von PR 3, der Rest nach PR 3 bzw. PR 4 |
+| S12 | Prüfen, ob der Plausible-Tarif die Stats-API enthält; Schlüssel anlegen — er gilt kontoweit, liest also auch anyplots Sites, darum nur als Secret; `PLAUSIBLE_API_KEY` in Secret Manager (nie mit `echo`), Accessor für den Laufzeit-Account. **Erledigt am 2026-12-20** (Eigner): eigener Stats-API-Schlüssel, 64 Zeichen ohne Zeilenumbruch; `/stats/visitors` antwortet nach dem Deploy von PR 6 `ok` | plausible.io, Secret Manager | vor PR 6 |
+| S13 | Tag-eins-Prüfung, nach anyplots Liste: (a) die `page`-Zeilen von Googlebot tragen ein Urteil — sonst füllt Free das Feld nicht, und S2 bekommt das Regelpaar; (b) ein gefälschter Urteils-Header mit einem Nicht-Google-UA (AhrefsBot) auf `kurrentschrift.ink/impressum` landet unverifiziert; (c) ein direkter Abruf von `api.kurrentschrift.ink/seo-proxy/…` mit selbst gesetzten `X-Prerender-*` landet `synthetic`; (d) die Zeilen sind `jsonPayload`, kein `textPayload`, und stehen im Bucket, nicht in `_Default`; (e) eine Slack-/LinkedIn-Vorschau landet verifiziert. **(d) zuerst, gleich nach dem Deploy von PR 3** (Absicherung): `gcloud logging read 'jsonPayload.log_type="machine_read"' --project=kurrentschrift --bucket=machine-reads --location=europe-west4 --view=_AllLogs --freshness=1h --limit=3` muss Zeilen zeigen, sobald ein Crawler oder `curl -A Googlebot https://kurrentschrift.ink/robots.txt` die Seite erreicht hat. **Kommt dort binnen einer Stunde nichts an, sofort den Ausschluss auf `_Default` entfernen, damit keine Zeile verloren geht:** `gcloud logging sinks update _Default --project=kurrentschrift --remove-exclusions=machine-reads` — dann liegen die Zeilen wenigstens 30 Tage in `_Default`, und die Senke wird in Ruhe repariert **Stand 2026-12-21:** (d) bestanden am 2026-12-19 (Zeilen von nginx und API als `jsonPayload` im Bucket). (a) bestanden am 2026-12-21: Free füllt `cf.verified_bot_category` auch für Googles Suchcrawler. Seine `page`-Zeile vom 2026-12-21 14:30 UTC (Schreiber nginx, `live`) trägt `Search Engine Crawler`, ebenso alle `page`-Zeilen von Bing, Yandex und DuckDuckGo; damit bleibt die eine Regel aus S2. Sechs Google-Abrufe davor sind unverifiziert: fünf passen nach Uhrzeit und Anzahl zu unseren eigenen Proben mit Googlebot-Kennung, der sechste (2026-12-21 07:14 UTC) lässt sich ohne IP-Adresse nicht zuordnen. (b), (c), (e) stehen aus | `gcloud logging read`, `bq query`, Admin-Route | (d) direkt nach dem Deploy von PR 3, der Rest nach PR 3 bzw. PR 4 |
 
 Die Migration `0033_link_shares` läuft über den `kurrentschrift-migrate`-Job
 im Deploy von PR 4a (automatisch, aber gegen die geteilte DB; vorher
@@ -1256,12 +1258,12 @@ weil ohne sie die eigenen Proben die öffentliche Zahl stellen.
 
 ## 12. Nachzieh-Funde (eigener kleiner PR)
 
-Beim Prüfen gesehen, nicht Teil dieses Plans und hier nicht korrigiert:
+Beim Prüfen gesehen, nicht Teil dieses Plans; beide sind seit dem
+2026-12-21 in einem eigenen Doku-PR nachgezogen:
 
-- `docs/reference/frontend-stack.md` nennt Bot Fight Mode an drei Stellen
-  als aktiv (Abschnitte zum CLS auf `/tafel` und zur CSP); seit dem
-  2026-12-10 ist er aus.
-- `infra/cloudflare/README.md` sagt im Kopf, das Site-Gate werde
+- `docs/reference/frontend-stack.md` nannte Bot Fight Mode an drei Stellen
+  als aktiv (Abschnitte zum CLS auf `/tafel` und zur CSP); er ist seit dem
+  2026-12-10 aus.
+- `infra/cloudflare/README.md` sagte im Kopf, das Site-Gate werde
   ausgeschaltet ausgeliefert, ohne dazuzusagen, dass es in Produktion
-  scharf ist (`docs/reference/frontend-stack.md`, gemessen 2026-12-10) —
-  und §3 Teil 3 hängt jetzt daran.
+  scharf ist — und §3 Teil 3 hängt daran.
