@@ -53,9 +53,10 @@ asynchronously — a fresh `UNKNOWN` means "ask again in a few seconds", not
 - **Checks green** → report it as ready. Whether it merges, and whether
   auto-merge (`gh pr merge <num> --auto --squash`; the repo allows it) is
   used, is the **author's call** — CLAUDE.md's "never merge a PR yourself"
-  covers bot PRs too. Ask in-session rather than assuming. For a cloud session
-  the environment names `PUT $R/pulls/<num>/ccr/auto_merge` instead; nobody has
-  run it yet, and its parameters are not known.
+  covers bot PRs too. Ask in-session rather than assuming. In a cloud session the
+  call is `gh api -X PUT $R/pulls/<num>/ccr/auto_merge -f merge_method=squash`,
+  answered by the session's GitHub proxy (`/open-pr` §0). Not run yet, so read
+  the PR back afterwards.
 - **Checks pending on an up-to-date branch** → nothing to do; they will
   report.
 - **Checks red** → this is the actual work. A bump that breaks a build or a

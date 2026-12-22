@@ -56,7 +56,9 @@ keeps no variables), `<n>` the PR number:
 
 (*) Documented, not yet run from a cloud session: read the state back
 instead of trusting the exit code. `<comment_id>` is the first entry of a
-thread's `comment_ids`.
+thread's `comment_ids`. The `/ccr/` paths are not part of GitHub's API: the
+GitHub proxy of a cloud session answers them, so GitHub's own reference does
+not list them and they fail anywhere else.
 
 In the cloud, prefer `mcp__claude-code-remote__subscribe_pr_activity`
 (`owner`, `repo`, `pullNumber`) over any polling loop: CI results, reviews
