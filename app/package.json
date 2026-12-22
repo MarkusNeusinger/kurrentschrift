@@ -5,11 +5,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host",
+    "dev": "vite",
     "prebuild": "npm run prerender",
     "build": "tsc && vite build",
     "prerender": "node --experimental-strip-types scripts/build-prerender.mjs && node --experimental-strip-types scripts/check-sitemap-lastmod.mjs",
-    "preview": "vite preview --host",
+    "preview": "vite preview",
     "type-check": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
