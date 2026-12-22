@@ -8,6 +8,8 @@
   `/write/glyphs/{glyph_key}` and `/write/word` now go through Starlette's
   `JSONResponse`, the standard library's encoder: the same bytes, pinned by a
   test. It is slower, 0.9 ms instead of 0.1 ms for `lesen` and 21 ms instead of
-  2 ms at 100,000 numbers, next to about 52 ms of composing for `lesen`. A
-  `NaN` or an infinity in a payload is now a `500` that nothing caches, where
-  it used to go out as `null` and stay at the edge for a day.
+  2 ms at 100,000 numbers, so rounding and encoding moved off the event loop.
+  A large batch now holds up other requests for 29 ms at a time where the same
+  work on the loop took 88. A `NaN` or an infinity in a payload is now a `500`
+  that nothing caches, where it used to go out as `null` and stay at the edge
+  for a day.

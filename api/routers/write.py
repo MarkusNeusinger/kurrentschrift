@@ -16,6 +16,7 @@ construction. The batch and single glyph reads are bounded by the authored
 inventory and only meet the wide budget.
 """
 
+import logging
 import unicodedata
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -25,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import require_db, require_source
 from api.glyph_svg import glyph_svg, word_svg
-from api.http import BROWSER_ONLY_CACHE, CACHE_CONTROL
+from api.http import BROWSER_ONLY_CACHE, CACHE_CONTROL, NO_STORE
 from api.rendering import render_payload_cached, resolve_render_context
 from core.compose import compose_word
 from core.database import (
@@ -39,6 +40,8 @@ from core.database import (
 from core.rounding import round_wire_numbers
 from core.shaping import decompose_ligature_slot, glyph_keys_of, shape_text
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/sources/{source_id}/write", tags=["write"])
 
@@ -75,8 +78,14 @@ def _geometry_response(content: dict) -> Response:
     buffer, with no fixed release (GHSA-x24x-6cph-g679, GHSA-gxwc-9pfr-x84p).
     The bytes are the same for a rounded payload. The encoder is slower, 0.8 ms
     more for `lesen` and about 19 ms more at 100k numbers, each time less than
-    the rounding walk below. A non-finite number raises here instead of going
-    out as `null`, so a broken composition is never cached at the edge for a day.
+    the rounding walk below: together 80 ms for the largest batches, so every
+    route calls this in the threadpool, where the event loop waits a third of
+    that at a time.
+
+    A non-finite number is a 500 instead of a `null` the edge would keep for a
+    day. An `HTTPException` and not the bare `ValueError`: the handler for
+    unhandled errors sits outside the CORS middleware, so the browser would see
+    a network error and retry a request that cannot succeed.
 
     The payload is put back on the documented 4-decimal contract here, at the
     serialisation boundary and nowhere else (`core.rounding`): the pipeline
@@ -89,7 +98,13 @@ def _geometry_response(content: dict) -> Response:
     contract except for the fluent widening's two values, and moved by 24 bytes
     in 61,064.
     """
-    return JSONResponse(round_wire_numbers(content), headers={"Cache-Control": CACHE_CONTROL})
+    try:
+        return JSONResponse(round_wire_numbers(content), headers={"Cache-Control": CACHE_CONTROL})
+    except ValueError as exc:
+        logger.exception("a render payload could not be serialised")
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR, detail="internal server error", headers={"Cache-Control": NO_STORE}
+        ) from exc
 
 
 @router.get("/glyphs")
@@ -140,7 +155,7 @@ async def get_write_glyphs(
         return out
 
     glyphs = await run_in_threadpool(compute)
-    return _geometry_response({"glyphs": glyphs, "missing": missing})
+    return await run_in_threadpool(_geometry_response, {"glyphs": glyphs, "missing": missing})
 
 
 async def compose_word_payload(text: str, source: Source, db: AsyncSession, *, provenance: bool = False) -> dict:
@@ -230,7 +245,7 @@ async def _word_json(text: str, source: Source, db: AsyncSession) -> Response:
     """The `/word` answer — shared by the query form and the path form."""
     normalized = _normalized_text(text)
     composed = await compose_word_payload(normalized, source, db)
-    return _geometry_response({"text": normalized, **composed})
+    return await run_in_threadpool(_geometry_response, {"text": normalized, **composed})
 
 
 def _normalized_text(text: str) -> str:
@@ -348,4 +363,4 @@ async def get_write_glyph(
     """Render payload for one glyph — 404 when no canonical is traced yet."""
     payload = await _single_glyph_payload(glyph_key, source, db)
     # Shallow copy before annotating — the memoised payload is shared.
-    return _geometry_response({**payload, "glyph_key": glyph_key})
+    return await run_in_threadpool(_geometry_response, {**payload, "glyph_key": glyph_key})
