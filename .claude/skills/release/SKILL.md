@@ -26,7 +26,7 @@ the release's table of contents and sanity-check it against the merges since
 the last tag:
 
 ```bash
-git fetch origin
+git fetch origin        # cloud clone (shallow, no tags): git fetch --unshallow --tags origin
 git log v<last>..origin/main --oneline --no-merges
 ```
 
@@ -75,6 +75,13 @@ Then the GitHub release, from a notes file (never a shell-quoted body):
 gh release create vX.Y.Z --title "vX.Y.Z — <title>" --notes-file <file>
 gh release view vX.Y.Z                                   # verify it rendered
 ```
+
+In a cloud session (`/open-pr` §0) `gh release view` is refused; read the
+release with
+`gh api repos/MarkusNeusinger/kurrentschrift/releases/tags/vX.Y.Z --jq '.name, .body'`.
+Whether pushing the tag and `gh release create` work from there is not known.
+If either is refused, hand the author the commands and the notes file, and do
+not report the release as published until that read shows it.
 
 ## 4 · The notes are CONDENSED, never copied
 

@@ -371,9 +371,9 @@ actual write path was never run). The admin's **bulk / state-toggle
 writes are the ones that silently no-op**: „Alle Glyphen neu ableiten"
 reported per-glyph deltas while persisting nothing — a re-run gave the
 same non-zero deltas instead of 0 — and an unlock left the lock in the
-DB so the sidebar and quiz never updated. For these the follow-up read
-is non-negotiable: re-run the bulk action and expect delta 0, or read
-the bbox/template back and confirm the new `locked`/`anchors`. A 2xx in
+DB so the letter grid and quiz never updated. For these the follow-up
+read is non-negotiable: re-run the bulk action and expect delta 0, or
+read the bbox/template back and confirm the new `locked`/`anchors`. A 2xx in
 `list_network_requests` is necessary but not sufficient — only a read
 that shows the mutation proves it. For UI that displays factual or
 derived values (presets, size chips), cross-check the displayed
@@ -381,12 +381,12 @@ numbers against their source of truth in the same run — a
 chips/preset mismatch once shipped and was found on a printout.
 
 Reference flows — pick **only** those the diff touches, this is a
-catalog, not a checklist: landing → „Schreiben üben" →
-switch Start-Schrift presets (Sütterlin sets 1:1:1 and disables the
-Schräglage) → „Schulheft um 1900" (blue ruling + „Rote Randleiste"
-switch appears) — and `/quiz`: „Auswahl (Multiple Choice)" → „Quiz
-starten" → answer (choices vs. zones: of h/j/a/l only `a` stays within
-the Mittellänge) → „beenden" → Auswertung.
+catalog, not a checklist: landing → „Übungsblatt erstellen →" → switch
+the „Ausgangsschrift" presets (the page opens on Sütterlin, which sets
+1:1:1 and disables the Schräglage) → „Schulheft um 1900" (blue ruling +
+the „Rote Randleiste (Korrekturrand)" switch appears) — and `/quiz`:
+„Aufgabe" „Buchstaben" or „Wörter" → „Quiz starten" → answer at least
+one question → „beenden" → „Auswertung".
 
 **Admin flows are the most regression-prone surface and the least
 covered by the catalog above — drive them whenever the diff touches
@@ -397,16 +397,18 @@ was caught only by the user clicking the live admin: the Vorlage/source
 switcher not switching the rendered chart; a setup-wizard bbox
 letterboxed (small, black border) in one step but full-width in
 another; the Lücken-füllen / Radierer-Tinte mask not changing the chart
-preview; lock state not fanning out from the admin to the sidebar icon
-and the quiz. Two invariants they share: (1) **cross-step / cross-layer
-state needs the SAME entity checked on BOTH surfaces in one run** —
-switch the source and confirm the picker AND the chart image change;
-lock a glyph and confirm the sidebar icon AND the quiz de-dup; compare
-a glyph's crop across the Ausschluss and Lineatur steps at the same
-viewport. (2) **a wizard control that drives a derived preview
-(hole-fill, eraser/ink mask, slant) is only verified once you move the
-control and see the preview pixels change** — a 200 on the mask/crop
-request is not proof.
+preview; lock state not fanning out from the admin to the letter grid's
+lock icon and the quiz. Two invariants they share: (1) **cross-step /
+cross-layer state needs the SAME entity checked on BOTH surfaces in one
+run** — switch the source and confirm the picker AND the chart image
+change; lock a glyph and confirm its lock icon in the letter grid (behind
+the letter chip on `/admin/buchstaben`,
+`app/src/sections/admin/shell/LetterPicker.tsx`) AND the quiz pool, which
+asks only locked, traced glyphs; compare a glyph's crop across the
+Ausschluss and Lineatur steps at the same viewport. (2) **a wizard
+control that drives a derived preview (hole-fill, eraser/ink mask,
+slant) is only verified once you move the control and see the preview
+pixels change** — a 200 on the mask/crop request is not proof.
 
 ## 2b · Probe fallback — drive Chromium via Playwright (no MCP)
 
@@ -419,10 +421,11 @@ install` — the maintainer's WSL machine has exactly this and no
 `/opt`). Drive it with `playwright-core` and you keep the core
 channels — interaction, console + network, and screenshots (a perf
 trace is reachable via a CDP session but is rarely worth it here). The
-name still says „cloud" for history; the path is **verified working
-locally and in the cloud container**. It does not replace §2 where the
-MCP exists (the MCP is richer and interactive) — it is the substitute
-wherever it does not.
+name says „cloud", but the probe serves a local box just the same. If it
+throws „no chromium-…", `ls` those three roots before concluding that no
+browser exists: Playwright's folder layout varies between versions. The
+probe does not replace §2 where the MCP exists (the MCP is richer and
+interactive) — it is the substitute wherever it does not.
 
 One-time setup (per container/session — the scratchpad is ephemeral):
 
@@ -678,13 +681,15 @@ then open `http://localhost:3000/` (Vite is pinned to 3000 — not 5173).
   URL changes immediately but the snapshot still shows the *previous*
   view until the chunk loads. Always `wait_for` target text first.
 - **`wait_for` matches DOM text, not rendered text.** Section labels
-  like „START-SCHRIFT" are `Start-Schrift` in the DOM with
+  like „AUSGANGSSCHRIFT" are `Ausgangsschrift` in the DOM with
   `text-transform: uppercase` — waiting for the uppercase form times
-  out. Wait for the h1 („Lineatur-Vorlage zum Schreiben") instead.
-- **The quiz auto-advances 650 ms after a correct answer** (timer in
-  `app/src/sections/quiz/useQuizEngine.ts`). The feedback alert (with
-  the Loth crop) is gone before a follow-up screenshot lands. Capture
-  it via `includeSnapshot: true` on the answer click.
+  out. Wait for the h1 („Übungsblatt für die deutsche Schreibschrift")
+  instead.
+- **The quiz auto-advances `AUTO_ADVANCE_MS` after a correct answer**
+  (`app/src/sections/quiz/useQuizEngine.ts`); a wrong pick stays until
+  „Weiter →". The success reveal can be gone before a follow-up
+  screenshot lands. Capture it via `includeSnapshot: true` on the answer
+  click.
 - **Snapshot uids go stale** after DOM changes (uid namespace prefix
   changes per snapshot). Never reuse uids across interactions that
   mutate the page.

@@ -142,8 +142,9 @@ uv run --extra test pytest
 ```
 
 Expected: all pass (a handful of tool-fixture tests skip when the
-local-only bench fixtures are absent — that's normal). Check "all
-pass", not an exact count; the suite grows continuously. CI
+local-only bench fixtures are absent — that's normal). It takes several
+minutes in a cloud container, longer than the Bash tool's default 120 s
+timeout: run it in the background or with a `timeout` of 600000. CI
 (`.github/workflows/ci.yml`) runs this plus ruff on every push/PR —
 see the `verify-core` skill for the lint commands. The HTTP-level API
 suites (`tests/test_api_http.py`, `tests/test_api_admin_writes.py`,

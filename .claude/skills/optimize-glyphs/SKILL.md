@@ -1,6 +1,6 @@
 ---
 name: optimize-glyphs
-description: Autonomous keep/discard experiment loop on the glyph extraction/rendering pipeline — snapshot DB fixtures once, then hypothesize, edit core/, run the glyph bench, log results.tsv, keep on improvement or git-reset. Never writes to the DB. Use when asked to optimize glyph rendering, improve template quality, run the glyph bench, or start an experiment loop.
+description: Autonomous keep/discard experiment loop on the glyph extraction/rendering pipeline, on the frozen local fixture root — hypothesize, edit core/, run the glyph bench, log results.tsv, keep on improvement or git-reset. Never writes to the DB. Use when asked to optimize glyph rendering, improve template quality, run the glyph bench, or start an experiment loop.
 ---
 
 # Optimize the glyph pipeline (experiment loop)
@@ -20,18 +20,18 @@ numbers but never the goalposts.
 
 ## 0 · Hard rules (read first)
 
-- **Read `docs/reference/qualitaetsmetrik.md` BEFORE the first run.** It
-  carries the score/`bench_loss` definition, the frozen-reference rule and the
-  baseline history a new number has to be comparable against, plus the
-  *verworfen* items of §1–§13 — a mechanism already rejected there is not a
-  hypothesis, it is a repeat. The experiment learnings of §14 moved to
-  `docs/reference/messjournal.md` on 2026-09-04; enter that file through its
-  register rather than reading it. CLAUDE.md makes this reading mandatory for
-  this skill.
-- **Never touch the DB.** The loop runs only on local fixtures; the
-  one-time export is the single read-only DB access; write-back to
-  templates is a separate explicit admin action in the UI — never part
-  of this loop.
+- **Read `docs/reference/qualitaetsmetrik.md` BEFORE the first run — the
+  sections, not the file:** Stand block, §1 (score, `bench_loss`), §2
+  (frozen references), §3 (baseline history) and §5 (Sütterlin metric) — the
+  mandatory path CLAUDE.md sets for this skill — plus the *verworfen* lists
+  the Stand block names, for the mechanism you are about to try: one already
+  rejected there is not a hypothesis, it is a repeat. The experiment learnings
+  live in `docs/reference/messjournal.md`; enter that file through its
+  register rather than reading it.
+- **Never touch the DB.** The loop runs only on the local fixture root and
+  does not export one (§1: an export is a declared re-baseline, never a
+  setup step); write-back to templates is a separate explicit admin action
+  in the UI — never part of this loop.
 - **Frozen during a run:** `tools/glyphbench/**`, `core/quality.py`,
   `core/quality_suetterlin.py`, `core/geometry.py`, `tests/**`. The loop
   edits only `core/pipeline.py`, `core/extract.py`, `core/template.py`,
@@ -56,33 +56,37 @@ numbers but never the goalposts.
   `uv run --extra viz python -m tools.glyphlab <key> [--live] [--stages]`
   annotates each panel with its per-category penalty (where the points
   went; writes to `temp/`) — the number says how much, the overlay says
-  why. `<key>` must be a key that EXISTS in the frozen fixture root
-  (pre-0017 names, `t-final` not `t-medial`, and never a bare `t`);
-  anything else aborts with `KeyError: "no fixture '…'"`. The remaining silhouette-coverage gate is still a proxy; a
-  keep that looks worse is a discard.
+  why. `<key>` must be a key that EXISTS in the frozen fixture root (bare
+  base keys: `t`, `longs`); anything else aborts with
+  `KeyError: "no fixture '…'"`. The remaining silhouette-coverage gate is
+  still a proxy; a keep that looks worse is a discard.
 
 ## 1 · Setup (once per run)
 
 ```bash
+ls tools/glyphbench/fixtures/*/*/manifest.json   # no root? stop, see below
 git checkout -b optimize/<tag>        # e.g. optimize/jun12
-# Fixtures MISSING entirely? Only then export (read-only) — see the
-# freeze note below before you run this:
-uv run python -m tools.glyphbench.export_fixtures
 mkdir -p tools/glyphbench/runs/<tag>
 printf 'commit\tbench_loss\tmedian_iou\tworst_glyph\truntime_s\tstatus\tdescription\n' \
   > tools/glyphbench/runs/<tag>/results.tsv
 ```
 
-**The fixture root is FROZEN — do not re-export it to "refresh" it.** The
-Sütterlin root was exported on 2026-06-18, before migration `0017` removed
-the position suffix, so its 35 scored keys are the pre-0017 names
-(`t-final`, `longs-final`, `i-initial`); `-medial` does not exist there at
-all. A re-export against today's DB renames every key to its bare form
-(`n-medial` → `n`) and re-derives every reference mask. That is a **declared
-re-baseline**, not an update: it makes the whole baseline history in
-`qualitaetsmetrik.md` §3 incomparable in one step. It needs the author's
-go-ahead and a new baseline section in that file first. Within a run the
-root stays untouched, full stop (the frozen-reference rule above).
+**No fixture root for your `--style`, no bench.** The roots are gitignored and
+`tools.glyphbench.export_fixtures` reads Cloud SQL, which a cloud session
+cannot reach; there is no HTTP twin. A missing root there means the bench did
+NOT run: report that and do not start the loop. Where Cloud SQL is reachable,
+an export is still never a setup step for Sütterlin — it is the re-baseline of
+the next paragraph. Without `--source` the exporter writes the Kurrent root
+(`loth-1866`) only.
+
+**The fixture root is FROZEN — do not re-export it to "refresh" it.** An
+export REPLACES the root and re-derives every reference mask from today's DB.
+That is a **declared re-baseline**, not an update: the glyph set and the
+references move, so every number quoted before it becomes incomparable in one
+step (`qualitaetsmetrik.md` §5 „Re-Baseline 2026-09-03", the export the
+current root comes from). It needs the author's go-ahead and a new baseline
+section in that file first. Within a run the root stays untouched, full stop
+(the frozen-reference rule above).
 
 Baseline first: run the bench on the unchanged code and record the
 first row with status `keep` and description `baseline`.
@@ -127,7 +131,7 @@ comes up (rule 0).
 
 ```bash
 uv run python -m tools.glyphbench.run --style suetterlin --artifacts tools/glyphbench/runs/<tag>/overlays
-uv run --extra viz python -m tools.glyphlab t-final l-final b-final g-final   # annotated per-category breakdown
+uv run --extra viz python -m tools.glyphlab t l b g   # annotated per-category breakdown
 ```
 
 Eyeball the worst glyphs from the footer/`worst_glyph` — for Sütterlin
