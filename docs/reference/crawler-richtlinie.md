@@ -1,6 +1,6 @@
 # Crawler-Richtlinie — Suchmaschinen und KI-Agenten
 
-> **Status (2026-12-19): lebend.** Politik-Quelle zu `app/public/robots.txt`
+> **Status (2026-12-22): lebend.** Politik-Quelle zu `app/public/robots.txt`
 > (die Datei verweist im Kopf hierher), `llms.txt` und der `robots.txt`
 > des API-Hosts (`api/routers/seo.py`); jede Änderung an diesen Dateien
 > oder an der Cloudflare-Durchsetzung zieht hier nach. Am 2026-08-28 ist
@@ -194,6 +194,16 @@ damit automatisch nach, jede neue vorgerenderte Seite ist ab dem Tag
 ihres Commits mitgeprüft — und ein Fehlschlag legt ein Issue mit festem
 Titel an, das der nächste grüne Lauf wieder schließt.
 
+Er fragt auch als Yandex und Baidu (2026-12-22, übernommen aus anyplot
+#22854), und zwar wegen Cloudflare, nicht wegen nginx: Der Sprung von nginx
+zur API läuft durch den Edge, mit dem User-Agent des Crawlers, aber von einer
+Google-Adresse. Auf anyplots Zone hielten zwei verwaltete Regeln genau das
+für gefälschte Crawler und antworteten mit einer Challenge; Googlebot ließen
+sie durch, der tägliche Lauf blieb grün. Eine Challenge meldet der Wächter
+jetzt als solche (`cf-mitigated: challenge`), denn repariert wird sie in der
+Zone, nicht im Code (`infra/cloudflare/README.md`, „The other rules in the
+zone").
+
 **Fetcher, nicht App (2026-12-10, übernommen aus anyplot #13069):** Ein
 Eintrag der Map nennt den Vorschau-**Fetcher** einer App, nie die App
 selbst. Der In-App-Browser einer App ist Safari oder Chrome mit dem
@@ -210,9 +220,10 @@ Vorschauen (Eigentümer-Entscheid bei anyplot, 2026-11-12). Mit derselben
 `ahrefsbot`, `dataforseobot`, `mj12bot`, `dotbot`, `halobot`) in die Map.
 anyplots zweiter Weg zur vorgerenderten Seite, Cloudflares Urteil über die
 Bot-Kategorie (`$prerender_category`, anyplot #13073), ist hier nicht
-übernommen: Er liest einen Header, den erst eine Transform-Regel der Zone
-setzt, und diese Regel für die Zone `kurrentschrift.ink` einzurichten ist
-ein eigener Schritt des Eigentümers, der vorausgeht. Festgehalten von
+übernommen: Er liest einen Header, den eine Transform-Regel der Zone setzt.
+Die Regel gibt es hier seit 2026-12-19, sie speist bisher aber nur die
+Zeilen der Maschinenabrufe (`infra/cloudflare/README.md`). Darum fehlen im
+täglichen Wächter auch anyplots zwei Proben dazu. Festgehalten von
 `tests/test_app_crawler_path.py` (neun In-App-Browser, die nicht treffen
 dürfen, dreizehn Fetcher, die treffen müssen, die SEO-Zeilen von
 `AI_AGENTS` gegen die Map). Der Sprung von nginx zur API gibt nach 3 s

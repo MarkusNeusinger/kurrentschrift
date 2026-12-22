@@ -1,6 +1,6 @@
 # Cloudflare — the edge in front of both Cloud Run services
 
-> **Status (2026-12-21): live.** This directory is the SOURCE for Cloudflare
+> **Status (2026-12-22): live.** This directory is the SOURCE for Cloudflare
 > configuration that would otherwise exist only in the dashboard. It was created
 > because the Worker went unmentioned in the repo until the origin gate's
 > rollout (PR #493), so nobody without dashboard access could see what it does.
@@ -204,6 +204,18 @@ The AI crawler policies (Search, Agent, Training) all stand on Allow. Keep
 Training there: Cloudflare counts Googlebot, Bingbot and Applebot as crawlers
 that also train, and a Block takes them out with it.
 
+**A rule here can stop the crawler path without touching the site.** nginx
+fetches every prerendered page from `api.kurrentschrift.ink`, so the request
+passes the zone a second time, with the crawler's user agent but from a Google
+address. On anyplot's zone, then on Pro, the Cloudflare Managed Ruleset took
+exactly that for a forged crawler: its "Fake Yandex Bot" and "Fake Baidu Bot"
+rules answered the hop with a 403 challenge. The Free Managed Ruleset lets it
+through: on 2026-12-22 both user agents, sent from a data center, got 200 on
+`/seo-proxy/quiz`. The daily bot check asks as both and names a challenge when
+it meets one (`cf-mitigated: challenge`). If it does, open Security → Events,
+filter by `api.kurrentschrift.ink`, and look for the rule that fired; a change
+of plan or a new custom rule is the likely cause.
+
 **Do not delete the rate limiting rule to try something else.** Cloudflare's
 documentation allows only path and verified bot in a rate limiting expression
 on Free, yet this rule matches a host and is active. Whether Free would accept
@@ -394,7 +406,7 @@ carries the header itself.
 | Caller | What it now sends |
 |---|---|
 | `app/cloudbuild.yaml` pre-traffic smoke | reads `ORIGIN_SECRET` from Secret Manager **inside the step** (not `availableSecrets`, which resolves at build start and would fail every build until the secret exists) and sends `X-Origin-Secret` on every probe. It asks `/_health` for the verdict before any content probe. The build service account `661695800706-compute@developer.gserviceaccount.com` already holds `roles/secretmanager.secretAccessor` on the secret — it is the account both triggers run as, and the API build already reads it. |
-| `.github/workflows/bot-serving-check.yml` | sends the header from the `ORIGIN_SECRET` **repository secret** (to be created — it does not exist yet) and reads `/_health` first, so a missing or half-rotated secret fails with a message naming itself instead of reddening all 32 crawler checks. |
+| `.github/workflows/bot-serving-check.yml` | sends the header from the `ORIGIN_SECRET` **repository secret** and reads `/_health` first, so a missing or half-rotated secret fails with a message naming itself instead of reddening all ~38 crawler checks. |
 | Cloud Run startup probe | nothing, and needs nothing: this service's startup probe is a TCP check on 8080, not an HTTP one, so there is no probe path to exempt. Re-confirm with `gcloud run services describe kurrentschrift-app --format=yaml` before arming. |
 | IndexNow (`.github/workflows/indexnow-submit.yml`, and Bing's verification fetch) | nothing, and needs nothing: both go to `https://kurrentschrift.ink/<key>.txt`, i.e. through the edge. |
 | the CLS / Lighthouse measurements in `docs/reference/frontend-stack.md` | nothing: they are run with real Chrome against `https://kurrentschrift.ink`, through the edge. After arming, that stays the way to measure — or curl with the header. |
@@ -434,8 +446,8 @@ curl -s -A 'Mozilla/5.0 (compatible; Googlebot/2.1)' https://kurrentschrift.ink/
   | grep -c 'kurrentschrift.ink prerender'                                              # 1
 curl -s https://kurrentschrift.ink/api/health | grep -o '"origin_gate":"[a-z-]*"'       # ok (API, unchanged)
 
-# (c) the GitHub repository secret, which does NOT exist yet — the value is the
-#     same one the API gate and the Worker already carry:
+# (c) the GitHub repository secret, created only if it is missing — the value is
+#     the same one the API gate and the Worker already carry:
 gh secret list --repo MarkusNeusinger/kurrentschrift | grep ORIGIN_SECRET || \
   gcloud secrets versions access latest --secret=ORIGIN_SECRET --project=kurrentschrift \
     | gh secret set ORIGIN_SECRET --repo MarkusNeusinger/kurrentschrift
