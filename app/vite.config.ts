@@ -13,9 +13,11 @@ export default defineConfig({
     // Keep in sync with tsconfig.json "paths".
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
+  // No `host` here or below, so both servers answer on this machine only: a dev
+  // bundle carries VITE_ADMIN_TOKEN, and with `host: true` every device that
+  // reaches the machine can read it. `npm run dev -- --host` opens one run.
   server: {
     port: 3000,
-    host: true,
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8000',
@@ -26,7 +28,6 @@ export default defineConfig({
   },
   preview: {
     port: 3000,
-    host: true,
   },
   test: {
     coverage: {

@@ -16,7 +16,7 @@
 > Werkbank & Prozess · **§6** Extern/Forschung · **§7** Öffentliche
 > Seiten). Für den Einstieg in eine Sitzung steht seit 2026-09-04 die
 > Kurzfassung [`kurzglossar.md`](kurzglossar.md) auf der Pflichtlektüre —
-> 122 Einträge, je ein bis zwei Sätze, jeder mit dem Sprung hierher; sie
+> Kurzeinträge, je ein bis zwei Sätze, jeder mit dem Sprung hierher; sie
 > ersetzt dieses Glossar nicht, sie ersetzt nur das Am-Stück-Lesen.
 >
 > **Was ein Eintrag verspricht.** Einen allgemeinverständlichen Teil ohne
@@ -4112,7 +4112,7 @@ und seine Registerzeile bekommt nur den Dateinamen vor das `#`-Fragment.
 CI-Job „Docs-Register“. → messjournal.md · qualitaetsmetrik.md
 
 **Kurzglossar** *(short glossary)* — die Datei
-[`kurzglossar.md`](kurzglossar.md) (seit 2026-09-04): 122 Einträge zu je ein
+[`kurzglossar.md`](kurzglossar.md) (seit 2026-09-04): Kurzeinträge zu je ein
 bis zwei Sätzen, je mit dem Sprung in den Themenblock dieses Glossars.
 Ausgewählt in zwei nachvollziehbaren Schritten: **gezählt** — ein
 Eintragstitel wird Kandidat, wenn er mit Wortgrenzen in mindestens zwei von

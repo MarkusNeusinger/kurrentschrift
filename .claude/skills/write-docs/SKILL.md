@@ -30,7 +30,7 @@ GitHub. Nothing to launch; this skill is the editing contract.
   swept (§5.3) — do not cite them as precedent when documenting a new
   name.
 - Glyphs are data, not code: schema keys English, values the actual
-  characters (`ſt`, `a-medial`).
+  characters (`ſt`); a `glyph_key` is the bare base key (`longs`, `ch`).
 
 **English style: follow `docs/reference/sprachregelung.md` §4.** New
 or touched ENGLISH text (READMEs, CHANGELOG entries, contributing,
@@ -151,9 +151,10 @@ dig deeper. → owning-doc.md §n
 
 Then: put the term into the alphabetical Schnellindex at the top of the
 glossary, and file it under the right themed section (§1 Schrift · §2
-Architektur · §3 Mess/Fit · §4 Metriken · §5 Werkbank · §6 Extern). Purely
-internal identifiers with no story do **not** belong there — the glossary
-is for terms a human meets in prose, not an API reference.
+Architektur · §3 Mess/Fit · §4 Metriken · §5 Werkbank · §6 Extern ·
+§7 Öffentliche Seiten). Purely internal identifiers with no story do **not**
+belong there — the glossary is for terms a human meets in prose, not an API
+reference.
 
 ## Shortening a text that carries claims
 

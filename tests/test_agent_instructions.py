@@ -182,6 +182,28 @@ def test_section_references_resolve(agent_file: Path) -> None:
     assert not broken, f"{agent_file.name} cites sections that do not exist: {broken}"
 
 
+# A figure its source prints on demand: a token cost ("≈ 15k") or the number of
+# entries a register holds ("134 dated entries"). Not a section number or part
+# of a name: "the §14 entries" and "top-10 entries" count nothing.
+_COPIED_FIGURE = re.compile(r"(?<![\w§#.-])\d+(?:\.\d+)?k\b|(?<![\w§#.-])\d+ (?:\w+ )?entries\b")
+
+
+@pytest.mark.parametrize("guide", [CLAUDE_MD, COPILOT_MD], ids=lambda p: p.name)
+def test_the_reading_section_copies_no_figure(guide: Path) -> None:
+    """The reading section points at a count or a cost; it never states one.
+
+    `tools.docs_budget report` prints what a reading path costs, and the
+    Kurzglossar and the journal carry their own entry counts. Nothing compares
+    a copy in a guide with those, so it is wrong from the next entry on — while
+    a session plans its context by it.
+    """
+    text = guide.read_text(encoding="utf-8")
+    section = re.search(r"^## read these before substantive work$.*?(?=^## )", text, re.M | re.S | re.I)
+    assert section, f"{guide.name}: the reading section was renamed — update this pin"
+    copied = _COPIED_FIGURE.findall(_flat(section.group()))
+    assert not copied, f"{guide.name} copies figures into its reading section: {copied}"
+
+
 # Rules that must reach BOTH audiences. Each entry is a human-readable name
 # plus the keywords that identify the rule in either file's own wording; a
 # rule counts as present when every keyword appears (case-insensitively).
@@ -205,6 +227,8 @@ MIRRORED_RULES = {
     "manual author tasks go to Todoist": ["todoist"],
     "never echo secrets": ["never echo secret"],
     "archive snapshots are create-only": ["create freely, never destroy"],
+    "hand-drawn strip paths are outside a snapshot": ["eigenhand_strips.pfade"],
+    "a new GET route is classified": ["a new get route is entered there"],
     # "heredoc" and not "--no-verify": the latter also appears in the
     # pre-commit paragraph, so it would stay green if this rule vanished.
     "no heredoc/sed edits to tracked files": ["heredoc"],
@@ -479,9 +503,9 @@ def test_instruction_files_stop_at_a_nested_checkout(tmp_path: Path) -> None:
 def test_rule_is_mirrored_in_both_guides(rule: str) -> None:
     """A rule the repo relies on must not live in only one of the two guides.
 
-    CLAUDE.md never reaches Copilot, and copilot-instructions.md never reaches
-    a Claude session; a rule in one file only is a rule half the agents never
-    see.
+    copilot-instructions.md never reaches a Claude session, and whether
+    CLAUDE.md reaches Copilot depends on the product that asks; a rule in one
+    file only is a rule some agents never see.
     """
     keywords = MIRRORED_RULES[rule]
     claude = _flat(CLAUDE_MD.read_text(encoding="utf-8"))
