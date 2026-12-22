@@ -13,7 +13,19 @@
 # Cloudflare's bot management 403s GitHub-runner (datacenter) IPs — including
 # UA-spoofed "Googlebot", which only passes verified-bot checks from real
 # Google IPs. The origin is also exactly the layer that broke in the incident
-# above; Cloudflare-edge issues are out of this monitor's reach by design.
+# above.
+#
+# One edge rule is in reach all the same. nginx fetches each prerendered page
+# from api.kurrentschrift.ink, through the edge, with the crawler's user agent
+# but from a Google address. A Cloudflare rule that takes that hop for a forged
+# crawler answers it with a 403 challenge page, which nginx passes on and
+# check() fails. Only rules on kurrentschrift.ink itself stay out of this
+# monitor's reach.
+#
+# anyplot runs the same check (its own .github/workflows/bot-serving-check.yml).
+# What differs belongs to the site: where the expectations come from, which
+# files nginx answers itself, the preview card. Carry any other change over to
+# both.
 #
 # Skipping the edge is exactly what the app's origin gate refuses
 # (app/origin-gate.conf.template), so every probe below carries the header the
@@ -37,6 +49,16 @@ on:
     - cron: "41 6 * * *" # daily 06:41 UTC
   workflow_dispatch:
 
+# One run at a time, and the newest wins. Two overlapping runs — a manual
+# dispatch during the nightly one, which can take up to the timeout below —
+# would both mutate the same alarm issue: two failures could open it twice, and
+# an older run finishing last could close a newer failure or reopen an alarm
+# after a newer success. Cancelling the superseded run means only the latest
+# result ever touches the issue.
+concurrency:
+  group: bot-serving-check-${{ github.ref }}
+  cancel-in-progress: true
+
 # issues: write is the alarm path. Without it the job could only go red in a
 # tab nobody subscribes to — which is how the three red nights above stayed
 # unnoticed. The failure step opens (or comments on) one fixed-title issue and
@@ -48,16 +70,18 @@ permissions:
 jobs:
   bot-serving:
     runs-on: ubuntu-latest
-    # 32 check calls (11 pages + 15 crawler UAs + 4 machine files + 2 human
-    # controls) x (--retry 2 -> up to 3 attempts x --max-time 30) can reach
-    # ~48 min worst-case, plus the retried /_health gate probe (90s) and four
-    # non-retried probes (charset, trailing slash, og.png, the API's
-    # /og/home.png — 30s each); 57 leaves
-    # room to report a clean failure rather than dying to the job timeout, which
-    # reports nothing useful. Recompute this when adding checks: the ceiling is
-    # check calls x 90s, plus margin. The page sweep grows with app/prerender/,
-    # so a new public route adds 90s to that ceiling.
-    timeout-minutes: 57
+    # 38 check() calls (12 prerendered pages + Twitterbot + ClaudeBot +
+    # ChatGPT-User + Yandex and Baidu + 15 crawler UAs + robots + sitemap +
+    # 2 llms + 2 human controls) x (--retry 2 -> up to 3 attempts x --max-time
+    # 30) can reach 57 min worst-case, plus the retried /_health gate probe
+    # (90s) and five non-retried probes (og.png, the API's /og/home.png,
+    # .well-known redirect, llms.txt charset, trailing slash — 30s each):
+    # 61 min in all. 68 leaves room to report a clean failure rather than dying
+    # to the job timeout, which reports nothing useful. Recompute this when
+    # adding checks: the ceiling is check() calls x 90s, plus margin. The page
+    # sweep grows with app/prerender/, so a new public route adds 90s to that
+    # ceiling.
+    timeout-minutes: 68
     steps:
       # The expected titles come from the committed prerender files, so the
       # repo has to be here before the first request goes out.
@@ -90,6 +114,8 @@ jobs:
           TWITTERBOT="Twitterbot/1.0"
           CLAUDEBOT="Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)"
           CHATGPTUSER="Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)"
+          YANDEXBOT="Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)"
+          BAIDUSPIDER="Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)"
           HUMAN="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
           # First line of every prerendered file (app/src/lib/seo/prerender.ts
           # PRERENDER_MARKER) — the one string that separates a prerendered
@@ -106,7 +132,7 @@ jobs:
           # Ask the gate before anything else. /_health is its one exempt path,
           # so it answers whatever the gate is doing, and it reports the verdict
           # for the request it was asked with — never the value. Without this,
-          # an armed gate plus a missing repository secret would red all 32
+          # an armed gate plus a missing repository secret would red all ~38
           # checks below with 403s and open an incident that reads "every
           # crawler page is broken" — the wrong thing to be woken up for, and
           # the wrong thing to go looking for.
@@ -132,19 +158,31 @@ jobs:
           esac
 
           check() {
-            local ua="$1" url="$2" expect="$3" want="${4:-200}"
-            local code
+            local ua="$1" url="$2" expect="$3" want="${4:-200}" title="${5:-}"
+            local answer code mitigated
             # On curl failure REPLACE the code — a failing curl can still have
             # printed a partial -w code; appending would yield e.g. "200000".
-            code=$(curl -sS --retry 2 --max-time 30 "${HDR[@]}" -A "$ua" -o body.html -w '%{http_code}' "$url") || code="000"
-            if [ "$code" != "$want" ]; then
+            answer=$(curl -sS --retry 2 --max-time 30 "${HDR[@]}" -A "$ua" -o body.html \
+              -w '%{http_code} %header{cf-mitigated}' "$url") || answer="000"
+            read -r code mitigated <<< "$answer"
+            # The probe itself skips the edge, so a challenge in the answer can
+            # only come from nginx's hop to api.kurrentschrift.ink. Failed
+            # whatever status it carries, and named, because nothing here is
+            # broken then: the fix is a Cloudflare setting.
+            if [ "$mitigated" = "challenge" ]; then
+              echo "::error::$url with UA '$ua' returned HTTP $code: Cloudflare challenged nginx's hop to api.kurrentschrift.ink (infra/cloudflare/README.md, 'The other rules in the zone')"
+              fail=1
+            elif [ "$code" != "$want" ]; then
               echo "::error::$url with UA '$ua' returned HTTP $code (expected $want)"
               fail=1
             elif ! grep -qF "$expect" body.html; then
               echo "::error::$url with UA '$ua' returned $want but the body is missing: $expect"
               fail=1
+            elif [ -n "$title" ] && ! grep -qF "$title" body.html; then
+              echo "::error::$url with UA '$ua' served a page whose title is not the committed $title"
+              fail=1
             else
-              echo "OK: $url ($ua)"
+              echo "OK: $url ($ua)${title:+ -> $title}"
             fi
           }
 
@@ -154,21 +192,7 @@ jobs:
           # would not separate the routes and the title alone would not
           # separate "/" from the shell).
           check_page() {
-            local url="$1" title="$2" want="${3:-200}"
-            local code
-            code=$(curl -sS --retry 2 --max-time 30 "${HDR[@]}" -A "$GOOGLEBOT" -o body.html -w '%{http_code}' "$url") || code="000"
-            if [ "$code" != "$want" ]; then
-              echo "::error::$url returned HTTP $code (expected $want)"
-              fail=1
-            elif ! grep -qF "$MARKER" body.html; then
-              echo "::error::$url returned $want but is not a prerendered page (marker missing)"
-              fail=1
-            elif ! grep -qF "$title" body.html; then
-              echo "::error::$url served a prerendered page whose title is not the committed $title"
-              fail=1
-            else
-              echo "OK: $url -> $title"
-            fi
+            check "$GOOGLEBOT" "$1" "$MARKER" "${3:-200}" "$2"
           }
 
           # Bot path, one probe per committed prerendered page. Route from the
@@ -176,7 +200,11 @@ jobs:
           pages=0
           while IFS= read -r file; do
             rel="${file#app/prerender/}"
-            title=$(grep -o '<title>[^<]*</title>' "$file" | head -1)
+            # `|| title=""` here and on the single probes further down: GitHub
+            # runs a step with `bash -e`, where a failed assignment ends the
+            # run on the spot, with no ::error:: to name it and every check
+            # after it left out.
+            title=$(grep -o '<title>[^<]*</title>' "$file" | head -1) || title=""
             if [ -z "$title" ]; then
               echo "::error::$file carries no <title> — nothing to assert against"
               fail=1
@@ -212,10 +240,19 @@ jobs:
 
           # AI assistants take the same prerendered path (nginx $is_bot). These
           # checks hit the ORIGIN, so they verify the nginx map independently of
-          # whether Cloudflare's AI Crawl Control currently 403s these UAs at
-          # the edge — an edge-level policy change needs no change here.
+          # what Cloudflare answers these UAs on kurrentschrift.ink — a policy
+          # for that host needs no change here.
           check "$CLAUDEBOT"   "$ORIGIN/schriftkunde" "$MARKER"
           check "$CHATGPTUSER" "$ORIGIN/schriftkunde" "$MARKER"
+
+          # Yandex and Baidu, because Cloudflare's managed rules name them: on
+          # anyplot's zone the "Fake Yandex Bot" and "Fake Baidu Bot" rules
+          # challenged nginx's hop to the API, where the crawler's user agent
+          # arrives from a Google address. Googlebot's passed there, so the
+          # sweep above does not see such a rule.
+          for ua in "$YANDEXBOT" "$BAIDUSPIDER"; do
+            check "$ua" "$ORIGIN/schriftkunde" "$MARKER"
+          done
 
           # User-directed fetchers: a human asked their assistant to open the
           # page. Google documents its own as generally ignoring robots.txt, so
@@ -232,8 +269,11 @@ jobs:
             "Mozilla/5.0 (compatible; MistralAI-Index/1.0; +https://docs.mistral.ai/robots)" \
             "DuckAssistBot/1.2; (+http://duckduckgo.com/duckassistbot.html)" \
             "Mozilla/5.0 (compatible; Amzn-SearchBot/1.0)" \
+            "Mozilla/5.0 (compatible; Amzn-User/1.0)" \
             "Mozilla/5.0 (compatible; Amazonbot/0.1; +https://developer.amazon.com/support/amazonbot)" \
-            "Grok/1.0"
+            "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)" \
+            "Grok/1.0" \
+            "Mozilla/5.0 (compatible; xAI-Bot/1.0)"
           do
             check "$ua" "$ORIGIN/schriftkunde" "$MARKER"
           done
@@ -268,9 +308,17 @@ jobs:
             *) echo "::error::/og/home.png on the API: $code (expected 200 image/png)"; fail=1 ;;
           esac
 
+          # A guessed /.well-known/llms.txt must land on the file, not on a 404.
+          wk_target=$(curl -sS --max-time 30 -o /dev/null "${HDR[@]}" -A "$CHATGPTUSER" \
+            -w '%{redirect_url}' "$ORIGIN/.well-known/llms.txt") || wk_target=""
+          case "$wk_target" in
+            */llms.txt) echo "OK: .well-known/llms.txt -> $wk_target" ;;
+            *) echo "::error::.well-known/llms.txt did not redirect to the guide: '$wk_target'"; fail=1 ;;
+          esac
+
           # llms.txt carries UTF-8 punctuation; without an explicit charset a
           # strict client decodes it as Latin-1 mojibake.
-          ct=$(curl -sS --max-time 30 "${HDR[@]}" -A "$GOOGLEBOT" -o /dev/null -w '%{content_type}' "$ORIGIN/llms.txt")
+          ct=$(curl -sS --max-time 30 "${HDR[@]}" -A "$GOOGLEBOT" -o /dev/null -w '%{content_type}' "$ORIGIN/llms.txt") || ct=""
           case "$ct" in
             *charset=utf-8*) echo "OK: llms.txt content-type: $ct" ;;
             *)
@@ -281,10 +329,10 @@ jobs:
           # A trailing slash must normalise to the canonical URL on THIS host,
           # relative, never an internal path, plain http or the container port.
           slash_target=$(curl -sS --max-time 30 -o /dev/null "${HDR[@]}" -A "$GOOGLEBOT" \
-            -w '%{redirect_url}' "$ORIGIN/quiz/")
+            -w '%{redirect_url}' "$ORIGIN/quiz/") || slash_target=""
           case "$slash_target" in
             "")
-              echo "::error::trailing slash produced no redirect — the rewrite is gone"
+              echo "::error::trailing slash produced no redirect — the rewrite is gone, or the probe got no answer"
               fail=1 ;;
             *"/seo-proxy"*|http://*|*:8080/*)
               echo "::error::trailing-slash redirect leaks or downgrades: $slash_target"
@@ -303,8 +351,15 @@ jobs:
       # this monitor: a first failure opens it, every further failure comments
       # on it (so a long outage is one thread, not one issue per night), and
       # the first green run closes it again.
+      #
+      # Only from the default branch. The schedule always runs there, but
+      # workflow_dispatch can pick any branch that carries this file — and a
+      # branch experimenting with the derived expectations must not be able to
+      # raise, or silently close, a repository-wide production incident. Off
+      # main the checks still run and still red the job; only the issue is left
+      # alone.
       - name: Raise the alarm
-        if: failure()
+        if: failure() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -331,20 +386,24 @@ jobs:
             "looks healthy to humans — the failure mode that went unnoticed for four" \
             "weeks in the sister project (see the header of the workflow file)." \
             "" \
-            "Two causes are worth separating before anything else:" \
+            "Three causes are worth separating before anything else:" \
             "" \
             '- **The serving path broke** — `app/nginx.conf` (the `$is_bot` map, the' \
             '  `@seo_proxy` upstream) or the API `/seo-proxy` route. A real incident.' \
             '- **The deployed pages are behind the repo** — the expected titles come' \
             '  from the committed `app/prerender/*.html`, so a merged copy change that' \
             '  has not been deployed yet reads as a mismatch. Check for a pending deploy.' \
+            '- **Cloudflare challenged the hop** — the failing line says so. nginx fetches' \
+            '  these pages from `api.kurrentschrift.ink` through the edge, so a changed' \
+            '  zone rule can stop it (`infra/cloudflare/README.md`, "The other rules in' \
+            '  the zone").' \
             "" \
             "This issue closes itself on the next green run.")
           echo "opening the alarm issue"
           gh issue create --title "$ALARM_TITLE" --label bug --body "$body"
 
       - name: Stand the alarm down
-        if: success()
+        if: success() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}

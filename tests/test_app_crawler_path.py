@@ -20,6 +20,7 @@ the proof, the deploy that attaches it, and the apex Worker that deletes a clien
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -460,16 +461,110 @@ def test_the_watchers_know_robots_txt_by_a_line_only_the_site_file_has() -> None
         assert marker not in elsewhere
 
 
+def _fetcher_loop(text: str) -> list[str]:
+    """The user agents of the check's one written-out `for ua in \\` list."""
+    loop = re.search(r"for ua in \\\n(.*?)\n\s+do\n", text, re.DOTALL)
+    assert loop, "bot-serving-check.yml has no `for ua in \\` list of user-directed fetchers"
+    return re.findall(r'^\s+"([^"]+)"(?: \\)?$', loop.group(1), re.MULTILINE)
+
+
 def test_the_daily_check_asks_with_user_agents_the_map_names() -> None:
     """Its crawler probes expect the prerendered page, so each user agent it sends must be one `$is_bot` matches —
     a map change that drops one turns the next morning's check red in production instead of this test red here."""
     text = BOT_CHECK.read_text(encoding="utf-8")
-    named = dict(re.findall(r'^\s+(GOOGLEBOT|TWITTERBOT|CLAUDEBOT|CHATGPTUSER|HUMAN)="([^"]*)"$', text, re.MULTILINE))
-    assert set(named) == {"GOOGLEBOT", "TWITTERBOT", "CLAUDEBOT", "CHATGPTUSER", "HUMAN"}, named
-    loop = re.search(r"for ua in \\\n(.*?)\n\s+do\n", text, re.DOTALL)
-    assert loop, "bot-serving-check.yml has no `for ua in \\` list of user-directed fetchers"
-    fetchers = re.findall(r'^\s+"([^"]+)"(?: \\)?$', loop.group(1), re.MULTILINE)
-    assert len(fetchers) >= 10, fetchers
-    for user_agent in [*(named[name] for name in ("GOOGLEBOT", "TWITTERBOT", "CLAUDEBOT", "CHATGPTUSER")), *fetchers]:
+    crawlers = ("GOOGLEBOT", "TWITTERBOT", "CLAUDEBOT", "CHATGPTUSER", "YANDEXBOT", "BAIDUSPIDER")
+    named = dict(re.findall(rf'^\s+({"|".join(crawlers)}|HUMAN)="([^"]*)"$', text, re.MULTILINE))
+    assert set(named) == {*crawlers, "HUMAN"}, named
+    fetchers = _fetcher_loop(text)
+    assert len(fetchers) >= 15, fetchers
+    for user_agent in [*(named[name] for name in crawlers), *fetchers]:
         assert is_bot(user_agent) == "1", user_agent
     assert is_bot(named["HUMAN"]) == "0"
+
+
+def test_the_daily_checks_timeout_covers_every_probe() -> None:
+    """A run that hits the job timeout is cancelled, not failed, and opens no alarm. The number in the comment is
+    counted here, because every page added under app/prerender/ adds a probe without touching the workflow."""
+    text = BOT_CHECK.read_text(encoding="utf-8")
+    pages = len(list((ROOT / "app" / "prerender").rglob("*.html")))
+    single = len(re.findall(r'^ {10}check "', text, re.MULTILINE))
+    calls = pages + single + len(_fetcher_loop(text)) + len(('"$YANDEXBOT"', '"$BAIDUSPIDER"'))
+    assert 'for ua in "$YANDEXBOT" "$BAIDUSPIDER"; do' in text
+    stated = re.search(r"# (\d+) check\(\) calls \((\d+) prerendered pages", text)
+    assert stated and (int(stated[1]), int(stated[2])) == (calls, pages), (calls, pages)
+    # Three attempts of 30 s per check() and for the gate, one attempt for each probe without --retry.
+    unretried = len(re.findall(r"curl -sS --max-time 30", text))
+    timeout = re.search(r"^    timeout-minutes: (\d+)$", text, re.MULTILINE)
+    assert timeout and int(timeout[1]) * 60 > (calls + 1) * 90 + unretried * 30
+
+
+def test_no_probe_of_the_daily_check_can_end_the_run_unnamed() -> None:
+    """GitHub runs a step with `bash -e`: a `curl` that fails in an assignment without a fallback stops the run
+    there, with no `::error::` and every later check left out."""
+    joined = BOT_CHECK.read_text(encoding="utf-8").replace("\\\n", " ")
+    probes = [line.strip() for line in joined.splitlines() if re.match(r"\s+\w+=\$\(curl ", line)]
+    assert len(probes) >= 7, probes
+    for probe in probes:
+        name = probe.split("=", 1)[0]
+        assert re.search(rf'\) \|\| {name}="(000)?"$', probe), probe
+
+
+def test_only_the_default_branch_touches_the_alarm() -> None:
+    """A run dispatched from a branch must neither open nor close the one alarm issue."""
+    text = BOT_CHECK.read_text(encoding="utf-8")
+    for step, outcome in (("Raise the alarm", "failure()"), ("Stand the alarm down", "success()")):
+        guard = f"{outcome} && github.ref == format('refs/heads/{{0}}', github.event.repository.default_branch)"
+        assert f"- name: {step}\n        if: {guard}\n" in text, step
+
+
+# The daily check's own `check()`, run with a `curl` that answers what the test says instead of the network. The
+# stub prints the `cf-mitigated` half only when it is asked for it, as curl does.
+_CHECK_HARNESS = """
+set -euo pipefail
+HDR=() fail=0
+curl() {
+  printf '%s' "$BODY" > body.html
+  case "$*" in *'%{http_code} %header{cf-mitigated}'*) printf '%s' "$ANSWER" ;; *) printf '%s' "${ANSWER%% *}" ;; esac
+  return "$CURL_EXIT"
+}
+CHECK
+check "YandexBot" "https://origin.test/quiz" "MARKER" 200 "<title>Quiz</title>"
+echo "fail=$fail"
+"""
+_PAGE = "MARKER <title>Quiz</title>"
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash to run the workflow's check()")
+@pytest.mark.parametrize(
+    ("answer", "body", "curl_exit", "failed", "says"),
+    [
+        ("200 ", _PAGE, 0, 0, "OK: "),
+        ("403 challenge", "Just a moment...", 0, 1, "Cloudflare challenged nginx's hop"),
+        # Named even where the status and the body would pass.
+        ("200 challenge", _PAGE, 0, 1, "Cloudflare challenged nginx's hop"),
+        ("502 ", "Bad Gateway", 0, 1, "returned HTTP 502 (expected 200)"),
+        ("200 ", "<title>Quiz</title>", 0, 1, "the body is missing: MARKER"),
+        ("200 ", "MARKER <title>Tafel</title>", 0, 1, "whose title is not the committed <title>Quiz</title>"),
+        # A curl that gave up may have printed a partial answer; it counts as none.
+        ("200 ", _PAGE, 28, 1, "returned HTTP 000 (expected 200)"),
+    ],
+)
+def test_the_daily_check_names_what_it_met(
+    tmp_path: Path, answer: str, body: str, curl_exit: int, failed: int, says: str
+) -> None:
+    """A Cloudflare challenge on nginx's hop to the API is reported as one, not as a broken page: the fix is a
+    setting in the zone, and the morning's alarm must not send anyone looking through `app/nginx.conf`."""
+    text = BOT_CHECK.read_text(encoding="utf-8")
+    function = re.search(r"^ {10}check\(\) \{\n.*?^ {10}\}$", text, re.MULTILINE | re.DOTALL)
+    assert function, "bot-serving-check.yml has no check() function"
+    result = subprocess.run(
+        ["bash", "-c", _CHECK_HARNESS.replace("CHECK\n", function.group(0) + "\n", 1)],
+        cwd=tmp_path,
+        env={"PATH": os.environ["PATH"], "ANSWER": answer, "BODY": body, "CURL_EXIT": str(curl_exit)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    assert says in result.stdout, result.stdout
+    assert result.stdout.endswith(f"fail={failed}\n"), result.stdout

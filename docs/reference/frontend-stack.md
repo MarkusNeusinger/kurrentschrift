@@ -596,7 +596,7 @@ Neues.
   `.github/workflows/bot-serving-check.yml` (aus dem Repository-Secret
   `ORIGIN_SECRET`; `missing`/`mismatch` sind dort harte Fehler mit einer
   Meldung, die das Secret beim Namen nennt — sonst würde ein scharfes Gate
-  ohne Secret 32 rote Crawler-Checks erzeugen und ein Incident aufmachen, der
+  ohne Secret rund 38 rote Crawler-Checks erzeugen und ein Incident aufmachen, der
   „jede Crawler-Seite ist kaputt" behauptet).
 - **Der Worker braucht hier nichts.** Anders als im Schwesterprojekt schickt
   `kurrentschrift-api-proxy.js` **jeden** Pfad an `api.kurrentschrift.ink`, und
