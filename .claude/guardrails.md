@@ -185,6 +185,12 @@ weeks later, and that is what the archive covers.
   one, never delete, move or rename one — not to tidy up, not when disk is
   short. Report instead of acting. The archive lives OUTSIDE the working tree
   precisely because `git clean -xfd` deletes gitignored files.
+- A snapshot does NOT cover the paths the author drew by hand:
+  `eigenhand_strips.pfade` is left out (`known_gaps` in the manifest). Before
+  DDL or a write that touches `eigenhand_strips`, pull them with
+  `uv run python -m tools.eigenhand.pull --hand <hand> --pfade`, then file the
+  own-hand archive with `tools.eigenhand.snapshot`
+  (`docs/proposals/eigenhand-erfassung.md` §8.1).
 - Check plausibility before filing (row counts per table; the tool already
   fails a run that would file fewer rows than the previous one). A silent
   empty snapshot is worse than none, because it looks like safety.

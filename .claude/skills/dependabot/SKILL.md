@@ -31,15 +31,31 @@ gh pr list --repo MarkusNeusinger/kurrentschrift --author "app/dependabot" \
   --json number,title,mergeStateStatus,statusCheckRollup
 ```
 
-`mergeStateStatus` is computed asynchronously — a fresh `UNKNOWN` means "ask
-again in a few seconds", not "blocked". Let it settle before judging.
+In a cloud session `gh pr …` is refused (`/open-pr` §0 has the check and the
+REST form of every general step). The batch there:
+
+```bash
+R=repos/MarkusNeusinger/kurrentschrift
+gh api "$R/pulls?state=open&per_page=100" \
+  --jq '.[] | select(.user.login == "dependabot[bot]") | "\(.number) \(.head.sha) \(.title)"'
+```
+
+The list carries neither merge state nor checks: per PR, read
+`gh api $R/pulls/<num> --jq .mergeable_state` and the check runs of its head
+SHA (`/open-pr` §3e).
+
+`mergeStateStatus` (REST: `mergeable_state`, lower case) is computed
+asynchronously — a fresh `UNKNOWN` means "ask again in a few seconds", not
+"blocked". Let it settle before judging.
 
 ## 2 · Per PR, judge — never bulk-anything
 
 - **Checks green** → report it as ready. Whether it merges, and whether
   auto-merge (`gh pr merge <num> --auto --squash`; the repo allows it) is
   used, is the **author's call** — CLAUDE.md's "never merge a PR yourself"
-  covers bot PRs too. Ask in-session rather than assuming.
+  covers bot PRs too. Ask in-session rather than assuming. For a cloud session
+  the environment names `PUT $R/pulls/<num>/ccr/auto_merge` instead; nobody has
+  run it yet, and its parameters are not known.
 - **Checks pending on an up-to-date branch** → nothing to do; they will
   report.
 - **Checks red** → this is the actual work. A bump that breaks a build or a
@@ -64,7 +80,8 @@ again in a few seconds", not "blocked". Let it settle before judging.
   `gh api -X POST repos/{owner}/{repo}/actions/runs/<id>/approve`. Approved
   runs do report their contexts on a bot-authored head. `@dependabot
   recreate` also works and restores a clean `dependabot[bot]` head, but it
-  re-resolves the versions.
+  re-resolves the versions. Whether a cloud session may approve a run is not
+  known: if the call is refused, hand it to the author.
 
 ## 4 · Stop cleanly
 

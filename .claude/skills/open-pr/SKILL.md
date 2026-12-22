@@ -13,42 +13,62 @@ PR state first (it may already be merged).
 ## 0 · Pick the GitHub interface (local vs. cloud)
 
 This skill runs in two environments and the GitHub tooling differs.
-Detect once, up front:
+Detect once, up front — by a call, because a cloud container ships the
+`gh` binary too:
 
 ```bash
-command -v gh >/dev/null && echo "gh path (local)" || echo "MCP path (cloud/web)"
+gh pr list --repo MarkusNeusinger/kurrentschrift --limit 1 >/dev/null && echo "gh path (local)"
 ```
 
-- **`gh` present (local machine):** use the `gh`/`gh api` commands as
-  written below.
-- **`gh` absent (Claude Code on the web / remote container):** `gh`,
-  `hub` and direct GitHub API access do **not** exist here. Use the
-  GitHub MCP tools (`mcp__github__*`) instead. They are deferred —
-  load each one's schema via `ToolSearch` with its **fully-qualified**
-  name (the bare method name silently matches nothing), e.g.
-  `select:mcp__github__create_pull_request,mcp__github__pull_request_read,mcp__github__resolve_review_thread`,
-  before the first call.
+- **It answers (local machine):** use the `gh` column.
+- **It fails with „GitHub GraphQL is not available from Claude Code
+  sessions" (HTTP 403):** use the REST column. Everything `gh` runs over
+  GraphQL is refused there — `gh pr …`, `gh issue …`, `gh release view`,
+  `gh api graphql` — so an empty answer from one of these is never „no
+  PRs" or „no threads". `gh api` with a REST path works, and so do
+  `gh run list` and `gh run view`. Any other error is a login or network
+  problem, not the cloud path.
 
-`git` itself (commit / `push` / `fetch`) is identical in both — only
-the PR/review/CI steps swap. Every step below gives both paths; the
-mapping:
+`git` itself (commit / `push` / `fetch`) is identical in both, except
+that the cloud clone is shallow and carries no tags: `git fetch
+--unshallow --tags origin` when a merge base or a tag is missing. The
+steps below name a row of this table; `$R` is
+`repos/MarkusNeusinger/kurrentschrift` (set it in every call, the shell
+keeps no variables), `<n>` the PR number:
 
-| Step | `gh` (local) | GitHub MCP (cloud/web) |
+| Step | `gh` (local) | REST (cloud; works locally too, except `/ccr/`) |
 |---|---|---|
-| Create PR | `gh pr create` | `mcp__github__create_pull_request` (ready for review, not draft) |
-| List PRs | `gh pr list` | `mcp__github__list_pull_requests` |
-| Read PR / reviews | `gh pr view --json …` | `mcp__github__pull_request_read` |
-| Watch CI | `gh pr checks --watch` | `mcp__github__actions_list` / `mcp__github__actions_get` / `mcp__github__get_job_logs` (+ `mcp__github__subscribe_pr_activity` to be woken on results) |
-| List review threads | `gh api graphql … reviewThreads` | `mcp__github__pull_request_read` (review-threads method) |
-| Reply on a thread | `gh pr comment` | `mcp__github__add_reply_to_pull_request_comment` (thread) / `mcp__github__add_issue_comment` (PR-level) |
-| Resolve a thread | `gh api graphql … resolveReviewThread` | `mcp__github__resolve_review_thread` |
-| Request Copilot review | (auto / `gh`) | `mcp__github__request_copilot_review` |
-| Merge (only if asked) | `gh pr merge` | `mcp__github__merge_pull_request` |
+| List PRs | `gh pr list` | `gh api "$R/pulls?state=open&per_page=100"` |
+| Create PR | `gh pr create --title … --body-file <file>` | `gh api -X POST $R/pulls -f title=… -f head=<branch> -f base=main -F draft=false -F body=@<file>` |
+| Read PR state | `gh pr view <n> --json state,isDraft,headRefOid,mergeable,mergeStateStatus` | `gh api $R/pulls/<n>` → `state`, `merged`, `draft`, `head.sha`, `mergeable`, `mergeable_state` |
+| Watch CI | `gh pr checks <n> --watch` | the subscription below; on demand `gh api "$R/commits/<sha>/check-runs?per_page=100"` |
+| Read a red run | `gh run view <run_id> --log-failed` | the same; `gh run list --branch <branch>` gives the id |
+| Re-run failed jobs | `gh run rerun <run_id> --failed` | `gh api -X POST $R/actions/runs/<run_id>/rerun-failed-jobs` (*) |
+| Read reviews | `gh pr view <n> --json reviews` | `gh api "$R/pulls/<n>/reviews?per_page=100"` |
+| Read PR comments | `gh pr view <n> --json comments` | `gh api "$R/issues/<n>/comments?per_page=100"` |
+| List review threads | the query in §3c | `gh api $R/pulls/<n>/ccr/review_threads`; the texts: `gh api "$R/pulls/<n>/comments?per_page=100"` |
+| Reply on a thread | `gh pr comment <n>`, naming the file | `gh api -X POST $R/pulls/<n>/comments/<comment_id>/replies -f body=…` |
+| Comment on the PR | `gh pr comment <n>` | `gh api -X POST $R/issues/<n>/comments -f body=…` |
+| Resolve a thread | the mutation in §3d | `gh api -X POST $R/pulls/<n>/ccr/comments/<comment_id>/resolve` |
+| Request Copilot review | the REST form | `gh api -X POST $R/pulls/<n>/requested_reviewers -f "reviewers[]=copilot-pull-request-reviewer[bot]"` (*) |
+| Draft → ready | `gh pr ready <n>` | `gh api -X POST $R/pulls/<n>/ccr/ready_for_review` (*) |
+| Merge (only if asked) | `gh pr merge <n> --squash` | `gh api -X PUT $R/pulls/<n>/merge -f merge_method=squash -f sha=<full head sha>` |
 
-In the cloud, prefer `mcp__github__subscribe_pr_activity` over any
-polling loop: CI/review events wake the session as
-`<github-webhook-activity>` messages — never `sleep`-poll or
-foreground-`Monitor` there.
+(*) Documented, not yet run from a cloud session: read the state back
+instead of trusting the exit code. `<comment_id>` is the first entry of a
+thread's `comment_ids`.
+
+In the cloud, prefer `mcp__claude-code-remote__subscribe_pr_activity`
+(`owner`, `repo`, `pullNumber`) over any polling loop: CI results, reviews
+and comments wake the session as `<wake reason="external-event">` turns
+carrying an `<event source="github" …>` — never `sleep`-poll or
+foreground-`Monitor` there. **If its answer says another agent already
+watches the PR, no event reaches this session:** read the state on demand
+instead of ending the turn to wait.
+
+If a REST call is refused and the session has `mcp__github__*` tools
+(`ToolSearch`, with fully-qualified names), use those; otherwise push the
+branch and tell the user which step is blocked.
 
 ## 1 · Pre-PR gates (pick by what the diff touches)
 
@@ -108,7 +128,8 @@ reference — it goes in with **Edit**, never `sed`, never a heredoc,
 never `>>`.
 
 Then the local CI equivalents — the same commands the pipeline runs,
-without the round trip (backend always; frontend build only if `app/`
+without the round trip (backend and the two docs gates always, because CI
+runs them on every PR whatever the diff touches; frontend only if `app/`
 changed). **This is a hard gate, not a suggestion: do not open the PR
 while any of these is red.** A pipeline that fails on pytest or ruff
 after pushing means this step was skipped:
@@ -116,6 +137,8 @@ after pushing means this step was skipped:
 ```bash
 uv run --extra test pytest
 uv run --extra dev ruff check . && uv run --extra dev ruff format --check .
+uv run python -m tools.docs_budget check
+uv run python -m tools.docs_register check
 cd app && npm run lint && npm run test && npm run build
 ```
 
@@ -125,11 +148,13 @@ job runs `npm ci` → `npm run lint` → `npm run test -- --coverage` →
 locally and fails in Actions.)
 
 (`--extra test` matters on a fresh venv: pytest and its async deps
-live in the `test` extra, not in the default deps.)
+live in the `test` extra, not in the default deps. The suite takes several
+minutes in a cloud container, longer than the Bash tool's default 120 s
+timeout: run it in the background or with a `timeout` of 600000.)
 
-After this gate, the Actions run should only ever fail for
-environment reasons (cache, runner), never for code — step 3a then
-becomes a formality.
+After this gate, the Actions run should fail only for environment reasons
+(cache, runner) or in what the block does not run: the migrations job
+(`/verify-migrations` is its local form) and the two image builds.
 
 ## 2 · Open the PR
 
@@ -149,15 +174,11 @@ git push -u origin <branch>
 manual sweep. One line per issue; a PR that merely touches an issue
 references it without the keyword.
 
-Then open the PR (ready for review, not a draft):
-
-- **Local:** `gh pr create --title "<english title>" --body "<what + why>"`
-- **Cloud:** `mcp__github__create_pull_request` with
-  `owner=MarkusNeusinger`, `repo=kurrentschrift`, `base=main`,
-  `head=<branch>`, the English title/body, and `draft=false`.
+Then open the PR with §0's „Create PR" row: ready for review, not a draft,
+base `main`, an English title, a body that says what and why.
 
 **A multi-paragraph message or body goes through a file — and that file is
-named after the branch.** `git commit -F` and `gh pr create --body-file` keep
+named after the branch.** `git commit -F` and the body file of „Create PR" keep
 the prose out of shell quoting, but the scratchpad is shared by every agent
 of one session, so a generic `commitmsg.txt` / `prbody.md` is overwritten by
 a parallel agent and a later re-read commits someone else's text (seen
@@ -178,37 +199,32 @@ scratch input to one command, not a record; the record is the commit.
 Repeat this loop until **both** hold: all checks pass *and* there are
 zero unresolved review threads.
 
-**a. Wait for the pipeline** (three jobs: `Backend (ruff + pytest)`,
-`Migrations (alembic upgrade head)` — the upgrade + `alembic check` +
-downgrade-roundtrip sequence against a throwaway Postgres; run
-`/verify-migrations` locally BEFORE pushing any alembic diff — and
-`Frontend (build)`):
+**a. Wait for the pipeline** — all jobs of `.github/workflows/ci.yml`, not
+a remembered few; the check list also carries CodeQL and Copilot's own run:
 
-- **Local:** `gh pr checks <num> --watch`.
-- **Cloud:** `mcp__github__subscribe_pr_activity` for the PR and end
-  the turn — CI results arrive as `<github-webhook-activity>` events.
-  To inspect on demand use `mcp__github__actions_list` /
-  `mcp__github__actions_get`; for a failed run pull
-  `mcp__github__get_job_logs` (with `failed_only`).
+- **Local:** the „Watch CI" row.
+- **Cloud:** subscribe to the PR (§0) and end the turn; on demand, the
+  deduped check-run read of §3e.
 
-If a check fails: read the run log, fix, push — the loop restarts.
+If a check fails: read the red run (§0), fix, push — the loop restarts.
 
 **b. Wait for the Copilot review.** It arrives asynchronously a few
 minutes after the PR is OPENED — not after each push; see „One review per
-PR" below. The bot's login has two spellings and a filter that
-knows only one will silently miss it: `copilot-pull-request-reviewer` in
-`gh pr view --json reviews`, `copilot-pull-request-reviewer[bot]` in the
-REST API and in `requested_reviewers`.
+PR" below. The bot's login depends on where you read it, and a filter that
+knows only one spelling silently misses it: `copilot-pull-request-reviewer`
+in `gh pr view --json reviews`, `copilot-pull-request-reviewer[bot]` in the
+REST reviews, `Copilot` on the REST inline comments.
 
 - **Local:** don't foreground-sleep and don't hand-poll — load the
   `Monitor` tool via ToolSearch and run an until-loop sized to the
   wait (~10 min upper bound — past that, tell the user instead of
   spinning) on:
-  `gh pr view <num> --json reviews --jq '.reviews[] | "\(.author.login): \(.state)"'`
-- **Cloud:** the same `mcp__github__subscribe_pr_activity`
-  subscription delivers the review as a webhook event — don't poll. To force a fresh pass
-  after a SUBSTANTIVE fix-push, call `mcp__github__request_copilot_review`; to
-  read the current reviews use `mcp__github__pull_request_read`.
+  `gh pr view <n> --json reviews --jq '.reviews[] | "\(.author.login): \(.state)"'`
+- **Cloud:** the same subscription delivers the review — don't poll; the
+  „Read reviews" row shows the current ones.
+
+To force a fresh pass after a SUBSTANTIVE fix-push, use §0's „Request
+Copilot review" row.
 
 **Do not request a review after every push** (owner, 2026-08-23; PR #406
 collected ~15 requests in a day). Each request re-reads the whole diff and
@@ -222,17 +238,24 @@ items. Green plus no open threads = done; report that and let the owner merge.
 Code Review" (kurrentschrift 18516317, anyplot 10370785) carries
 `review_on_push: false` since 2026-09-03 — the owner asked for the churn to
 stop, and the setting, not any skill, was what re-reviewed. Consequence for
-this loop: a FIX push starts no new Copilot run, so a `copilot-*` check on
-the new head SHA is legitimately ABSENT. Waiting for one that will never
-come is the failure mode to avoid — see §3e for what to require instead.
+this loop: a `copilot-*` check on the head SHA of a FIX push can be
+legitimately ABSENT, and waiting for one that will never come is the failure
+mode to avoid — see §3e for what to require instead. It can also be there: on
+#728 (2026-12-22) a review was requested three seconds after the fix push,
+with the setting still off and no session asking. So look once after a fix
+push, and read a round that did start like any other.
 
-**b2. Read the Codecov patch report** (arrives as a PR comment from the
-`codecov` bot once the backend coverage upload lands; only the backend
-uploads coverage):
+**b2. Read the Codecov patch report.** Backend (pytest) and frontend
+(Vitest) both upload, under the flags `backend` and `frontend`. The
+`codecov` bot's PR comment, if it posts one:
 
 ```bash
-gh pr view <num> --json comments --jq '.comments[] | select(.author.login | test("codecov"; "i")) | .body'
+R=repos/MarkusNeusinger/kurrentschrift
+gh api "$R/issues/<n>/comments?per_page=100" --jq '.[] | select(.user.login | test("codecov"; "i")) | .body'
 ```
+
+No comment is not a clean report: the upload step in the job log prints the
+link to it.
 
 Judge it like a reviewer, not a hard gate: uncovered NEW logic that a
 unit test can reach cheaply (pure helpers, calibration maths, edge
@@ -246,61 +269,61 @@ say so in the PR if the patch percentage looks alarming.
 
 - **Local:**
   ```bash
-  gh api graphql -f query='query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){reviewThreads(first:50){nodes{id isResolved isOutdated path comments(first:3){nodes{author{login} body}}}}}}}' -F owner=MarkusNeusinger -F repo=kurrentschrift -F pr=<num> --jq '.data.repository.pullRequest.reviewThreads.nodes | map(select(.isResolved | not))'
+  gh api graphql -f query='query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){reviewThreads(first:50){nodes{id isResolved isOutdated path comments(first:3){nodes{author{login} body}}}}}}}' -F owner=MarkusNeusinger -F repo=kurrentschrift -F pr=<n> --jq '.data.repository.pullRequest.reviewThreads.nodes | map(select(.isResolved | not))'
   ```
-- **Cloud:** `mcp__github__pull_request_read` with its review-threads
-  method (`owner=MarkusNeusinger`, `repo=kurrentschrift`,
-  `pullNumber=<num>`); filter to threads where `isResolved` is false.
+- **Cloud:** the „List review threads" row with
+  `--jq '.[] | select(.resolved | not)'`. A thread carries `path`, `line`,
+  `outdated` and `comment_ids`, but no text: look the ids up in the
+  comments call of the same row.
 
 **d. Per unresolved thread, judge — then act:**
 
 - **Sensible finding** → fix it, commit, push (CI + possibly a new
   Copilot round restart the loop).
-- **Not sensible / false positive** → reply on the PR with one
-  sentence of reasoning. Local: a normal `gh pr comment` referencing
-  the file. Cloud: `mcp__github__add_reply_to_pull_request_comment`
-  (on the thread) or `mcp__github__add_issue_comment` (PR-level).
+- **Not sensible / false positive** → reply with one sentence of
+  reasoning („Reply on a thread" row).
 - Either way, **resolve the thread** so the PR ends review-clean:
   - **Local:**
     ```bash
     gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -F id=<thread-id>
     ```
-  - **Cloud:** `mcp__github__resolve_review_thread` with the thread id
-    from step c.
+  - **Cloud:** the „Resolve a thread" row, with an id from step c.
 
 **e. Stop condition.** Checks green, zero unresolved threads → report
 the PR URL and the final state. **Do not merge.** If the user asks to
-merge, first re-fetch the live state — local
-`gh pr view <num> --json state,mergeStateStatus`, cloud
-`mcp__github__pull_request_read` — the user merges live and the PR may
-already be gone.
+merge, first re-fetch the live state („Read PR state" row) — the user
+merges live and the PR may already be gone.
 
 **Merging on request: wait for the review, not just for green** (lesson
 from #504, 2026-09-03). Four conditions, all read on the CURRENT head SHA —
-re-read it after every push, `gh pr view <num> --json headRefOid`:
+re-read it after every push („Read PR state" row):
 
-1. A draft is not reviewable — `gh pr ready <num>` first. Copilot does
+1. A draft is not reviewable — „Draft → ready" first. Copilot does
    not review a draft, so a draft merged "green" was never reviewed, and
-   `gh pr merge` on a draft fails silently anyway. Check `isDraft`.
-2. Every non-Copilot check on the head SHA is `completed` and green.
+   `gh pr merge` on a draft fails silently anyway. Check the draft field.
+2. Every non-Copilot check on the head SHA is `completed` and green
+   (`skipped` and `neutral` count as green).
    Dedupe the check runs **by name, newest wins**: a superseded run (a
    label re-trigger, a cancelled first attempt) stays beside the current
-   one and reads as a red check that is not there any more.
+   one and reads as a red check that is not there any more. The same
+   command serves both environments:
    ```bash
-   gh api repos/MarkusNeusinger/kurrentschrift/commits/$(gh pr view <num> --json headRefOid --jq .headRefOid)/check-runs \
+   R=repos/MarkusNeusinger/kurrentschrift
+   gh api "$R/commits/$(gh api $R/pulls/<n> --jq .head.sha)/check-runs?per_page=100" \
      --jq '[.check_runs[]] | group_by(.name) | map(max_by(.started_at)) | .[] | "\(.name): \(.status) \(.conclusion // "")"'
    ```
-   (`gh pr checks --json` does not exist in this `gh`; the check-runs
-   API is the way. Poll it with `Monitor`, never a foreground `sleep`.)
-3. **A Copilot review actually exists on the PR** —
-   `gh pr view <num> --json reviews`, author `copilot-pull-request-reviewer`.
+   (`gh pr checks --json` does not exist in the local `gh`. Local: poll with
+   `Monitor`, never a foreground `sleep`. Cloud: the subscription of §0, or
+   one read on demand.)
+3. **A Copilot review actually exists on the PR** — „Read reviews" row,
+   login as in §3b.
    The head-SHA check run does not prove one: a run reaches `completed`
-   with conclusion `cancelled` and delivers nothing (§3b's "silent" gotcha).
+   with conclusion `cancelled` and delivers nothing (Gotchas: „Copilot runs
+   can die silently").
    So read the check run only to learn whether a round is still RUNNING —
    `queued`/`in_progress` means wait — and read the review list to learn
-   whether one was ever delivered. Since `review_on_push` is off (§3b) the
-   normal state after a fix push is no run on the head at all and the
-   review from the first round standing; that is reviewed, not unreviewed.
+   whether one was ever delivered. No run on the head of a fix push and the
+   review from the first round standing (§3b) is reviewed, not unreviewed.
    If no review exists and the run was cancelled, one re-request is the
    whole budget; after that report green-and-unreviewed and let the author
    decide, never loop.
@@ -310,23 +333,26 @@ re-read it after every push, `gh pr view <num> --json headRefOid`:
 `mergeable` (`gh pr view --json mergeable`) is `MERGEABLE`, `CONFLICTING`
 or `UNKNOWN` — `UNKNOWN` right after another merge is GitHub still
 computing, so keep polling. `mergeStateStatus` is the richer enum, where
-the conflicting case is `DIRTY`. A conflict is not transient and has a
-symptom worth knowing: GitHub starts no CI at all, so the PR shows no red
-check, just none (#524 and anyplot #11212, 2026-09-04, both read as
-"checks pending" for a while). Report it and merge `origin/main` into the
-branch instead of waiting.
+the conflicting case is `DIRTY`. REST says the same as `mergeable`
+`true`/`false`/`null` and a lower-case `mergeable_state` (`clean`, `dirty`,
+`unknown` …), present only on the single-PR read, not in the list. A
+conflict is not transient and has a symptom worth knowing: GitHub starts no
+CI at all, so the PR shows no red check, just none (#524 and anyplot #11212,
+2026-09-04, both read as "checks pending" for a while). Report it and merge
+`origin/main` into the branch instead of waiting.
 
-Poll all of this from ONE script in the scratchpad rather than by hand —
-and kill a stale wait loop with the bracket trick (`pkill -f "x[.]y"`), or
-`pkill` matches its own calling shell.
+Local: poll all of this from ONE script in the scratchpad rather than by
+hand — and kill a stale wait loop with the bracket trick (`pkill -f
+"x[.]y"`), or `pkill` matches its own calling shell. Cloud: no loop, the
+subscription of §0 wakes the session.
 
 ## 4 · After the merge: watch the deploy
 
-Green CI does not mean a green deploy. **CI never imports `api/` or
-`core/`**, so an import error ships green and only fails in the deploy's
-`kurrentschrift-migrate` step — and a change to the image or its
-dependencies (PR #473's two-stage Dockerfile is exactly that class) can
-break a rollout that every check approved.
+Green CI does not mean a green deploy. CI imports `api/` and `core/`
+(pytest) and boots both images, but those without the real database or any
+production secret, and it runs no Cloud Build step: **the
+`kurrentschrift-migrate` run against the shared DB, the Secret Manager
+bindings and the traffic switch happen for the first time in the deploy.**
 
 Which trigger fires for which path: `api/**`, `core/**`, `alembic/**`,
 `pyproject.toml` → the API build (`api/cloudbuild.yaml`); `app/**` → the
@@ -361,12 +387,10 @@ running it**, or simply hand the author the two lines to run. Never
   fresh PR from the same head instead, retarget to `main`, and clear
   the duplicated base diff via `git merge origin/main` resolved with
   `--ours`.
-- **A fix push no longer starts a review round.** `review_on_push` is
-  `false` since 2026-09-03 (§3b), so only an explicit — and substantive —
-  re-request opens another round. When one does run, a fix-push round can
-  raise new threads on the changed lines; that is the loop working, not
-  noise, but don't chase it more than a couple of rounds for cosmetic
-  nits and surface stalemates to the user.
+- **A second review can raise new threads on the changed lines.** That is
+  the loop working, not noise, but don't chase it more
+  than a couple of rounds for cosmetic nits and surface stalemates to the
+  user.
 - **Copilot runs can die silently.** The
   `copilot-pull-request-reviewer` check can end `cancelled` without
   delivering a review, and a re-request may spawn no new run at all
@@ -380,11 +404,6 @@ running it**, or simply hand the author the two lines to run. Never
   pushed commit (2026-08-14; the fix cost a force-push). Run gates
   bare and trim their output only after the exit code is captured —
   or enable `pipefail` explicitly if a pipe is unavoidable.
-- **Local gates first saves whole round trips** — the pipeline runs
-  the same checks (pytest + ruff under a
-  `uv sync --extra dev --extra test --frozen` env, then `npm ci` +
-  `npm run lint` + `npm run test -- --coverage` + `npm run build`);
-  anything red locally is guaranteed red in Actions.
 
 ## Troubleshooting
 
