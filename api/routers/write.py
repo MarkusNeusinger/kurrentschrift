@@ -18,9 +18,9 @@ inventory and only meet the wide budget.
 
 import unicodedata
 
-import orjson
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import require_db, require_source
@@ -66,9 +66,17 @@ def _cached_payload(entry: dict, glyph_key: str, ctx) -> dict:
 
 
 def _geometry_response(content: dict) -> Response:
-    """Serialize a render/compose payload with orjson, bypassing FastAPI's
+    """Serialize a render/compose payload directly, bypassing FastAPI's
     jsonable_encoder walk — pure overhead over these already-JSON-safe dicts
     of plain floats/lists (~100k numbers per word batch).
+
+    `JSONResponse` is the stdlib encoder, on purpose. orjson did this until
+    2026-12, when its serializer turned out to be able to write past its own
+    buffer, with no fixed release (GHSA-x24x-6cph-g679, GHSA-gxwc-9pfr-x84p).
+    The bytes are the same for a rounded payload. The encoder is slower, 0.8 ms
+    more for `lesen` and about 19 ms more at 100k numbers, each time less than
+    the rounding walk below. A non-finite number raises here instead of going
+    out as `null`, so a broken composition is never cached at the edge for a day.
 
     The payload is put back on the documented 4-decimal contract here, at the
     serialisation boundary and nowhere else (`core.rounding`): the pipeline
@@ -81,11 +89,7 @@ def _geometry_response(content: dict) -> Response:
     contract except for the fluent widening's two values, and moved by 24 bytes
     in 61,064.
     """
-    return Response(
-        content=orjson.dumps(round_wire_numbers(content)),
-        media_type="application/json",
-        headers={"Cache-Control": CACHE_CONTROL},
-    )
+    return JSONResponse(round_wire_numbers(content), headers={"Cache-Control": CACHE_CONTROL})
 
 
 @router.get("/glyphs")

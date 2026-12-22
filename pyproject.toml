@@ -54,7 +54,6 @@ dependencies = [
     "alembic>=1.19.0",
     "cloud-sql-python-connector[asyncpg,pg8000]>=1.21.0",
     "shapely>=2.1.2",
-    "orjson>=3.11.9",
     "httpx>=0.28.1",
     # The statistics' BigQuery reads (api/machine_reads_query.py): jobs.query
     # over REST through google-auth's AuthorizedSession, no BigQuery library and

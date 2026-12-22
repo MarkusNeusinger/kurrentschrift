@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from core.rounding import WIRE_DECIMALS, round_wire_numbers
 from core.shaping import glyph_keys_of, shape_text
 from tests.api_harness import Harness
@@ -59,6 +61,38 @@ def test_geometry_response_rounds_before_serialising():
 
     res = _geometry_response({"items": [{"centerline": [[0.015600000000000001, 1.3921424233232222]]}]})
     assert res.body == b'{"items":[{"centerline":[[0.0156,1.3921]]}]}'
+
+
+def test_geometry_response_bytes_are_pinned():
+    """The exact bytes orjson wrote before it was dropped (2026-12): compact, key order kept, UTF-8 unescaped,
+    ints without a fraction. The edge keeps an answer for a day, so a serialiser that moved them would mix two
+    spellings of one word."""
+    from api.routers.write import _geometry_response
+
+    res = _geometry_response(
+        {
+            "text": 'Müſſen "\\\x01\n',
+            "items": [{"lift": False, "stroke_width": 1.0, "centerline": [[-0.0, 0.0001], [-0.00001, 12]]}],
+            "meta": None,
+            "missing": ["\U0001f58b", "/"],
+        }
+    )
+    expected = (
+        '{"text":"Müſſen \\"\\\\\\u0001\\n",'
+        '"items":[{"lift":false,"stroke_width":1.0,"centerline":[[-0.0,0.0001],[-0.0,12]]}],'
+        '"meta":null,"missing":["\U0001f58b","/"]}'
+    )
+    assert res.body == expected.encode()
+    assert res.headers["content-type"] == "application/json"
+
+
+@pytest.mark.parametrize("broken", [float("nan"), float("inf")])
+def test_geometry_response_refuses_a_non_finite_number(broken: float):
+    """`NaN` is not JSON, and a silent `null` would sit at the edge for a day."""
+    from api.routers.write import _geometry_response
+
+    with pytest.raises(ValueError):
+        _geometry_response({"items": [{"centerline": [[broken, 0.0]]}]})
 
 
 async def test_write_word_response_holds_the_four_decimal_contract(api: Harness):

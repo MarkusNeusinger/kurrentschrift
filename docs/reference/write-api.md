@@ -1,6 +1,6 @@
 # Write-API — die öffentlichen Render-Endpunkte
 
-> **Status (2026-12-19): lebend.** Beschreibt die ausgelieferten
+> **Status (2026-12-22): lebend.** Beschreibt die ausgelieferten
 > `/write/*`-Endpunkte; jede Änderung an `api/routers/write.py` (inkl.
 > `compose_word_payload`), `core/shaping.py`, `core/compose.py`, dem
 > Render-Payload, den Cache-Headern oder der Retry-Politik in
@@ -254,10 +254,11 @@ Stil-Auflösung + der pro `(style, source)` gepoolte Nib/Pen leben in
 Trace/Resample/Delete).
 
 Alle Zahlen im Payload sind auf **4 Nachkommastellen** gerundet (Anker,
-Halbbreiten, Centerlines, Silhouetten-Ringe — `core/pipeline.py`,
-`core/template.py`): die Rundung ist Teil des eingefrorenen
+Halbbreiten, Centerlines, Silhouetten-Ringe —
+`core/rounding.py`): die Rundung ist Teil des eingefrorenen
 Render-Vertrags (Golden-Fixture, Bench-Referenzen) und wird nicht
-angefasst, um irgendwo eine Stelle mehr zu gewinnen.
+angefasst, um irgendwo eine Stelle mehr zu gewinnen. `NaN` und
+`Infinity` ergeben ein ungecachtes `500`.
 
 Wer denselben Render **offline bit-genau reproduzieren** muss, liest den
 aufgelösten Render-Kontext direkt: `GET /sources/{id}/render-context`
