@@ -19,7 +19,7 @@ read them fresh when judging — this skill only encodes the audit
 so a combined call can print a false OK; hypothetical paths are fine):
 
 ```bash
-for p in data/corpora/some-corpus.csv data/derived/from-nc-sa/stats.json data/samples/own-hand/strip.png tools/glyphbench/fixtures/x.json tools/wordbench/fixtures/x.json; do git check-ignore -q "$p" && echo "OK ignored: $p" || echo "VIOLATION: not ignored: $p"; done
+for p in data/corpora/some-corpus.csv data/derived/from-nc-sa/stats.json data/samples/own-hand/strip.png tools/glyphbench/fixtures/x.json tools/wordbench/fixtures/x.json laufform_drafts.json laufform_diag.csv; do git check-ignore -q "$p" && echo "OK ignored: $p" || echo "VIOLATION: not ignored: $p"; done
 ```
 
 **Tracked binaries, three nets** — extension sweep, content-type

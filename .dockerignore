@@ -56,6 +56,10 @@ data/derived/from-nc-sa
 # The reserved own-hand dataset — the strips are admin-gated and must not sit
 # in an image layer even by accident (quellen-und-rechte.md §5):
 data/samples/own-hand
+# What a Laufform harvest writes into the directory it was started from, the
+# same reserved class:
+**/laufform_*.json
+**/laufform_*.csv
 # Human-bench rounds and the two benches' fixture/run trees, all regenerable:
 data/humanbench
 tools/glyphbench/fixtures
