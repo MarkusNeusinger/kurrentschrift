@@ -202,6 +202,14 @@ cython_debug/
 !/data/corpora/*/SOURCE.md
 !/data/corpora/*/fetch_*.py
 /data/derived/from-nc-sa/
+# Laufform harvest: the drafts, occurrences and word records are learned
+# geometry, reserved outside the MIT grant, and `tools.laufform.harvest` writes
+# them into the directory it was started from, usually the repo root. The CSV is
+# its gate diagnostics under the documented name. No leading slash, so the names
+# are covered in every directory; a file that SHOULD be committed under this
+# prefix needs a `!` rule (docs/reference/quellen-und-rechte.md §5).
+laufform_*.json
+laufform_*.csv
 # Human bench: the judgement passes over the fits. Committable is only what a
 # human produced and no rerun can recreate — the result texts (`*-urteile.txt`)
 # and the prose around them (SOURCE.md, the per-round provenance stamp, the
