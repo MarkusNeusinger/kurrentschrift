@@ -30,6 +30,4642 @@ cannot judge a line that BOTH sides changed, so never rewrite existing lines in 
 
 ## [Unreleased]
 
+## [0.29.0] — 2026-12-23 — Follow the ink
+
+### Added
+
+- **„Die Seite in Zahlen" at `/statistik`.** A deliberately low-key public
+  page — linked only from the footer (next to „Impressum") and from the
+  Impressum's counting sentence, `noindex`, in no sitemap and no
+  `llms.txt`, with nginx sending `/stats` there by 301. Three tiles over the
+  last 28 days in the order Besuche · Maschinenleser · Geteilte Links, each
+  fetching its own `/stats/*` route and loading and failing on its own, so
+  the header and intro stand at once and one broken read never takes a
+  neighbour down. Every tile says exactly what its number is (daily
+  visitors summed, verified machine reads by audience, preview fetches
+  rather than shares), keeps the unverified count on a line of its own and
+  never adds it in, worded as the claim it is, and names whose days it
+  counts (UTC, or the Plausible site's zone) with the dates taken from the
+  answer, never from the browser's clock. The visitor sums say over how
+  many days they run while the window is only partly counted, and read
+  „nicht gezählt" when no day is. A tile's day strip is one image with one
+  accessible name in a single hue — a day with nothing is a solid floor, a
+  day not counted a dotted one — and the numbers per day are visible text
+  in a collapsible „Tageswerte" table with a 44-px opener that fits a
+  390-px phone. The answers are read tolerantly (a missing count is
+  nothing counted, an unknown field is ignored), and a body without this
+  API's `status` — an error body, a proxy's page — degrades to the tile's
+  „nicht verfügbar" instead of an error. No vendor is named; those stay
+  the owner's. The Impressum's counting
+  paragraphs carry the anchors `zaehlung` and `geteilte-links` the tiles
+  link to, and its visitor sentence now points to the page.
+- **The statistics read engaged visitors.** `GET /stats/visitors` (public)
+  answers the last 28 days of the Plausible site's time zone
+  (`Europe/Zurich`, not UTC like the other two tiles) from the Plausible
+  Stats API v2: per day the unique visitors and visits, and the engaged
+  visitors — the unique visitors with a `stayed_10s` event whose `input` is
+  `yes`, people who stayed ten seconds and used a pointer, a finger or a key.
+  The two queries go out together over an explicit range that ends on
+  today, because Plausible's `28d` preset ends yesterday. A day before
+  `ENGAGED_SINCE` (2026-12-20, the first full day of the event) carries no
+  engaged number, nor does any day when the second query failed, and the
+  totals add up only the counted days — the engaged visitors and the
+  visitors beside them alike, so the tile never sets a measured part
+  against an unmeasured whole. From `ENGAGED_SINCE` on, an answer whose
+  engaged query failed never replaces a kept good answer (the refresh
+  counts as failed and the good answer stands), though it does replace a
+  kept degraded one so the visitors move on; it goes out `no-store` and is
+  asked again after its failure's own delay. No key answers
+  `not_configured`; a failed first query, a refusal, a rate limit or a
+  missing time zone database answer `unavailable`, kept 45 s — any 4xx but
+  408 10 min, a rate limit as long as `Retry-After` says (seconds or an
+  HTTP-date, at most an hour), the longer delay when both queries fail. The
+  tile shares the process cache and the cache headers of the other two.
+  Ported from anyplot with its visitor test cases; the key travels only in
+  the `Authorization` header and never into a log line (Plausible's error
+  text is logged on one line, quoted, with the key and any bearer token
+  redacted), and it reaches the service as the secret
+  `PLAUSIBLE_API_KEY` through `--update-secrets`, which needs that secret
+  to exist before the first deploy.
+- **The statistics have their read API.** `GET /stats/machine-readers`
+  (public) answers the last 28 UTC days of crawler and AI-assistant reads
+  that Cloudflare verified, served and `live`, on a page, the SPA shell or an
+  asset, in three audiences — for a person, AI index and training, search —
+  with the unverified reads of named vendors as a number of their own; a
+  preview image's fetch never counts there (it is a share).
+  `GET /stats/shared-links` (public) answers the link previews fetched by
+  messengers and social networks: the verified fetches are the main number,
+  the unverified ones stand beside it and are never added in — per day, per
+  platform and per page alike — and a platform or page is listed only with a
+  verified fetch and ranked by its verified count, so any number of forged
+  fetches (always unverified) changes no public number but the unverified
+  ones. `GET /stats/detail?days=7|28` (admin) carries what the tiles leave
+  out: the vendor matrix with every surface and its top routes, the vendor
+  `other`, the `seo` and `preview` audiences, the probes, and the shares per
+  page, platform and source. Ported from anyplot: the BigQuery reader
+  (`api/machine_reads_query.py`, `jobs.query` over REST through google-auth,
+  no BigQuery library in the image) reads `_AllLogs` directly and
+  deduplicates exactly like the committed base view — nginx's row of a hop
+  first, over a one-day margin before the window so a hop straddling its
+  start counts as the view counts it, with the window cut to whole UTC days
+  after the deduplication — and filters like the daily view; tests read both
+  rules out of the view files. Each query runs in `europe-west4` with a
+  1 GiB billing cap, on a session of its own thread, and fails loudly on a
+  second result page. Every answer says `ok`, `not_configured` or `unavailable`;
+  `public, max-age=300, stale-while-revalidate=3600` goes on `ok` only,
+  everything else is `no-store`. A process cache (`api/stats_cache.py`)
+  keeps a tile an hour with one background refresh (also at the turn of the
+  UTC day, without a cold miss), the detail ten minutes, runs one query per
+  key at a time and lets a cold miss wait at most 5 s before it answers
+  `unavailable` while the query runs on (itself given up after 60 s), and
+  remembers a failure for 45 s (a query BigQuery did not finish, 5 min) so
+  an outage does not send every page load to BigQuery or the database; at
+  shutdown it refuses new queries and cancels the running ones before the
+  database closes. `MACHINE_READS_DATASET` defaults to
+  `kurrentschrift.machine_reads` in the API's Cloud Build file;
+  `google-auth` and `requests` are now direct dependencies.
+- **Shared links are counted at the preview image the API serves.**
+  `GET /og/{page}.png` on `api.kurrentschrift.ink` (`api/routers/og.py`)
+  serves the link-preview card for each public page — `page` is a key from a
+  closed list (`home`, `vergleichen` for `/lesen/vergleichen`, …, and
+  `statistik` ahead of its page), never a path; an unknown key is a 404. Every
+  page serves the same card for now (`app/public/og.png`, now shipped in the
+  API image), with `Cache-Control: private, no-store` so an edge hit never
+  answers a fetch uncounted, and a strong ETag so a conditional request gets
+  its 304, which counts as served. `api/shared_links.py` (ported from
+  anyplot) counts a served fetch by a messenger or social network into the
+  new table `link_shares` (migration `0033`): one counter per day,
+  platform (closed list, WhatsApp told from the apps that borrow its name),
+  Cloudflare's verdict, page and source (`live` through the edge or
+  `synthetic`); no address, no user agent. AI fetchers and HEAD probes count
+  nothing (anyplot's `showyoubot` row is left out: the AI table reads it as
+  You.com's crawler first, and its `outbrain` and `rogerbot` rows too: those
+  are indexing and audit crawlers, not shares), only production writes (the database is
+  shared), at most two pool connections and 256 pending writes, and a
+  failure is logged by its type and never touches the image. The day is
+  fixed at the fetch; at shutdown the lifespan waits at most 2 s for the
+  writes in flight before it closes the DB, cancels the rest and starts no
+  new one. A missing card is looked for again on the next request, and the
+  CI image job checks the card is in the image and served. The fetch also
+  writes its machine-read line under surface `og`, named by the page key.
+  Counting starts once the app points `og:image` at these URLs (the next
+  step).
+- **Machine reads are written as content-free log lines.** Every request a
+  crawler or an AI assistant makes now leaves one JSON line on stdout, with
+  the vendor and purpose (`AI_AGENTS`), Cloudflare's verdict, `live` or
+  `synthetic`, a closed surface and route name, host, method and status, and
+  — only for a served answer — the Tafel's `source_id` and a `glyph_key`.
+  Never an address, a user agent, a query, the raw path or a requested word:
+  `/write/word` is written as its route name, its text is not even read. The
+  API writes what it answers (`api/machine_reads.py`, the
+  `record_machine_read` middleware in `api/main.py`, production only, inside
+  the origin gate, its counting fully guarded so a failure can never change a
+  response); the site's nginx writes the same keys for what it answers alone
+  — robots.txt, llms.txt, sitemap.xml, the SPA shell a crawler gets, the
+  301s, the gate's 403 and every hop it proxies (`log_format machine_read` and the
+  `$machine_*` maps in `app/nginx.conf`, `$machine_who` row for row equal to
+  `AI_AGENTS`). A HEAD probe is answered and written by neither. A Cloud
+  Logging sink routes the lines to the `machine-reads` bucket and BigQuery;
+  `api/telemetry/views/` holds the two views the owner runs after the merge.
+  The third of the seven statistics PRs (`docs/proposals/statistik-seite.md`
+  §4, §10), ported from anyplot without its MCP half.
+- **The API reads Cloudflare's verdict and the crawler hop's proof.**
+  `api/verdict.py` takes `X-Verified-Bot-Category` (Cloudflare's 17
+  categories plus `verified`, the Free-plan fallback; anything else is
+  `other`) and, on `/seo-proxy/*`, believes nginx's `X-Prerender-*` copies
+  and `X-Forwarded-Host` only beside an `X-Prerender-Proof` that matches
+  `SEO_HOP_SECRET` — compared in constant time over bytes
+  (`secret_matches()`), so an unset secret matches nothing and a byte above
+  0x7f is a `synthetic` read, not a 500. Without the proof a hop read is
+  `synthetic`; the edge does not strip these headers on the API host, so the
+  proof is the only guard there. Off the hop a read is `live` only with the
+  edge's `X-Origin-Secret`, since the API host is a domain mapping reachable
+  past Cloudflare. `api/cloudbuild.yaml` attaches the secret
+  with the existing `--update-secrets` line.
+- **The crawler hop carries the statistics headers.** `@seo_proxy` in
+  `app/nginx.conf` now sets three headers on its hop to
+  `https://api.kurrentschrift.ink/seo-proxy/…`, each replacing whatever copy
+  the client sent: `X-Prerender-Bot-Category` (Cloudflare's verified-bot
+  verdict, which the edge drops on that hop — copied only for a `live` read,
+  because off the edge the caller writes it), `X-Prerender-Source` (`live`
+  only when the request carried the edge's origin secret and did not arrive
+  on a `*.run.app` address, otherwise `synthetic`, so the deploy smoke and
+  the daily bot check never count as readers) and `X-Prerender-Proof`, the
+  hop proof from the new secret `SEO_HOP_SECRET`. The proof is rendered from
+  its own `app/seo-hop.conf.template`; `app/Dockerfile` defaults it to empty
+  and adds exactly that name to the envsubst filter, so the image still
+  boots without it, and `app/cloudbuild.yaml` attaches it with
+  `--update-secrets`. Nothing reads the headers yet — that is the third of
+  the seven statistics PRs (`docs/proposals/statistik-seite.md` §10).
+- **Engaged visits are measured: `stayed_10s`.** The app now sends one
+  Plausible event per visit when the site has been visible and in focus for
+  ten seconds (`app/src/lib/analytics/stay.ts`, `useStay.ts`, ported verbatim
+  from anyplot), with `input=yes|no` and, for a yes, `actions` from the closed
+  list `move+press+click+touch+key+wheel` (a pointer counts only after 4 px of
+  travel); a `no` may be followed by one later `yes` at the first real input.
+  It is sent non-interactive, so bounce rate and visit duration keep their
+  meaning. This is the first of the seven statistics PRs
+  (`docs/proposals/statistik-seite.md` §10): it goes first so the future
+  visitors tile has data from the earliest possible day.
+- **The Statistik-Seite plan — a public `/statistik` page like anyplot's
+  `/stats` (`docs/proposals/statistik-seite.md`, status `offen`, no code,
+  all nine decisions taken by the owner on 2026-12-19).** Shared links are
+  counted from a per-page preview image the API serves
+  (`https://api.kurrentschrift.ink/og/{page}.png`, `private, no-store`) into a
+  Postgres table, as in anyplot. Machine readers follow anyplot's chain at
+  full parity: content-free log lines from the API and nginx, a Cloud
+  Logging sink and bucket kept for ten years, a linked BigQuery dataset the
+  API reads for the tile; the Plausible bot site, which forwarded crawler
+  addresses and typed words to a third party, is retired. Both carry
+  Cloudflare's verified-bot verdict behind a Free-plan gate and a rule set
+  that cannot be forged, a live/synthetic source so the daily crawler probes
+  never reach a public number, and a hop proof without which a crawler hop
+  never counts — an improvement over anyplot. Engaged visits are ten focused
+  seconds plus any real input, only `/admin` is muted, and the page launches
+  in its final form from day one. The plan records the live measurement that
+  the site still sets Cloudflare's `cf_clearance` cookie and loads its RUM
+  beacon (the owner turns both off now), the privacy-text changes, the
+  owner's production steps, a seven-PR build order and the decided record;
+  the glossary gets the five terms it coins. A second review is folded in:
+  the hop proof is compared with `secret_matches()`, a crawler hop counts
+  as live only when the site's origin gate saw the edge, the Free-plan
+  verdict is settled by a day-one check instead of blocking a PR, and the
+  tiles say what they count (daily unique visitors summed, preview
+  fetches).
+- **The bot site knows twenty more crawler tokens.** `AI_AGENTS` in
+  `api/analytics.py` is identical to anyplot's table again, 55 rows: Google's
+  Vertex AI bot, Meta's and Amazon's documented crawlers, xAI's search index
+  (ordered before the bare `xai`), Exa, Keenable, Parallel's ShapBot and
+  Shap-User, Bytespider, Common Crawl, Qwant, Petal and Sogou's spider, and
+  the six SEO tools under the new kind `seo`. Amazonbot and
+  meta-externalagent were already served the prerendered page, but their
+  reads were never counted.
+- **`tests/test_app_crawler_path.py` reads the crawler map as nginx does.**
+  It evaluates the shipped config against nine in-app browsers the map must
+  not match and thirteen preview fetchers it must, holds the `seo` rows of
+  `AI_AGENTS` against the map, pins the hop's timeouts, checks that both
+  watchers look for a robots.txt line only the site's file has, and that
+  every crawler user agent the daily check sends is one the map names. A new
+  test in `tests/test_api_analytics.py` refuses a vendor pattern that an
+  earlier one would shadow.
+- **Three input stages for the own-hand strip follower, label masking on by
+  default.** `tools.eigenhand.pfad` gains `--mask-labels`,
+  `--resample-plate` and `--register-seed`. The Tintenpfad's decoder stays
+  the plate's A45 standard in every case; what changes is what it is
+  handed. With `--mask-labels`, the printed strip id, provenance line and
+  word labels are cleared from the ink after binarisation. They are read
+  off the same page primitives the Bogen PDF is drawn from, and the crop
+  and the stored frame stay as they were. Since the author's decision of
+  2026-09-24 this stage is the default, and `--no-mask-labels` switches it
+  off: a label is not the hand's ink, a Bahn was riding the printed strip
+  id as its first run, and a plate crop carries no printed text, so the
+  plate path cannot move. With `--resample-plate`, the crop is followed at
+  the plate's 31 px per x-height, and the Bahn is mapped back onto the
+  strip pixels exactly. With `--register-seed`, the seed is laid on the
+  hand's own x-height and baseline, read from the modes of the skeleton's
+  per-column extremes and calibrated on the plate, and on the hand's own
+  width. Height and width are two separate numbers; the stage falls back to
+  the printed ruling when the ink cannot be read. Both stay opt-in until a
+  pre-registered round carries them. The arithmetic is pure and lives in
+  `core/eigenhand/follower_input.py`. A stored row names the stages it was
+  produced with (`konfiguration.input`) and what they measured
+  (`meta.input`); with all three off the run is the one every Bahn before
+  2026-09-24 was followed with, byte for byte. The three stages are the
+  input ladder of the own-hand diagnosis of 2026-09-24: the printed labels
+  were being followed as ink, the pixel-denominated prices only reached
+  0.44× as far as on the plate, and the seed sat on the printed ruling
+  rather than on the ink. Stages 1 and 2 are no-ops on every plate word by
+  construction, and the dev-19 follower output stays byte-identical with
+  them on. The training export (`tools.eigenhand.training_set`) cuts its
+  ink the same way, so a case's `ink.png` is the mask the follower is
+  handed by default; its envelope moves to format 2 and names the cleared
+  zones.
+- **The own-hand follower input ladder, booked.** A new journal entry,
+  `messjournal.md` §14 „Folger-Eingabe-Leiter `sep24`", records the
+  exploratory round of 2026-09-24. It measured the strip follower's three
+  input stages on seven boxes of the author's first sheet, each rung
+  against its predecessor under a pre-registered rule. Label masking and
+  plate-scale resampling did not beat their predecessors. The anisotropic
+  seed registration lifted the own hand in every box (median coverage
+  0.736 → 0.959) but failed the plate guard (dev-19 AIoU median
+  0.7929 → 0.7895), so it is out. The entry also books three things
+  beside the verdicts. A blind comparison ran, 7 : 0 for the seed
+  registration, but it was not the registered pass. The diagnosis had
+  misread the Absetzer sensor: the follower never counts a lift the seed
+  sanctions, so the proposed Soll correction would have double-counted
+  the dots, and it was dropped. And the pre-registration carried no
+  pre-arm hash; the next one is therefore committed before any arm runs.
+  The proposal `eigenhand-erfassung.md` records the author's decision
+  that the strip follower may adapt its input while its decoder stays
+  A45, that every stage has to leave the plate path standing, and that
+  label masking is the default. `tintenfolger.md` §7.9 names two rescue
+  paths: the seed registration on printed-sheet input only (R-gate), and
+  its two scales as separate rungs (R-split). The glossary gains the
+  Platten-Wächter, the plate guard every such stage answers to.
+- **The next follower round, pre-registered before any arm exists.** The
+  entry „Stufe 3 gezielt: R-gate + R-split `sep24b`" is committed on its
+  own, and the last commit that changes it is the pre-arm hash the previous
+  round lacked. Because the author squash-merges, the merge commit on
+  `main` is the reference of record, named in a dated addendum after the
+  merge, and the arm code comes in a PR of its own. It registers a
+  three-rung ladder: label masking plus resampling as the base, then the
+  seed's x-scale alone, then the vertical scale and baseline on top. A
+  passing rung nominates resampling and itself as one package, since the
+  seed registration was measured at the plate's scale. The seed
+  registration runs only on a case cut from a printed sheet, so the plate
+  path stays byte-identical by construction. Each stage-3 rung is still
+  reported ungated on the plate, through the scratch runner rather than a
+  repo switch, so the gate hides nothing. The arm commit turns today's
+  boolean `--register-seed` into `--register-seed {k,ky}`. The metrics and
+  the decision rule are unchanged. A jitter and short-chord sensor, built
+  on the frozen continuity arithmetic, is reported and never decides. The
+  confirmation runs on unseen boxes from S0182 on, which the next sheet,
+  B0005, carries, and only on strips that the hold-out draw put into
+  practice. That draw already exists: it was made on 2026-09-21 under the
+  key `mn-suetterlin-2026-09-21` and is filed in the private archive. The
+  earlier wording, that the draw had still to come first, rested on a
+  stale local data root. The author's seeded blind pass comes before any
+  adoption, and adoption stays the author's decision.
+- **The Abzugs-Linse in the letter view: where the score takes its points
+  off, drawn over the Tafel-Ausschnitt.** A second switch „Abzüge“ under
+  „Landmarken“ in `/admin/buchstaben?g=…` opens a lens that loads only when
+  opened (the re-score costs 0.3–2.5 s) and draws every located deduction of
+  the chart row over the dimmed crop the ruler measured, not over the written
+  form — the renderer widens round bodies, so a mark there would sit beside
+  the scored ink. One mark hue for all six categories, the category carried
+  by the mark's shape (band, bracket, square, ring, crosshatch, hatch,
+  stipple, ticks across the edge, feelers) and the size by its width on one
+  scale per letter, so no reader has to tell colours apart. What frames a
+  deduction without being one — the Doppelzug zone, the Glätte corner
+  windows — is context, in a hue and a thin dashed form of its own (an
+  outline; a span with end bars), so a zone edge can no longer pass for a
+  Chamfer edge on the same pixels. The legend chips are the „Abzüge (neu
+  gemessen)“ line and the image's filter at once, read „nicht anwendbar“
+  instead of a 0, name the part without a place, and say „Karte verworfen“
+  where the core dropped a category's map; a „gespeichert“ line appears only
+  where the stamped list value moved by more than 0.005. The five costliest
+  sites stand as discs ①–⑤ on the image and as a list beside it, placed so
+  no disc covers another, and never on a site apportioned 0.0000; the list
+  and the image select each other, the marks are pointer sugar with 44 px
+  targets, and the keyboard path is the list (one tab stop), which keeps
+  every category — also one switched off on the image — and speaks the
+  rank. A row the ruler cannot score gets the sentence that helps
+  (resample or re-trace), not „reload“. A Senkrechte run is drawn
+  exaggerated ×20, or less where ×20 would swing past 0.15 x-heights, and
+  the detail names the factor.
+  ⚑ files a plain letter item whose note opens with the site, its part of
+  the category number and its raw numbers — no new Korb kind or stage, and
+  no pre-sort question, since the lens already shows the letter on its own.
+  Kurrent and Offenbacher get the list's own sentence „diese Schrift misst
+  anders“.
+- **Abzugs-Token in `styles/paper.ts`.** `penalty` (mark · context ·
+  centerline · selected · pin) and `penaltyCropAlpha`, measured in
+  `paper.test.ts` against white and against the plate ink dimmed to the
+  crop's 0.35 — not layer tokens, because a fourth hue clearing 3:1 on white
+  and on undimmed ink does not exist. `context` also keeps a deuteranope's
+  ΔE ≥ 35 to every other token.
+- **The Gleichzug score now says where it takes its points off.** A new pure
+  module, `core/quality_localize.py`, re-scores one stored Sütterlin chart
+  letter against its crop with the frozen naturalness metric, called
+  unchanged, and splits each of the six deductions („Abzüge“) into located
+  sites (Abzugsstellen) in the crop-pixel frame the ruler measured in. Ecken
+  and Kreuzungsflucht are split per corner and per passage as the literal
+  `(1 − q)/N`, Doppelzug per missed ink pixel as `1/denominator`; Glätte,
+  Senkrechte and Deckungslücke are split in proportion, the last one across
+  Dice · Chamfer · Geo by its exactly additive log terms. The quantised edge
+  rim is kept as one site „ohne Ort“ instead of a thousand one-pixel marks,
+  and a recomputation that ever disagreed with the metric would drop its map,
+  context included, rather than draw a wrong one. Geometry with a non-finite
+  number or a non-positive x-height is refused up front instead of being
+  apportioned as NaN. The promise the lens is built around holds on
+  all 62 frozen Sütterlin letters with zero difference: a category's sites
+  add up to the number shown for it, to its fourth digit (the unrounded parts
+  as well as the apportioned four-place values). The five costliest sites
+  across all categories are ranked as pins by linearised score points. The
+  glyph bench is byte-identical before and after (`bench_loss` 0.212277,
+  every per-glyph metric dict unchanged), because no frozen ruler was
+  touched; the lens costs about 100 ms per letter on top of the chart load.
+- **`GET /sources/{id}/templates/{glyph_key}/penalty-sites`, the lens's
+  read.** Admin-gated and `private, no-store` like `/quality`, classified
+  RESERVED in the public-surface pin, computed in the threadpool from the
+  chart row (variant 0) and today's ruler rather than the stamp — the stored
+  components ride along as `stamped` for the „gespeichert“ line. A legacy row
+  without pixel-space trace meta answers 409, and so does a row the lens
+  refuses (non-finite geometry, a non-positive x-height); a Kurrent or
+  Offenbacher letter answers `sites: null` with `reason: "no_components"`,
+  because its metric has no deduction categories and the two metrics are
+  never mixed. The overlay itself follows in the admin UI.
+- **Der Grundwortschatz — the words everyday writing is actually made of.**
+  A new curation layer `everyday` in the Wortvorrat, grouped by word class:
+  the closed classes and auxiliaries, the everyday full verbs in the forms a
+  letter really writes, everyday nouns and adverbs, and the sentence openers
+  with their capital (`Ich` and `ich` shape to different glyph sequences and
+  are two pool entries on purpose). Own curation rather than a copied list:
+  the consulted corpus is subtitle-derived and undercounts exactly what a
+  letter needs.
+- **The Alltagswelle and the plan block `everyday`.** `pool everyday`
+  appends the still-unplanned words as a PACKED wave — four to six short
+  words per row, unlike a pin, which gives its one word the whole row. In
+  plan order the block does not lead but INTERLEAVES with the frozen strips:
+  five everyday rows, two frozen ones, so every Bogen carries both. Additive
+  like `pins`, so the plan format stays 2.
+- **The calibration instrument for the Tintentreue traffic light.** Every one
+  of the eight bounds in `core/eigenhand/tintentreue.py` is borrowed — off the
+  1922 plate, off the dev-19 set, or off no measurement at all — and the single
+  measured value among them belongs to a known coverage failure.
+  `tools/eigenhand/tintentreue_calibration.py` builds the round that replaces
+  them: 30 word boxes of one hand, judged blind in three steps plus four marks,
+  drawn stratified by the provisional step, with a hold-out reserve, blind
+  repeats and a provenance stamp. `analyse` walks the pasted result text in the
+  pre-registered order and PRINTS a `Schwellen(…)` block instead of writing one
+  — adopting it is a dated step of the author's, and every fatal gate of the
+  pre-registration stops the block before it is reached. A rebuild, not a mode
+  of `humanbench`: that builder cuts from word-bench fixture roots, its taxonomy
+  has six fit categories, and its page is published — this one never is, because
+  its crops are the reserved own-hand pixels. Exactly one thing is shared: the
+  page.
+- **A fourth category set for the judging page.** Beside the six fit categories
+  `page.py` now knows the three traffic-light steps with their four marks
+  (`STRIP_CATEGORIES`, question `tintentreue`). New with it is the kind
+  `detail`: a mark ADDS to the step instead of clearing it, the way a defect
+  clears „Gut" in the fit taxonomy — here the step IS the verdict, and a mark
+  only says which sensor should have seen it. The page's result file is tagged
+  with the hand and the build digest, so a result can only be read back onto the
+  build it came out of.
+- **The method is written before the code.** `menschliche-bewertung.md` §8b
+  carries the question, the categories, the mapping onto the three steps, the
+  construction rules and the analysis plan; `messjournal.md` §14 pre-registers
+  the round itself with its floors, its quantile rule, its rounding direction
+  and its kill criteria. The round has not run: it needs 30 real boxes and the
+  author's blind pass, so `VORLAEUFIG` is untouched and the „vorläufig" label
+  still stands.
+- **Der Span-Zuordner: letter boundaries for a Bahn nobody decoded.** A
+  followed Bahn gets its boundaries for free — every emitted sample inherits
+  the slot of the seed sample that put it there, so the assignment IS the
+  alignment. A Bahn the author DREW has no decode behind it, and until now it
+  reached the Streifen-Editor with no seam to drag: every boundary would have
+  had to be placed by hand on a box the machine could have labelled. The new
+  mode `tools.eigenhand.pfad --spans` assigns them, over
+  `tools/eigenhand/spans.py`: the same composed seed the follower decodes
+  against, and a monotone match from the drawn samples onto it. It follows
+  nothing — the run reads the stored list, labels the Bahnen it holds and puts
+  every path back untouched, so it cannot move one coordinate of anyone's
+  drawing. A box whose boundaries the author corrected is left alone WHOLE and
+  named, because a boundary is only meaningful next to the ones beside it;
+  `--replace-authored` is refused beside the mode, since there is nothing here
+  to give up. It stores only where a boundary was actually derived: a Fassung
+  nobody has followed keeps its `pfade: null` — which says something an empty
+  list does not — and a run that assigned nothing sends no push at all, because
+  a full replacement is never free of consequence.
+- **Measured before it was trusted, and the limit of the measurement is in the
+  entry.** Over the 63 frozen Sütterlin words, with the follower's own
+  assignment as the reference and BLAS pinned: the monotone rule agrees on
+  99.5 % of samples and puts its worst boundary 0.34 x-heights off, while the
+  order-free control drifts to 2.16 — a whole letter, and in the editor a seam
+  the author would re-place rather than correct. So the monotone rule is the
+  default. The entry says plainly what the number cannot prove: the reference
+  Bahn was produced by decoding against this very seed, which makes the
+  agreement an upper bound, and the measurement that breaks that circle runs
+  on the author's own drawn Bahnen and owes its own pre-registration
+  (`messjournal.md` §14 „Span-Zuordner `sep20`"). The round's entry point
+  carries the house root precondition like every other one that reads a frozen
+  root: it names the base before the first measurement and `--expect-root`
+  aborts on a mismatch, so the command quoted in the entry cannot quietly
+  answer with a different set of numbers after a re-export.
+- **The training export of the hand-drawn Bahnen, with two hold-out sets.**
+  `tools.eigenhand.training_set` cuts every word box the author traced by
+  hand — a drawn Bahn or letter boundaries he corrected — into a local,
+  gitignored tree, exactly as the follower reads it: the crop, its ink mask
+  and the entry's own fields beside the shaped slots its `letter_spans` index
+  into. It answers the author's own addition to Q4 („die hand nachgefahrenen
+  linien dienen auch als trainingsmenge"): a Bahn he drew is not only a
+  corrected record, it is the material the follower learns from. The status
+  filter comes from the archive read and nowhere else — the strip listing
+  carries no status — so a withdrawn Fassung never travels, and one withdrawn
+  after an export leaves the tree on the next run.
+- **`training_set --draw <key>` draws the split once, and refuses a
+  second time.** Two separate Rückhaltemengen (author decision of
+  2026-09-20, which answers FM3 of the Freigabe-Maschine in the same
+  direction): `holdout-follower` for measuring a follower improvement,
+  `holdout-release` for a hand's release check, the rest `practice`. The
+  unit is the STREIFEN, because every Fassung of one is a repetition of the
+  same words and its boxes were written in one stroke — splitting inside one
+  would put near-identical writing on both sides of the line. Membership is a
+  pure function of key, hand and strip id, drawn over the strips of the FROZEN
+  plan, so it needs neither the network nor a single Bahn and is best fixed
+  before the first one exists: a strip appended by a later `pool` wave then
+  falls where that key would always have put it, joins the record with its
+  date and is named by the run. The record lives in the Kartei, which every
+  archive snapshot copies in full, and it is the one thing here that is not
+  regenerable — so the draw prints the snapshot command, and both commands
+  read the archive before concluding that a hand was never drawn: `sync
+  --from` pushes an archived Kartei up to the API and never writes the local
+  one, so a lost data root would otherwise look exactly like a fresh hand.
+  Pre-registration: `messjournal.md` §14 „Trainingssatz `sep20`".
+- **The export tree is pinned apart from the benches.** Its root is outside
+  every `tools/*/fixtures` root and carries no `fixtures` in its name, its
+  manifest is deliberately not called `manifest.json` — which is what the lab
+  loaders glob for one level down — and `tests/test_eigenhand_training_set.py`
+  pins all of it, including the gitignore rule and a lab loader pointed at the
+  tree finding nothing. A strip has no reference trace, so a number measured
+  against a drawn Bahn is not a bench number (`core/eigenhand/pfad.py`;
+  eigenhand-erfassung.md §12, Prüfstein 2), and a fixture-shaped tree beside
+  the bench roots is how that gets forgotten. The export also refuses a target
+  inside the checkout that the one gitignore rule does not cover, and a second
+  hand in the same `--out`.
+- **The tools' HTTP layer is under test.** `tools/eigenhand/apiclient.py`
+  carries the admin token, the `If-Match` condition and every refusal the
+  chain can meet, and every existing test stubbed it out at the module seam —
+  so nothing pinned the parts a stub imitates: the condition reaching the
+  request verbatim (weak validators included), the `ETag` being read off the
+  answer — whatever case the header arrives in — rather than reconstructed
+  from the payload, `allow_404` swallowing a 404 and never a 412, and a
+  refusal arriving as a refusal instead of as a value some caller then merges.
+- **Der Streifen-Editor — the surface the author draws a Bahn on, over his own
+  writing.** Opened from a Nachfahr-Zeile, fullscreen with every control above
+  the drawing area, and a SECOND, slim editor beside the plate one (author
+  decision G) rather than a props seam through it: the tested plate write flow
+  is not touched, and what the two genuinely share they now share for real —
+  the drawing surface is one component (`shell/TraceCanvas`), the registration
+  maths stay the one module both import. Copying the geometry would have let
+  the two editors disagree about where a stroke lies, which is the defect that
+  looks like nothing on screen. Three things differ from the plate and are the
+  reason it is its own surface: the underlay is a BLOB, because the strip crop
+  route is admin-gated and `private, no-store` and a bare `<image href>` cannot
+  send the admin header (the strip tiles' own loader is reused); the frame is
+  the stored Bahn's registration minus the box rectangle, so a Bahn drawn,
+  saved, read back and re-seeded lands on the same pixels; and „Speichern &
+  weiter" walks to the next box of the list's current order without leaving the
+  surface, on the `ETag` the save itself handed back — two boxes of one Fassung
+  cost one read.
+- **Das Absetzer-Soll beside the Bahn, with a warning when they disagree.**
+  The editor shows how many joined runs the script writes this word in and says
+  plainly that the target counts BODY runs only — i-Punkt and Umlaut are not in
+  it, so one run more can be right and two are a different stroke order.
+  Without that number, tracing quietly delivers a new Strichreihenfolge by
+  picture, which is the one thing the Duktus-Prior exists to prevent.
+- **Die Buchstabengrenzen are shown on the Bahn and can be corrected by hand.**
+  The seam between two letters is dragged with the pen and saved as an
+  `authored` span through the per-box write; the interface says why it asks —
+  a corrected boundary is training material for the Span-Zuordner and survives
+  every later re-follow. A boundary nobody touched keeps the follower's own
+  provenance, deliberately: stamping it as the author's would freeze a guess as
+  ground truth. Boundaries belong to the RUN they sit on: redrawing that run
+  gives them up and says so, while Anpassen (which moves points and never their
+  count) and a run drawn beside them — what the Absetzer-Soll asks for when a
+  mark stroke is missing — leave them standing. The narrow rule is the point:
+  the per-box write replaces the entry whole, so a boundary dropped in passing
+  is a corrected one deleted for good.
+- **The first component test for a re-tracing surface.** No `*.test.tsx`
+  referenced the plate editor either, so the suite Q6 (b) promises had to be
+  written rather than moved: the seeded Bahn's round trip through the strip
+  frame, a saved box advancing on the token the save returned, a dragged
+  boundary going out as the author's while an untouched one does not, the
+  Absetzer warning firing on a mismatch, and a 412 reaching the author as
+  something to act on with his drawing still standing.
+- **An unsaved drawing is not thrown away without being asked.** „Schließen"
+  and the Escape key both stop at a short confirmation while something is
+  drawn. A hand-drawn Bahn exists nowhere else until it is stored — no follower
+  run recreates it — which is the whole reason this surface exists.
+- **Die Nachfahr-Liste — the Eigenhand's work list, one row per written word
+  BOX.** The plan called it „der Filter ‚Nachfahren'", and there was nothing to
+  filter: Phase 1 put the work-list machinery into the three Vorlage overviews
+  only, and the strip panel orders per FASSUNG by Streifen-Befund. This is that
+  machinery with the Kasten as its subject — its own row model beside
+  `letterRows`/`pairRows`/`wordRows`, wired to `shell/listState.ts` and
+  `shell/WorkList.tsx`, with the list state in the URL under the established
+  names. Each row says what the Tintentreue found and which sensor named it,
+  where the Bahn comes from, how many Absetzer the script writes the word in,
+  and the ONE next step: „übersprungen: unautoriert" links into the letter view
+  for exactly the keys the Skip-Eintrag named and offers no basket flag at all
+  there, because a Ground-Truth gap belongs on the Tafel and not in the Korb
+  (V9) — „Maske geändert" asks for `pfad --apply`
+  first, and a Kasten off a Bogen printed before the cut geometry gets a
+  sentence and no command at all, because that one is „nie machbar" and a
+  re-follow would only write the same Skip-Eintrag again. On a box the author
+  drew HIMSELF the list never offers a re-follow:
+  that line is his own, and inviting the follower to replace it with one tap is
+  how it would happen by accident. The order is Schwere → Streifen (author
+  decision Q13, Phase 2), and the Schwere is a LADDER, not a number — rot ·
+  Folger fand nichts · grau · gelb · von Hand · grün, the plan order inside a
+  step. With nothing measured yet the surface says so instead of implying a
+  ranking. It is fed by the one hand-wide meta-only read, so a list of every
+  box costs one request and not one point of a Bahn.
+- **A red Kasten can go into the Auftragskorb.** `specimen_kind` gains `strip`
+  beside the two plate namespaces (Vorgabe V7) — a word item whose specimen is
+  the box, addressed `S0041/F02#2`. No migration: the column is `String(16)`
+  without a CHECK, and no new `kind` either, because a complaint about a
+  written word is a word item wherever the word was written. The basket's link
+  back resolves to the strip surface with the box in the address AND the word
+  in the list's own filter, so it opens on the rows carrying that text rather
+  than on every box of the hand; such a row is counted on its BOX rather than
+  on the plate's Wortprobe of the same text.
+- **A Streifen-Pfad box can be written on its own, and only onto the list it
+  was drawn on.** `PATCH /eigenhand/strips/{hand}/{strip}/{fassung}/pfade/{box}`
+  stores ONE word box's Bahn and merges it into the stored list; the read and
+  the full push now answer with an `ETag` over that list, and the per-box write
+  demands it back in `If-Match` (428 without one, 412 when the stored list has
+  moved on). A PATCH because the editor knows one box: a full replacement would
+  restate the rest of the row from a list the browser read minutes ago and
+  overwrite whatever landed in between. This is the first door a Bahn can come
+  through from the workbench, which is why the archive chain, the stored format
+  marker and the field-level authored guard had to exist first — the route is
+  what they were built for.
+- **`verfahren` is stamped by the server on that route, never read from the
+  body.** The per-box door exists for the author's own hand; a body claiming
+  another provenance is refused rather than re-labelled, because a followed path
+  stored as a drawing would be ground truth nothing could ever tell apart from
+  one. A derivation keeps going through the full push, where the rules for one
+  live. `displaced_authored` is deliberately not applied here and the code says
+  why: it guards the author's work against a FOLLOWER run, and there is no
+  follower on this path — every entry it can store is authored, so the rule
+  would refuse nothing while reading like a guard. The refusal of an authored
+  skip in `check_paths` is what actually keeps an empty entry from taking a
+  drawing's place.
+- **The Streifen-Pfad follower measures the two sensors the Tintentreue was
+  missing.** Beside every followed word box `tools.eigenhand.pfad` now stores
+  the **paper excursion** in x-heights and the **AIoU**, both read against
+  that box's own binarised ink mask — the one the follower was already handed.
+  Neither is a new metric: the excursion is the bench's standing K-D kernel
+  (`tools/tracebench/excursions.py`) with its fixture wiring lifted off, and
+  the AIoU is the ruler's own, which grades against an image and needs no
+  reference trace. That matters because a written strip has none by doctrine.
+  The numbers are measured once and stored, never derived per read (author
+  decision D: „Gemessen wird gespeichert, beurteilt wird abgeleitet"), and
+  the projection into the stored row is a fixed list with a test that holds it
+  against every key `core/eigenhand/tintentreue.py` reads — a sensor missing
+  from it would reach nobody and afterwards be indistinguishable from
+  „measured 0".
+- **A box the follower could not follow says why, in the same list.** Three of
+  the four situations that were one indistinguishable „no entry" now write a
+  Skip-Eintrag: `no_geometry` (a Bogen printed before the cut geometry),
+  `unauthored` (the word needs glyphs the plate does not carry) and `gave_up`
+  (the follower itself). They are not the same work — only the last is
+  follower work at all — and the Nachfahr-Liste routes by exactly that.
+  `not_selected` stays deliberately unwritten: `--box` narrows a RUN and says
+  nothing about the other boxes, and the write is a full replacement. For the
+  same reason a skip never displaces a stored path: „unauthored" depends on
+  today's plate and „gave up" on this run's arms, so a box followed cleanly
+  last week can produce a skip this week, and the run drops its own finding
+  rather than a good Bahn.
+- **One read for „which word boxes of this hand are in which state".**
+  `GET /eigenhand/pfade/{hand}` answers the Streifen-Pfade of a whole hand as
+  STATE and leaves the Bahnen where they are: per box its provenance, its
+  Skip-Eintrag where it has one, the Tintentreue with the sensor that names it
+  and its raw readings, the Absetzer-Soll and whether the box is still work —
+  and not one of the few thousand points a path carries per word. Before it,
+  the same question cost one request per (strip, Fassung) and put every stored
+  path on the wire to answer it. The rows are STREAMED out of the database
+  (`EigenhandRepository.strips_with_pfade`) and folded in plain Python, not in a
+  JSONB operator: the HTTP suites run on SQLite, and a rule only the shared
+  Postgres could evaluate is a rule no test here can hold — and „meta-only" has
+  to hold in the process as well as on the wire, so a hand's Bahnen are never
+  all resident at once. `?nur=offen` narrows the answer to the boxes that still
+  want work and drops a Fassung with none left, while the per-Fassung counter
+  („3 von 4 Kästen folgen") is taken before the filter — it answers the Fassung,
+  not the query, and a Fassung still gets no colour of its own. Until a writer
+  declares Streifen-Pfad format 2, every stored row still greys as „Format 1 —
+  unvollständig gemessen", so today the filter returns everything and the
+  counter's `folgt` is 0 hand-wide; that is the state of the data, not of the
+  read. The Absetzer-Soll comes from
+  `core.eigenhand.befund.body_runs_expected` on the server so the editor's
+  target and the Tintentreue's Absetzer sensor cannot disagree. Reserved and
+  `private, no-store` like the pixels it is derived from, pinned as such in
+  `tests/test_api_public_surface.py`.
+- **Streifen-Pfad format 2 — the API reads and accepts it, and keeps storing
+  what is pushed.** `core.eigenhand.pfad.SUPPORTED_FORMATS` is now `(1, 2)`
+  while `PFAD_FORMAT` stays the format this image WRITES, and the 409 fires
+  only on a number the API does not know. That gap is the lockstep: the server
+  admits the newer shape one release before any writer produces it, and the
+  stored marker (`eigenhand_strips.pfade_format`) makes the two shapes coexist
+  per row rather than per deployment. What a push declares is checked as
+  CONTENT, not just stamped — a format-2 field under format 1 is refused, and
+  so is a copy of `letter_spans` hidden in the free `meta` under format 2,
+  because a row whose cell does not obey its own number is the mislabelling the
+  marker exists to prevent.
+- **A Skip-Eintrag says why a word box carries no path.** An entry of the same
+  list with `status: "skipped"`, a `grund` out of a closed vocabulary
+  (`not_selected` · `no_geometry` · `unauthored` · `gave_up` · `other`), an
+  optional `detail`, no strokes, and registration and x-height optional (author
+  decision C, 2026-09-20). Until now those four situations were one
+  indistinguishable state — „no entry" — and they are not the same work at all:
+  „skipped: unauthored" is a jump to the plate rather than tracing, and only
+  „gave up" is follower work. One list rather than two, because a box has
+  exactly one state; a closed vocabulary rather than free text, because the
+  four would merge again within a month.
+- **Letter boundaries are a checked field with their own provenance.**
+  `letter_spans` moves out of the unvalidated `meta` into the entry itself,
+  each span carrying `herkunft` (`auto` | `authored`), and its indices are held
+  against the strokes they point into: the follower assigns them on the decoded
+  path while the entry stores the CAPPED strokes, so a word past 4096 points or
+  128 strokes could desynchronise the two silently. The refusal names the span
+  and the stroke that disagree — a desynchronised span is well-formed in every
+  number it carries, so only the stroke it names can refuse it.
+- **Die Tintentreue — one ink-fidelity verdict per written word box.**
+  `core/eigenhand/tintentreue.py` derives it on READ out of the sensors the
+  follower stored, the way `befund.py` derives its verdict sheet: three
+  measured steps (`folgt` · `folgt teils` · `folgt nicht`), one grey state
+  carrying its reason in words, and the worst sensor deciding — a good one
+  never buys a bad one a step. The thresholds are dated module constants per
+  hand and ship under the label „vorläufig": they are borrowed from the plate
+  and from the dev-19 set, not measured on this hand, and the blind
+  calibration round replaces them once per hand. The Fassung gets a counter
+  („3 von 4 Kästen folgen") and deliberately no colour of its own, which would
+  be a second verdict beside `befund.vorschlag`. A shared fixture
+  (`tests/fixtures/tintentreue_cases.json`) holds the Python reader and the
+  SPA's `pfadRohzahlen.ts` to the same answer on the same unvalidated blob,
+  as `shaping_cases.json` does for the two shapers. The pre-registration of
+  the provisional bounds — with their provenance, the gates and the rulers
+  that must not move — is `messjournal.md` §14 „Tintentreue `sep20`".
+- **A stored format marker on every Streifen-Pfad row.**
+  `eigenhand_strips.pfade_format` (migration `0032`, NOT NULL, server default
+  `1`, so every existing row is stamped in place) says which Streifen-Pfad
+  format that row's `pfade` cell was written in, and the read now answers with
+  it. Until now the answer came from the core constant `PFAD_FORMAT`, which
+  means the row said whatever the running image believed: the moment that
+  constant becomes 2, every path followed under 1 would read as 2 and a reader
+  would apply the newer semantics to entries nothing had measured that way.
+  Two formats cannot coexist until the row itself says which it is, so this is
+  the half that has to be in place before a second format may be admitted.
+  A column rather than an envelope inside the JSON cell — the deferred `pfade`
+  cell is not rewritten at all this way, and every reader of it keeps working
+  untouched. It is deliberately NOT deferred alongside `pfade`: it is one small
+  integer, and „which Fassungen still stand on the old format" is a listing
+  question that must not pull a single path to answer — read together with
+  `pfade`, because a Fassung nobody has followed carries the marker too
+  (`pfade_format < PFAD_FORMAT AND pfade IS NOT NULL`).
+- **The archive chain for hand-drawn Bahnen.** `tools.eigenhand.pull --pfade`
+  brings a hand's `authored` Streifen-Pfade down out of the shared database
+  into the local Kartei, `snapshot` carries them into the private archive
+  unchanged, and `tools.eigenhand.sync --from` puts them back. A traced Bahn
+  is the one own-hand datum born in the browser: nothing can follow it again,
+  and until now neither the own-hand archive nor the DB snapshot held a second
+  copy of it. The pulled record lands in the central `kartei.json` and nowhere
+  else, because an archive run copies the Kartei in full while it skips an
+  already filed Fassung directory as an immutable unit — a file written into
+  one would never reach the archive and the run would still report success.
+  It carries two versions: its own, so a later reader can tell what it is
+  holding, and the `PFAD_FORMAT` the API answered under, so a restore declares
+  the entries correctly.
+- **A collected list of the taste questions phase 0 and phase 1 left open
+  (`admin-redesign.md` §15.5).** Twenty-eight items gathered out of the nine
+  PR bodies that each carried their own „open author questions" section — the
+  removed header Korb badge, the 9.6 px counter in the coverage grid,
+  `ScoreHelp` per row versus once in the toolbar, the Übergänge sort, the
+  tab-wide score sweep, the anchor letter replacing instead of pushing
+  history, `Hand: —` under V19, `h=` as metadata only, the URL word `reiter`,
+  the letter picker's filled/hollow status dots, roving outside the shortcut
+  switch, the two surfaces left without roving, the translucent engine
+  overlay and the dotted lift connector, and the vocabulary PR's three Q10
+  labels. Each says what was built (always the recommendation) and where the
+  reversal sits — for most items a single constant, flag or default, and for
+  the three that are not (restoring five `TerminalCommand` call sites with
+  their deleted locale keys, and wiring the roving hook into two more
+  surfaces) the entry says so. It decides nothing: it exists so the author
+  does not have to reconstruct nine PR bodies to find the knobs.
+- **The workbench can be operated from the keyboard.** The four overviews
+  are **Roving-Listen**: the whole list is ONE tab stop, the arrows move
+  inside it (↑/↓ between rows, ←/→ between the controls of one row,
+  `Home`/`End` to the ends), and Tab leaves again. Measured at 1440 × 900,
+  same stack, same data: Buchstaben **77 → 19** stops, Übergänge
+  **142 → 44**, Wörter **67 → 21**, Streifen-Galerie **22 → 19** (only five
+  tiles in the test stack; the saving grows with the number of hits). Focus
+  hangs on the row KEY rather than the index, so it survives a filter and a
+  page change and never lands on `<body>`. A wrapping tile surface gets only
+  ←/→ — a flex grid has no stable column count, and a ↓ over six tiles at
+  1440 px and three at 1024 px would be worse than none — and it is a NAMED
+  toolbar to a screen reader, which would otherwise stay in browse mode and
+  never forward the arrows at all. **Not included:** the card wall behind
+  „Galerie" (154 → 156 stops — the two come from the switch and the stepper)
+  and the Nachfahr-Übersicht; both are card lists of the same shape and the
+  next use of the hook.
+- **Every detail has a Subjekt-Stepper** — ‹ › around the subject plus the
+  same movement on **Alt + Shift + ← / →**. Übergänge and Wörter had none at
+  all. It follows the order of the overview the reader came from, filter and
+  sort included, and because the same two arrows therefore mean something
+  different after a filter click, the head names the order visibly. Not
+  `Alt+←/→`: that is the browser's Back/Forward, which the admin's linking
+  doctrine lives on.
+- **A „Kurztasten" switch at the end of the Scope-Leiste**, its state as a
+  visible word and the key combination as a caption beside it. Default on,
+  remembered per browser. Off, nothing is bound; the ‹ › buttons keep
+  working and the Roving-Listen stay — they are structure, not a shortcut.
+  The binding never fires in an input field or while a dialog is open: the
+  wizard and the Bahn-Editor own their keys themselves.
+- **Both measuring grids know the workbench** (`--admin`). A run of its own,
+  not the default list: without `VITE_ADMIN_TOKEN` every admin route is the
+  boot-error screen, and a run over those reported 11 targets instead of
+  ~420 — the type floor even reported „all routes clear" without having seen
+  a single control.
+- **The focus ring is a shared token.** `focusRing` lives in
+  `app/src/styles/focusRing.ts`, beside `hitArea`, and the theme imports it for
+  its three MUI rules. It used to be a module-private constant, which left every
+  hand-built focusable without it: three surfaces carried their own `2px solid`
+  at a different offset, and four — the wordmark, the two landing CTAs and the
+  Lesetafel's zoom area — showed nothing but Chrome's 1 px default, the wordmark
+  being the FIRST tab stop of every page on the site. The Eigenhand coverage
+  cells, bare `<button>` elements with `appearance: none`, showed nothing at
+  all. A keyboard walk over twelve routes now finds one ring and no other:
+  2 px viridian at 2 px offset, with only MUI's text fields keeping their
+  documented border-based focus. A unit test pins the IDENTITY of the object in
+  the theme rules, not its equality — a second literal with the same numbers is
+  exactly the drift the export is written against.
+- **The Übergänge and Wörter overviews are work lists too, and their state
+  lives in the URL.** `/admin/woerter` now opens as one row per Wortprobe —
+  word, specimen, stored Bahnen, Nachfahr-Status, „Andere Hand" for the
+  Abb.-22 plates, open basket items and the Loss once a sweep has paid for one
+  — with no image at all; a row expands in place to the same two faces
+  (Original · Wie geschrieben) the card wall showed, and `?ansicht=galerie`
+  brings that wall back as the opt-in. `/admin/uebergaenge` keeps its letter
+  bar and its free-text field, but a matrix cell now STATES what is known
+  about its combination instead of composing a picture of it: how often the
+  plates wrote it, whether the library stores an override (`generiert` ·
+  `Entwurf` · `Override`) and how many basket items point at it, each as a
+  word rather than a border colour — which is the one piece of state on that
+  page a red-green-deficient reader could not read at all. Mini renders stay
+  one switch away in the gallery and under a focused join. Everything is
+  derived from reads the admin already makes: no new route, no new request.
+- **Six URL axes for the Wörter list, because it genuinely has six.**
+  `ansicht` · `sort` · `seite` · `filter` (the free-text „Proben filtern") ·
+  `status` (Alle · Offen · Nachgefahren · Unvollständig) · `reiter` (which of
+  the three tabs) — the author's decision Q5 (a), spelled out in German
+  because a link the author pastes somewhere has to stay readable. The shared
+  `shell/listState.ts` grew those three axes as declared parts of a view's
+  `ListSpec` rather than a second mechanism beside it, so one reader and one
+  writer still keep the rules that make a link work: an unknown value falls
+  back to the default, a default never appears in the URL, and a parameter the
+  view does not declare travels through it untouched.
+- **Both overviews carry their filter chips' honesty rules.** A chip counts
+  how many rows it alone would select, and carries no number while the read
+  behind it has not answered; a cell prints no „0 Vorkommen" and no
+  „generiert" on a read that never landed; and „nichts gefunden" says whether
+  the source is empty, the selection matches nothing, or the evidence is still
+  missing — only the first two can be undone with „Filter zurücksetzen".
+- **Übergabekarte: the local step that is due, shown instead of hidden.** The
+  Eigenhand Bestand now carries a block „Am Rechner weiter" — one card per
+  step the server can see is open, with the title, the doctrine reason, the
+  command in monospace with its REAL parameters and a copy button, „Danach
+  hier: …" and the order hint. Which cards are due is decided once and
+  server-side (`core/eigenhand/faellig.py`, Phase 1: fetch the standing setup ·
+  push the Übergangsraum weights · pull the OLDEST outstanding Bogen, with any
+  further open ones named beside it so an abandoned sheet cannot hide the one
+  just printed · sync the
+  strip images that never came up); the list rides on the existing Bestand read
+  as `faellig`, so there is no new route and no second request to keep in sync.
+  The commands are built in Python beside the rules because a command is code;
+  the German copy lives in the locale keyed by the rule id, and an id this
+  bundle does not know renders no card rather than a blank one. A card is
+  invisible while nothing is due, and it shows only what the server SEES — a
+  snapshot or a local ingest leaves no trace in the database and is named in
+  the order hint instead of pretended to be confirmable.
+- **`report --faellig`: the same list, printed at the machine.** The
+  clipboard does not reach from the tablet to the writing machine, so the
+  Bestandsbericht gains the terminal twin of the cards: it asks the server
+  (`--api`/`--token` through the existing admin client, never the database) and
+  prints the due commands in the server's own order. Deliberately the ONE mode
+  of this tool that reads the API — a due list answers „what has not reached
+  the server yet", which read locally would always look done — while every
+  other mode stays fully offline and makes no HTTP call at all.
+- **Scope-Leiste: the admin says what each page is about.** A row under the
+  workbench header with two fields — „Vorlage: Sütterlin · suetterlin-1922"
+  and „Hand: mn-suetterlin Eigenhand (meine Hand)" — that SHOW both scopes and
+  never switch them; the field the open page is about carries `aria-current`
+  and a viridian rule beside it, so the highlight survives a colour-vision
+  pass. Until now the header named one scope and named it everywhere: the
+  Vorlage chip and the Vorlage's basket kept standing over `/admin/eigenhand`,
+  which belongs to a hand, while the hand was named on no other page at all.
+  That is a labelling error, so the fix is a bar that states both rather than a
+  control that changes one.
+- **`h=` — the hand travels in every admin link.** All `focus.ts` builders
+  take the hand as their last argument, so every URL without one stays
+  byte-identical; the Auftragskorb's links always carry it, and so does every
+  jump the workbench writes — a subject change inside a view and an Absprung
+  into another view alike, so a scope holds for a whole walk. An id that
+  cannot be one is dropped, and it never moves the tab title: the title names
+  the subject, and the hand is not one. It is carried, not yet adopted — an
+  opened link states the hand the task was filed under and does not switch the
+  workbench to it.
+- **The Buchstaben overview is a work list, and its state lives in the URL.**
+  `/admin/buchstaben` now opens as one row per authored letter — glyph, key,
+  score chip, the score's deductions and the chips that say what is missing
+  (gesperrt · Laufform · n Vorkommen · n im Korb) — with no image at all; a
+  row expands in place to the same four faces the card wall showed, and
+  `?ansicht=galerie` brings that wall back as the opt-in. Measured on a
+  throwaway stack with 31 letters, the page fell from 10 451 px and 31 images
+  to 3 480 px and none. Nothing on the surface turns a missing read into a
+  number: a chip whose own read has not answered carries no count, and „kein
+  Score" waits for the score read rather than describing one that is still in
+  flight. Filter chips (combined with AND, each count saying how many rows that
+  chip alone would select), the sort and pages of 24 with „alle zeigen" all
+  write into the query string — `?ansicht=liste|galerie&filter=&sort=&seite=` — because the state
+  of a list is what a link to it has to carry, and `localStorage` cannot
+  travel to another device. A new pure module `shell/listState.ts` owns those
+  four names and preserves every other parameter untouched, so the subject
+  keys survive a filter click and a letter opened from the list comes back to
+  the same page of the same filter.
+- **The Eigenhand statistics view reports the hand's pen.** The new Statistik
+  sub-view states the median nib half width of the chosen hand, beside
+  labelled placeholders naming the three figures that need compute still to be
+  written. `GET /eigenhand/bestand/{hand}` carries it as `nib_median` plus the
+  `nib_readings` it rests on, so the view needs no read of its own and the
+  figure is the one the Befund chips already compare against: it comes from
+  `core.eigenhand.befund.hand_nib` over the hand's accepted, measured
+  Fassungen, not from the stored strip images, whose upload is opt-in. A
+  Fassung that could not be measured is dropped rather than averaged in —
+  `befund.py` files an unmeasured pen as `0.0`, and counting those would
+  quietly report a hairline hand.
+- **Overlay layer and role tokens, plus a `mono` token.** `app/src/styles/paper.ts`
+  gains `layer`/`layerDash` (Spur · Pfad · Engine), `role`/`roleDash`
+  (Tafel · Platte · Eigenhand) and a system monospace stack, and the design
+  system carries them as a binding rule: a layer or a role is recognised from
+  **Rollen-Etikett + Position + Strichart**, never from colour alone — and a
+  stroke style is the dash pattern AND the line cap, because `[2, 2]` under SVG's
+  default cap draws square dashes rather than the documented dots. A new
+  `paper.test.ts` enforces it. Drawn OPAQUE, every layer clears 3:1 against white
+  and against the plate ink and every role against both paper grounds; no token
+  wears viridian; each pair's deuteranope separation is asserted, with the one
+  collision the period palette cannot resolve (Ocker vs Zinnober) named so it can
+  never widen unnoticed. Where a layer is drawn TRANSLUCENT over a scan the floor
+  is deliberately not met — the ink underneath has to stay readable, so the engine
+  silhouette at 0.42 composites to 1.81:1 on white and 1.71:1 on the ink — and
+  every such opacity is a named token (`layerAlpha`) whose composited contrast the
+  test measures by name, so no tune moves it silently. The role tokens ship ahead
+  of their consumer, which arrives with the Rollen-Spalte.
+- **The Freigabe-Maschine proposal — how an ever-growing hand gets released
+  again and again (`docs/proposals/freigabe-maschine.md`, status `offen`,
+  no code).** The author's decision Q24 (i) of 2026-09-18 asked for the
+  target picture NOW, before the phase 5 schema PR, so that the per-hand
+  variant band (Q19 a) and the hand preview route (Q22 a) are built to fit
+  it. The reason is his second guiding sentence: the own hand is the
+  optimisation target and keeps growing, so the role change of `vision.md`
+  „Drei Rollen" is not a one-time switch but the first of many deliveries —
+  and today there is not even a log of which `apply-laufform` changed what
+  (scenario S10). The proposal settles what a Stand is (a complete,
+  create-only set of ONE hand's running-form rows under ONE variant number
+  in that hand's band, plus a header that keeps the apply report the HTTP
+  response throws away today), how the band is cut (`hands.laufform_variant`
+  is the band BASE — a datum per HAND, the next free hundred of its script,
+  so a script with two plate hands such as Kurrent fits — a Stand number is
+  base + running index, 100 per hand, never reused, zero DDL on
+  `templates`), and how a Stand comes to be (copy-then-insert, because
+  `/write/word` reads a missing row as a chart fallback; copied from the
+  hand's working line — its newest Stand since the last pointer movement,
+  otherwise the delivered one — so that partial applies accumulate as they
+  do today while a rolled-back Stand passes nothing on; the manual
+  `PUT`/`DELETE …/laufform` become Stand operations; the first own-hand
+  Stand starts empty, never as a relabelled plate form).
+  The delivery pointer is an append-only log resolved as source → hand →
+  newest row, NOT one pointer per style: the reading quiz stays with the
+  1922 forms after the role change (author, 2026-09-07), so two hands of one
+  script deliver at once, and `/write/word.svg` titles its picture with the
+  source. Delivering and rolling back are the same act — one appended row
+  with a mandatory reason — and stay a terminal act the author decides, never
+  an admin button. Regression is per hand and deliberately different: a plate
+  Stand runs the frozen word ruler as an A/B of two roots with identical
+  references; an own-hand Stand gets NO headline (Prüfstein 2) but coverage,
+  evidence, within-hand form movement, a pre-registered never-harvested
+  holdout and the blind human pass — and an own-hand delivery must leave the
+  plate's fixture rows and headline untouched. Archive snapshots stay
+  create-only and stop being the rollback. It also names what the three
+  design sketches proposed and the doc rejects, six questions only the
+  author can answer (FM1–FM6), and a build order that slots into
+  `admin-redesign.md` §15.3.
+- **Reading the code for that proposal turned up four things the plan had
+  not seen, recorded in its §3.** The public `GET /sources/{id}/templates`
+  lists every variant of a script with its `advance`, so an undelivered
+  own-hand Stand would be publicly visible even with `/write/glyphs` closed
+  — a second leak beside the one Q19 names. A plain `glyph_pairs.hand_id`
+  column (Q23 a) does not separate two hands, because the unique key
+  `(style_id, left_key, right_key, variant)` does not contain it. The pooled
+  pen reads `half_widths` without a variant filter while every running-form
+  row copies its chart row's widths, so each retained Stand would silently
+  re-weight the public stroke width. And the own hand's source pools nothing
+  at all. None of it is fixed here; each lands in the schema PR or in a
+  question to the author.
+- **The project's reference words are pinned into the Eigenhand strip plan.**
+  `pool pin` appends one strip per reference word the plan did not already
+  carry — the two §9 words `lesen` (Pflicht-Anker) and `denen` (the
+  generalisation word) plus five words of the frozen dev-19 development
+  split. The twelve dev-split words now exist three times over: as a plate
+  sample, as the author's own strip and as a system rendering — the
+  word-level bridge between Tafel, Platte and Eigenhand, which comparing them
+  only through items never gives. `lesen` and `denen` are not on the 1922
+  plate; they gain an own-hand strip beside their rendering, a two-way
+  comparison. The other seven were already planned and stay where they are
+  (a pin says "write this early", not "write this again"); the new strips are
+  `S0182`–`S0188`, and `S0001`–`S0181` stay byte-identical — now held by a
+  recorded digest instead of by a promise in prose.
+- **Rohzahlen-Chip: the follower's sensors per word box, as numbers.** With
+  „Pfad zeigen" on, the Eigenhand strip panel now prints one chip line per
+  Kasten — ink the Bahn never visits (percent), Absetzer, Sprünge, Haken —
+  read out of the path data the switch already loads, so it costs no extra
+  request. Labelled „Zahl, kein Urteil": nothing here is coloured or judged,
+  because the Tintentreue traffic light lands in the same place later and the
+  two must not be confused. A single sensor the follower never wrote reads as
+  a dash and a Bahn carrying none at all as „nicht gemessen" — never as 0,
+  because `ink_unvisited_share: 0` is the best reading a Bahn can get and the
+  two would otherwise look alike. Over a whole strip each line names its
+  Kasten by the index `--box` takes, so a row holding the same word twice
+  still says which cut a reading belongs to.
+- **Filters in the Auftragskorb drawer.** Three selects — Status, Ebene and
+  Stufe — narrow the basket the admin already holds, and the grouping stays
+  the one by status with the handed-back rows on top. Grouping BY Stufe was
+  the obvious alternative and cannot work: a stage is a diagnosis written by a
+  transition, so a freshly filed row carries none — the bulk of the queue —
+  and all of them would fall into one nameless bucket, while the handed-back
+  rows could no longer stay on top. The counts in the title and the header
+  badge keep reading the unfiltered rows — a filter that changed them would
+  let the workbench claim work was finished by hiding it. Choosing „Erledigt"
+  reveals the archive on its own, so the filter and the „erledigte anzeigen"
+  switch never contradict each other, and an empty list now says which of the
+  three silences it is — and only names the switch when flipping it would
+  really bring a row back.
+- **`apply-laufform` keeps a running form with the hand it belongs to.**
+  `templates` is keyed per style and carries no hand dimension, so a second
+  hand's apply would have written over the plate's running forms. A hand now
+  writes a style's Laufform row if it is the hand registered on the style's
+  teaching chart (`sources.hand_id`) or the row's own stamp
+  (`trace_meta.laufform.hand_id`) names it. The stamp clause holds without any
+  registration, so a row derived from another hand is protected either way. A
+  row without a stamp — every row the manual harvest PUT ever wrote — belongs
+  to the registered plate hand; while no chart of the style registers one,
+  which is the state of every style today, any hand of the style may still
+  write it. Registering a chart protects those rows, and it is how a plate
+  hand takes a stamped row back. Reported in the endpoint's existing per-key
+  idiom (200 with a `foreign_hand` skip naming `owner_hand_id`) rather than a
+  route-level refusal, because a hand can own some of a style's rows by stamp
+  and not the rest. Inert on today's data, where exactly one hand exists.
+- **`.claude/skills/verify-frontend/seed-local-admin.py`, a loopback-only
+  seeder for the throwaway stack.** A migrated local database holds the styles,
+  the chart sources and the quiz words and nothing else, so the Eigenhand view
+  opens empty and no write flow can be clicked. The script prints a Bogen,
+  accepts its rows, stores a synthetic strip image per row and follows every
+  word, with invented `meta.tintenpfad` numbers spread over a good, a middling
+  and a bad word box — including the `0.0` and the `null` that a `||` reader
+  gets wrong. Its `--hand` is confined to a reserved `wegwerf-` namespace, so no
+  real hand can be named, and it refuses to write when the API reports a hand it
+  did not create. It is a skill asset rather than a `tools/` module because
+  `tools/` is the measurement layer and writes no database, and nothing it
+  writes may ever be measured.
+- **`tests/test_seed_local_admin.py` covers the seeder's guards.** They are what
+  stands between a mistyped flag and a plain overwrite of the author's hand
+  setup, and they are pure enough to test: loopback and remote URLs, a hand
+  outside the reserved namespace, a foreign hand that `--reseed` must not talk
+  past, a malformed Fassung id, and the reruns that are meant to succeed.
+- **The path form of the word reads: `GET /sources/{id}/write/word/{text}`
+  and `…/write/word/{text}.svg`.** The same answer as `?text=…`, with the
+  text as the last path segment — for clients that lose the query string on
+  the way. A strict AI fetch client (Claude's web_fetch, 2026-09-18)
+  normalises an unseen URL to the closest one it has already seen and drops
+  the query; the API then answers a correct 422 that such a client shows
+  only as a status code, so an assistant asked to show a word in Sütterlin
+  failed silently. Cache-key normalisation and corporate proxies do the
+  same, so the fix removes the failure mode rather than working around one
+  client. The query form stays; the narrow rate-limit bucket meters the
+  path form by its text like the query form (`api/rate_limit.py`), the
+  public/reserved split lists both routes, and llms.txt plus the Tafel
+  page's machine block carry ready-made example URLs, because the same
+  client also refuses paths it has never seen.
+- **Admin-Redesign plan (`docs/proposals/admin-redesign.md`).** A greenfield
+  plan for the admin area, written for discussion before anything is built:
+  the browser walk through today's four views and the Korb as an Ist-Befund,
+  three design options (Evolution · hand-centred · queue-centred) with the
+  information and the buttons each screen carries, the shared specification
+  of the per-letter and per-join statistics from the own-hand strips (the
+  „folgt der Tinte?" gauge, the re-trace triage, derivations, the „in meiner
+  Hand" preview), typical usage scenarios, and the numbered question
+  catalogue the owner answers first. Six Fable design lenses, three judges
+  and an adversarial critique round produced the material; nothing in the
+  app changes with this PR.
+- **The Saat-Korrespondenz: a measured way from the decoded path to a
+  Laufform anchor set.** `tools/laufform/saatkorrespondenz.py` walks the
+  bookkeeping the Tintenpfad already carries — decoder state → seed sample →
+  place in the composed letter → chart anchor — so an occurrence can be read
+  off a pen path without distributing anchors over its arc length, which is
+  the one thing that would silently redefine what a Laufform measures. The
+  link `core/compose.py` does not record is not estimated but PROVEN per
+  point (exact affine slice identity, residual below 1e-6); an anchor without
+  a proof, or without a seed sample on the ink, is uncovered and says so.
+  `tools.laufform.harvest --occurrences tintenpfad` is the arm that uses it,
+  and `--apply` refuses the arm. At the default `fit` the harvest's drafts,
+  occurrences and word records come out byte-identical; the one thing that
+  does change there is `--diag-csv`, which gains the three `corr_*` columns —
+  empty on every fit row — so a diagnostics file is not byte-comparable across
+  this change. Author decision A48, way 1 of the three in `tintenfolger.md`
+  §7.11, measured and filed as „Laufform A48 `sep13`" in `messjournal.md` §14.
+- **Der Streifen-Pfad: the followed pen path of a written word, stored as data
+  beside the image.** A Fassung carried a picture, a verdict, a Befund and a
+  Fleckenmaske — but no ductus; the image said WHERE the ink is and never in
+  which order the pen laid it down. `eigenhand_strips.pfade` (migration `0031`)
+  now holds, per written word box, the strokes in the word's own units — the
+  same frame `word_instances.strokes` uses — the registration in the strip's
+  pixels, the Verfahren, the follower configuration, the day, and the size of
+  the Fleckenmaske it was followed under. It is computed offline and stored
+  through `PUT /eigenhand/strips/{hand}/{strip}/{fassung}/pfade`, because the
+  API image ships no `tools` and the server can therefore never follow a path
+  itself. The column is deferred beside the PNG, so no Bestand read drags every
+  path of every Fassung along, and a path deliberately never enters
+  `word_instances`: that table's rows are the frozen Tintenfolger reference set.
+- **`tools.eigenhand.pfad` — follow, look, and only then write.** It reads the
+  strip image, the Bogen layout and the box rectangles over the admin API, cuts
+  each word out and runs the Tintenpfad over it with the configuration the
+  campaign settled on (`tip_read` · `rail=tentfit` · `edt_upsample=4` ·
+  `ink_bridge_xh=1.0` · `hairpin_tip` · `ride_back` · `tip_grey_stop` ·
+  `self_jump`), which travels into the stored row. A dry run is the default;
+  `--apply` writes the shared database and belongs behind an archive snapshot.
+- **One path overlay, two surfaces.** „Pfad" joins the layer buttons in Wörter
+  and „Pfad zeigen" lays the same drawing over strips and word crops in
+  Eigenhand: a colour ramp in writing order, a dot where the pen touched down,
+  an arrow head at each stroke's end and **dashed connectors for the Absetzer**
+  — the part a single flat colour hides completely, because a lift looks
+  exactly like a corner. Herkunft and date stand beside it — and a Fassung
+  whose paths came out of several runs says „verschiedene Läufe" instead of
+  lending them the first word's; `WordInstanceOut` carries its `updated_at` for
+  that, and the strip listing every box's pixel rectangle.
+- **Schlange — an elastic-curve (snake) follower kept as a building block,
+  never wired in.** The author's own physics statement about the "Welle"
+  round ("die anderen Versuche aber richtig behalten") applies here as much
+  as to its sibling Hook: rather than the chain's per-anchor deltas, every
+  welded pen run of a word evolves as a discrete snake in the
+  coarse-to-fine EDT valley — a semi-implicit metric step
+  `(I + ℓ⁴·D2ᵀD2)⁻¹` so neighbouring nodes move as one wave, arc-length
+  reparametrisation with the ductus corners kept as breakpoints, a bending
+  energy on the curve (free at the corner rows), the chain's own coverage
+  pull capped and averaged per node, and the affine seed of iteration 17.
+  Measured on the twelve loop words against TWO baselines, each arrow named
+  with its own left side. Physics **against iteration 17** (18 · 162 · 29.87):
+  paper reversals 18 → 0, ink reversals 162 → 78, Papier-Strecke
+  29.87 → 4.47 xh — the best physics result of the round. Ruler **against the
+  production base** (dev-19 0,045881): 0,045881 → 0,051445, 6 : 13 on three
+  named classes — and against iteration 17 the same run reads
+  0,044431 → 0,051445, 2 : 17, so the ruler is lost against either. An honest
+  partial negative, kept for the mechanism rather than the artefact: the new
+  `tools/pairlab/schlange.py` is a second, stand-alone follower beside
+  `tools.pairlab.chain` — it borrows eleven private helpers by name from
+  five modules (`tools.pairlab.chain` and `.follow` among them; a test
+  pins every signature) but adds no switch to any of them, so the chain
+  solve stays byte-identical by construction. No DB, no `core/` change, no
+  fixture change. The numbers above were measured on the module as it stood
+  before this PR's own review round fixed a real `seed_curve` corner-index
+  off-by-one (a shared and a non-shared seam had their arc-length offsets
+  swapped, moving a corner from its true arc length 80.0/90.0 to 100.0/70.0
+  — wrong on almost every fixture word, not the untriggered edge case the
+  fix's own commit message called it); the fixed module no longer
+  reproduces them (`das` measures 600 vs. 625 stroke points pre- vs.
+  post-fix) and re-measuring it is left to whoever next picks this building
+  block up.
+- **The Wellen-Basis moves from a private branch into the repo as a kept
+  building block, off by default.** `build_chain_problem(wave_spacing=…)`
+  re-parametrises the chain solver's free per-anchor deltas as
+  `deltas = B @ c`, a clamped cubic B-spline design matrix over the seed's
+  arc length, one block per pen stroke, continuous across a letter seam
+  except at a retrace letter (the t's bar), whose tail ends its own block at
+  the seam and the block that resumes is anchored back to it. Only
+  `unpack`/`_pack` change, so
+  every energy term, the retrace guard, the reports and the analytic
+  gradient (the exact chain rule `Bᵀg`) keep reading per anchor; a
+  one-anchor zigzag simply has no representation in the basis, so no term
+  has to price it. The follower carries it as `--wave-spacing` (plus
+  `--wave-arc seed|current` for the abscissa and `--wave-report` for the
+  field-coherence numbers alone); at `wave_spacing = 0` geometry, bounds,
+  gradient and the solve itself stay byte-identical to the follower before
+  this PR — only the serialised `weights` blob every artefact carries gains
+  the three new fields (`wave_spacing`, `wave_arc`, `wave_report`).
+  Measured (§14 "Welle `sep11`", `docs/proposals/tintenfolger.md` §7.9):
+  13 rows, zigzags 49 → 11 (−78 %), paper distance −54 %, dev-19 0.041403,
+  15 : 4 against the base arm — but ink reversals rise 162 → 200 (+23 %)
+  and the mandatory anchor `das` worsens by +0.0782: a coherent field
+  cannot repair a misplaced affine seed pointwise. The author's own words
+  are the reason it stays in the tree rather than in a branch: "die anderen
+  versuche verfahren aber richtig behalten vielleicht brauchen wir die mal
+  noch oder nehmen uns davon noch bausteine zum optimieren des tintenpfad"
+  (2026-09-12) — kept as a building block for the Tintenpfad work, not
+  adopted as a default. Two review-round hardening fixes: a subnormal
+  `--wave-spacing` (e.g. `1e-320`) no longer overflows the span-count ratio
+  to `inf` and crashes on `round()`; `wave_report`'s coherence walk now
+  starts a resumed block from its `anchor_row` too, so the seam-to-connector
+  jump at a retrace letter is no longer invisible to `lipschitz_per_xh`,
+  `max_step_xh` and `n_pairs`. Glossary: Wellen-Basis (extended with the
+  switches and the repo date).
+- **Four more measured arms of the Tintenpfad, for the corners at reversal
+  points and three named residues, all off by default.** The author saw
+  „die ein oder andere Ecke, die komisch aussieht bei den Umkehrpunkten".
+  The corner is the thinning's: a hairpin turned where the skeleton ends,
+  half a nib short of the ink's tip. `hairpin_tip` (Haken-Spitze) reads the
+  tip at every same-strand hairpin as the run ends are read — the strand's
+  rest and the ridge walk to the end of the mask, out and back, every
+  vertex on ink. `ride_back` (Rückfahrt statt Absetzen) is the ß rule as a
+  decoder rule without an ink evidence: a seed lift whose landing lies
+  behind the pen on its own strand is ridden back over that rail, so the ß
+  stem is written down and up as the hand writes it; the three `muß` rows
+  halve their distance to the hand trace. `tip_grey_stop` (Grauwert-Stopp)
+  lets every tip walk — run ends and hairpins — stop one step before the
+  crop's grey reads paper, the reversal sensor's own test, so a walk no
+  longer runs through the pale halo of a round cap. `self_jump`
+  (Selbstsprung) lets the decoder pass a node its strand visits twice, which
+  removes the two lifts the finer rail had introduced in `will` and
+  `Galoppieren`. A fifth arm, a corner instead of a Hermite bow between
+  anti-parallel tangents, was measured on its own branch
+  (`tintenpfad-ecken-ecke-statt-bogen`) and is not shipped: it never fires
+  on this plate, the sharpest transition cosine is −0.43, so the corners
+  the author saw were cut-off hairpins, not bridges. Every default run
+  stays stroke-identical
+  to the delivered Tintenpfad; the numbers of the round stay on the progress
+  page and in the PR until a §14 entry books them.
+- **Three measured arms of the Tintenpfad, each a reading of the ink or a
+  rule of the decoder, all off by default.** The author asked to optimise
+  the strand-decode follower and test whether it becomes the best method,
+  under his standing condition that no point may move without its
+  neighbours. `tip_read` walks every free run end along the strand and then
+  along the ridge of the distance transform until the frozen ink mask ends —
+  no fixed amount, the mask is the stop — so the Anstrich and Auslauf the
+  thinning cut short are written to the tip (the four `und` rows lose their
+  bare exit stroke). `rail=tentfit` with `edt_upsample` reads the ridge with
+  a least-squares tent over ±2 px on a four-times finer raster of the same
+  distance transform, cut by the mask's own adaptive threshold inside the
+  mask's edge band; the pixel moves along its normal only, capped as before,
+  and the raw kink median falls from 9.7° to 8.0° without a low-pass on the
+  path. `ink_bridge_xh` turns a decoder lift into a chord only where the
+  crop's grey across the straight gap reads faint ink below the paper level;
+  a blank gap stays a lift (two of nine tested gaps qualify, `haben` and
+  `schießen`, both inside the mask). Two further arms were built and measured
+  as honest negatives and stay off: a stub filter that absorbs junction
+  strands under 0.25 xh changes no stroke, and a double-ink evidence for the
+  ß stem never fires because the plate's stems read one to one-and-a-third
+  pen widths. A companion switch `spur_at_ends` keeps the thinning's fork
+  spurs at strand ends and is measured inert on this plate. Every default
+  run stays stroke-identical to the delivered Tintenpfad (only the new
+  weight fields at their off values appear in the artefact); the numbers of
+  the round stay on the progress page until a §14 entry books them.
+- **The one-row round on the `d` running form is judged, and its class clears
+  both thresholds without a single vote against.** Round 10 — 48 screens, the
+  stored rows against the same composition plus ONE overlaid Laufform row
+  (`d`), everything else identical down to the pinned registration — returned
+  `d-rein` **0 : 10 for the candidate at 0 % ties**: every one of the ten words
+  that draws a `d` without a `u` neighbour went to the candidate, and so did
+  both mirrored repeats of that class. The instrument is the strongest so far:
+  8 of 8 mirrored pairs named the same arm, and on the four DECIDED pairs the
+  judge switched sides with the mirroring every single time; the 26 bit-identical
+  null probes were all read as "no difference". The global line still says
+  `adopt: false` — by construction, because those 26 null probes are a tie
+  floor of exactly 65.0 %, computed in the pre-registration before anyone
+  clicked, which is why the plan reads the verdict inside `d-rein`.
+- **The round's own artefacts are in the repo** (`data/humanbench/runde-10-*`):
+  the result text, the narrow key with its class per screen, the analysis JSON
+  (reproduced byte-identically from the full key, checked) and a provenance
+  stamp carrying both arm checksums, the root export the round was built
+  against, and — for the first time in a word round — a clean build worktree.
+  The full key, the payload, the two arm files and the candidate card stay out.
+  The stamp says what the narrow key cannot recompute, and here that is the
+  verdict itself: it shows that `d-rein` was decided ten times, not for whom.
+- **`tools.pairlab.tintenpfad`, the Tintenpfad — a strand-decode follower
+  that follows the ink first and assigns the letters afterwards.** Stage 1
+  builds STRANDS from the frozen skeleton after the ink evidence (spur
+  pruning, smoothest-continuation pairing at every junction, a sub-pixel
+  rail read off the distance transform along the normal); stage 2 decodes
+  the affine-registered seed through them by a Viterbi — monotone rides,
+  priced hairpins, jumps and paper boardings, a hysteresis against
+  out-and-back jumps — and emits the strand pixels themselves as the pen
+  path, Hermite-bridged at jumps and arc-length-uniform. Every constant is
+  frozen in `TintenpfadWeights` and travels into the candidate;
+  `--legacy-p5` reproduces the prototype's measured row; every sensor the
+  judges asked for (unvisited ink, excursions by kind, truncation, kink and
+  turn distributions, label agreement, displacement coherence) is written
+  per word. Measurement layer only: `core/` untouched, the chain follower's
+  default byte-identical (the It.17 recipe re-run matches
+  `temp/coarse-sep10/affine/a1/cand.json` on every stroke of all 13 rows).
+  No adoption and no §14 entry — the artefact under `temp/wellen-sep11/`
+  is the author's to judge. Glossary: Strang · Strang-Dekodierung.
+- **Seven follower switches from the night loop on fechten · kann · unter.**
+  The author refused to judge round 11 („die Buchstaben folgen nicht der
+  Tinte, die springen wild hin und her") and asked for three bad candidates
+  to build on until the ink runs roughly right. Each switch names one defect
+  and is off by default, so every default fit is byte-identical:
+  `--bar-bridge` plans the t's crossbar pen-down as `compose_word` draws it
+  (the chain lifted at the t's foot — the author's own find);
+  `--chain-seed grid-scale` searches a letter's WIDTH as well as its place,
+  with a symmetric cost over the ink that letter owns, and `--seed-ramp`
+  carries the scaled exit into the next connector so no chord runs through
+  the paper; `--paper-weight` is the Tinten-Klammer, a steep hinge past one
+  pen width from the skeleton; `--soll-source ink` lets the topology guard
+  demand a crossing only where the ink has a branch point (the chart's `e`
+  has a loop, this hand's `e` is a hairpin); `--kink-weight` is the
+  Unstetigkeits-Preis, the author's 2026-09-06 Leitsatz as a term with an
+  exact gradient (corners and lifts exempt); `--seed-form laufform`,
+  `--no-init-terms` and `--seed-min-gain` are the loop's controls;
+  `--letter-smooth` (Formglätte, second differences of a letter's
+  displacement from its seed) is the loop's measured negative, kept as the
+  control it was; `--chain-seed affine` is the Gauß-Verschiebung
+  (`tools/pairlab/affinereg.py`): per letter an affine map — shift, x/y
+  scale, rotation, shear — registered on the blurred ink image coarse to
+  fine, the author's own picture of two signals laid over each other until
+  their difference is minimal, and the first seed with which fechten and
+  unter follow the plate without one excursion into the paper. The numbers of the loop stay on its progress page until a
+  §14 entry books them — the author's own condition.
+- **`tools.tracebench.reversals` prints the Papier-Strecke beside the
+  reversal count.** A straight chord through the paper reverses nowhere and
+  counted zero; its length in x-heights (`paper_len_xh`, the path walked at
+  one pixel over the sensor's own paper test) is the second sensor the loop
+  needed, and the one that caught the seed chords.
+- **The seed is measured as a chain arm for the first time, and it is an honest
+  negative worth keeping.** Author decision A39 runs rescue path (1) of round 9:
+  `--chain-seed grid` starts each letter's translation block where the bounded
+  grid search finds that letter on the ink instead of at the composed placement
+  — a start point, not a claim and not an objective, so the weights, the guard,
+  the evidence and the ruler are byte for byte the ones the production chain
+  runs. It fails: the standing aiou gate tears at `Wer` (−0.0187) and `das`
+  (−0.0074), `cross_missing` goes 11 → 13, and the dtw p90 rises. It also heals
+  exactly the word the judge called „richtig schlimm" — `unter` gains **+0.1072
+  aiou** and loses all five of its paper reversals, because the base run is
+  reverted to init there and the arm's is not — while damaging exactly the one
+  he called good. Reference-free the Soll distance falls 85 → 74 and the paper
+  reversals 49 → 42 (45 → 32 without `regieren`, which starts MIXED because one
+  of its slots ends at the block bound and is therefore left unseeded — the only
+  one of four such words that gets worse, so the mixed start is a plausible
+  cause and not a proven one). The whole aiou spread turns out to be the guard
+  rather than
+  the ink: 28 of 63 words change their verdict, the ones moving to `revert-init`
+  lose 0.0770 median and the ones leaving it gain 0.1034, while the 35 unchanged
+  move ±0.0005. No default flips, no proposal goes to the author; the two
+  conversions and the composer's e-width task are registered in
+  `tintenfolger.md` §7.9. Pre-registration, measurement and the round-11 build
+  are in `docs/reference/messjournal.md` §14 „Kette K-G Saat-Registrierung
+  `sep09`".
+- **`tools/pairlab/seedgap.py` — the seed-gap inventory, and it splits the
+  defect the judge named into two halves with different cures.** Round 9 ended
+  with the author asking why the same `e`→`r` pair reads well in `Wer` and
+  „richtig schlimm" in `unter`/`regieren`, and the answer pointed at the SEED:
+  the Kette starts from the composed word, and where that start sits on the
+  wrong ink the solver settles there. The sensor measures, per letter slot, how
+  far the chain's own seed anchors lie from the plate ink — once as the
+  whole-letter translation the bounded grid search wants (**Saat-Versatz**, a
+  placement error the solver's translation block can absorb) and once as the
+  per-anchor distance that survives that translation (**Saat-Rest**, the
+  composed letter's shape not being the hand's). Splitting them is the point:
+  only the first half is reachable from the follower at all, and the second is
+  the standing composer task „e-Breite" (`tintenfolger.md` §7.2), which moves
+  `core/compose.py` and is therefore an author decision, not an arm.
+- **`tools/tracebench/reversals.py` — the paper-reversal sensor, landmark-aware
+  by construction.** The first count of the same defect was withdrawn on the
+  author's objection because it counted the DUCTUS: `Galoppieren` led its table
+  with 23 reversals, every one of them a real turning point inside the ink. This
+  one counts a reversal only where the vertex lies in the PAPER, which is where
+  the eye reads a zig-zag — the same lesson the Kringel catalogue taught, that a
+  sensor without landmark awareness measures the ductus instead of the defect. A
+  report bound to no gate, and its numbers are stable across the thinning
+  threshold and both paper definitions rather than balanced on one.
+- **`--window-xh` for a humanbench word round: show the place, don't hide it in
+  the word.** Round 9 asked the judge to compare two centerlines over a whole
+  word at 2× magnification and got 44 „no difference" out of 44 — a 0.05 xh
+  needle is a few screen pixels there. The flag cuts the screen to an excerpt
+  around the point where the two arms part worst (`arm_gap_site`, the midpoint
+  of the worst-separated pair, so a mirrored repeat gets the same frame as its
+  original) and trades context for resolution. Both panels still share ONE
+  window and both arms are still drawn in full, so §8's blindness is untouched;
+  the stamp carries `window_xh` either way, because a windowed round's numbers
+  must never be pooled with a whole-word round's. Construction rule §3.4a in
+  `docs/reference/menschliche-bewertung.md`.
+- **The `d` running-form row becomes an arm of its own, pre-registered and
+  built.** Round 8 threw out the 15-row chart-seeded card as a whole, and its
+  per-row decomposition found exactly one row that cleared both thresholds:
+  `d` at 10 : 2 of the decided words with 14.3 % ties — the row the judge named
+  unprompted. That number was conditional, because all fifteen rows moved at
+  once. On the author's decision A40 the row now stands alone: a fresh harvest
+  on the production root (twice, byte-identical, 227 occurrences), an overlay of
+  that ONE row over the stored rows, and a short human round over the 40 words
+  it takes to carry blind repeats. Two byte comparisons keep the round anchored
+  to the judged one instead of merely resembling it — the harvested row comes
+  out identical to the one round 8 showed (the comma exclusion touched no word
+  drawing a `d`), and the base arm's composed words are identical too. The
+  pre-registration, the ruler numbers (0.108153 → 0.108339, pairs unmoved) and
+  the visibility figure the round is bound to (median `arm_gap` 0.1030 xh
+  against a declared 0.05 floor) are in `messjournal.md` §14 „Laufform LF17
+  `sep09`"; the write of the row stays the author's step and a declared
+  re-baseline, with the script prepared as a dry run by default.
+- **The Übergänge route has a process page, and the register gate now demands
+  its ledger lines.** Twenty §14 entries between `aug29` and `sep08` measured
+  the join grammar — J1 to J6, the two sensors S1 and S2, the `aug30` basket
+  round — with no `verfahren-*.md` to land on, which is why rounds 5, 6 and 7
+  each shipped without one; the round 7 filing named that as a finding. Author
+  decision A43 of 2026-09-09 creates
+  `docs/reference/verfahren-uebergaenge.md` in the shape of its four siblings:
+  Steckbrief, current state, one ledger row per measured arm, every number a
+  dated quote from the entry it belongs to. `tools.docs_register` learned the
+  route with it, so an Übergänge entry without its dated ledger row now fails
+  the „Docs-Register" job the same way a Kette entry does.
+- **The page is honest about not being a duel route.** Kette, Lotse, InkSight
+  and Nullprobe compete to follow the ink of a written word; Übergänge is the
+  layer underneath that all four compose on, and it earns a ledger because its
+  arms move adopted defaults — today the exit trim (A37), tomorrow whatever
+  replaces it. `verfahren.md` says so under its route table and also says why
+  Laufform, Lineal and Feder, which appear in the same register column,
+  deliberately have no page.
+- **The blind trace round on the K-E mark claim is judged, filed and booked as
+  an honest negative.** Round 9 — 54 screens, the shipped production chain v5
+  against the same run plus `--mark-claim`, both arms drawn as followed
+  centerlines over the plate's own ink, so the accuracy question and the tag
+  `VERGLEICH` — returned **no decided screen at all**: 44 of 44 words "no
+  difference", 100 % ties against a ≤ 25 % threshold, and a candidate share
+  that has no denominator. Three of the four pre-registered falsifiable
+  expectations fall. `ziel` was claimed visible FOR the candidate and is not:
+  the `die-2` healing the whole family was founded on (Soll 5 → 4, aiou
+  +0.0227) is not an eye finding, and the half sentence "the V needle is gone
+  by eye" in the `sep07` entry was a builder's construction note, never a human
+  verdict. `riss` was claimed visible for the base and is not either: the
+  standing −0.003 aiou gate punishes something at `regieren` and `muß` that no
+  human sees. Only the null controls hold, 6 of 6 correct — so the answer habit
+  is not the explanation.
+- **The round's own artefacts are in the repo** (`data/humanbench/runde-09-*`):
+  the result text, the narrow key with its suspicion class per screen, the
+  analysis JSON (reproduced byte-identically from the full key, checked) and a
+  provenance stamp carrying both arm checksums, the root export the round was
+  built against and the dirty-worktree flag of its build commit. The full key,
+  the payload, the two arm files, the two follower candidates and the strata
+  file with its per-word displacements stay out. The stamp says what the narrow
+  key can and cannot recompute: everything except the mirroring flag and the
+  arm naming, which is exactly what makes "10/10 same arm across mirrored
+  repeats" readable.
+- **The blind word round on the chart-seeded Laufform card is judged, filed and
+  booked as an honest negative.** Round 8 — 75 screens, the stored rows against
+  the 15 rows a write would install, placement pinned — goes 20 : 13 to the
+  base among the 33 decided screens (39.4 % against a ≥ 60 % threshold) at
+  47.6 % ties (against ≤ 25 %). Both thresholds fail, so this is not the J4
+  shape where only the tie bar broke: the direction points at the base too. The
+  round itself carries the claim — ten of twelve mirrored repeats name the same
+  ARM at six of twelve naming the same side — and its instrument is clean,
+  with all six null controls called "no difference". Per class the
+  pre-registered visibility claim does not hold: `zeile-stark` ties 54.2 % and
+  `lineal-verlierer` 50.0 %, both of them the classes that were claimed to be
+  visible, while the unclaimed `zeile-schwach` comes closest to a verdict at
+  26.1 % ties and 52.9 % candidate. The write of the card does not happen; the
+  chart seed stays the harvest default, which is what decision A38 actually
+  settled.
+- **The pre-registered fallback was run before anything was discarded, and it
+  is exact rather than approximate.** Dropping `Z` touches only the three words
+  that draw a `Z`, so the remaining 60 screens ARE the 14-row card byte for
+  byte — and they move the verdict from 39.4 % / 47.6 % to 38.7 % / 48.3 %.
+  `Z` carries a third of the RULER loss and is the least conspicuous row of the
+  card to the eye (1 : 1 at one tie), which is the finding: the ruler's loss
+  and the eye's verdict are not the same axis.
+- **A per-row decomposition carries the asymmetry rule one step further**
+  (`data/humanbench/runde-08-zeilen.json`). Attributing each judged word to the
+  rows its composition actually uses — the same gate `compose_word` applies to
+  an overlay — reproduces the round's own null-control set exactly, and then
+  separates the card: `d` takes 10 of its 12 decided words (83.3 %) at 14.3 %
+  ties, the only row above the class floor to clear both thresholds and the one
+  the judge named unprompted; split by its `u` neighbour it is 10 : 0 without a
+  single tie. Against it, `h` takes 0 of 8 and `n` 3 of 15. The two rows the
+  word ruler rewards most — `p` at 3 : 0 better and `w` at 4 : 2 — are two the
+  eye rejects outright, which prices `menschliche-bewertung.md` §9a row by row
+  instead of leaving it a maxim. The rows overlap, so the table ranks them and
+  adopts none; the `d` row is proposed as its own pre-registered arm on today's
+  root, which needs the author's yes and its own dated entry.
+- **The round's own artefacts are in the repo** (`data/humanbench/runde-08-*`):
+  the result text, the narrow key with its suspicion class per screen, the
+  analysis JSON, the per-row decomposition and a provenance stamp carrying both
+  arm checksums, the frozen root the round was built against and the
+  dirty-worktree flag of its build commit. The full key, the payload, the two
+  arm files, the candidate card and the strata file stay out — the judgement is
+  the one part of the chain that cannot be recomputed, so it is the part that
+  is kept.
+- **The blind word round on the J6 seam negotiation is judged, filed and booked
+  as an honest negative.** Round 7 — 75 screens, the shipped production (A37,
+  exit trim on) against the same stack plus seam negotiation, placement pinned
+  — goes 14 : 9 to the BASE among the 23 decided screens (39.1 % candidate
+  against a ≥ 60 % threshold) at 63.5 % "no difference" against a ≤ 25 %
+  threshold. Reported per class as the pre-registration requires and never
+  pooled: `naht-stark` 9 : 10 at 34.5 % ties, `naht-schwach` 0 : 4 at 85.7 %,
+  and the six null controls answered correctly six times out of six. The
+  instrument is clean where it can be checked — twelve mirrored repeats, ten
+  naming the same ARM, and the seven side agreements ARE the seven double
+  ties, so no pair ever named the same side while naming one; both
+  disagreements are decision-against-tie, never base against candidate. The
+  measured reason is dose, not direction: the arm moves the drawing by a median
+  of 0.0221 x-heights against the 0.1186 floor of round 5's strong class, and
+  within this round the decided screens carry 0.0311 of displacement against
+  0.0146 for the tied ones. The author's note, verbatim, says the same thing:
+  "nicht besser nur bischen weniger wellen mal da oder dort".
+- **The round's own artefacts are in the repo** (`data/humanbench/runde-07-*`):
+  the result text, the narrow key with its suspicion class per screen, the
+  analysis JSON and a provenance stamp carrying both arm checksums, the root
+  export the round was built against and the dirty-worktree flag of its build
+  commit. The full key, the payload, the two arm files and the strata file with
+  its per-word displacements stay out — the judgement is the one part of the
+  chain that cannot be recomputed, so it is the part that is kept.
+- **The K-E tie-breaker round is built, and building it found that the ruler
+  has changed sides.** Author decision of 2026-09-07 („ja, Urteilsrunde") runs
+  rescue path (1) of the closed K-E family — the pre-registered methodology case
+  in its purest form, where the `aug21` aiou median over the moved words was
+  −0.0002 and four local coverage losses stood against a target that healed on
+  every axis. Re-run against today's production chain v5 instead of the v4 it
+  was rejected on, `--mark-claim` now moves 38 of 63 words, drops the
+  reference-free Soll distance 85 → 82, reads +0.0008 median aiou, and leaves
+  only TWO words under the standing −0.003 gate (`regieren`, `muß`) — all four
+  of the named `aug21` losers are winners or neutral today, while `die-2` still
+  heals (Soll 5 → 4, +0.0227, the V needle gone). The `aug21` gate stays torn
+  and is not softened, so the round decides. Round 9: 44 screens plus 10
+  mirrored repeats, both followed TRACES over the plate's own ink, judged on
+  §8's accuracy question. Pre-registration, construction measurement and the
+  analysis plan are in `docs/reference/messjournal.md` §14 „Kette K-E `sep07`".
+- **`tools/humanbench/tracearm.py` — the arm producer for a round whose
+  candidate is a trace, not a composition.** `wordarm.py` composes a word and
+  draws it as ink for the authenticity question; this one takes any
+  `tools.tracebench` file-provider candidate (the ink-follower's own
+  `--candidate-out`) and hands the builder the followed path in the fixture
+  entry's frame. It is a frame translation and nothing else — the same
+  separation `wordarm`'s docstring argues for, so an instrument can never drift
+  away from the ruler that has to confirm its candidate.
+- **Die Fleckenmaske: the printer's toner specks removed as data, never as
+  pixels.** The author's colour laser drops loose toner in the right part of
+  every sheet, and cleaning does not help — the specks land inside a filed
+  strip as foreign ink, and inside the writer's verdict box they can fake a
+  tick. Both halves he asked for are now one mechanism. `ingest` finds the
+  isolated specks per row and files them as a list of circles in the strip
+  crop's own millimetres, with the QC flag `flecken:<n>` and the circles drawn
+  over the crop on the Siebung page; `/admin/eigenhand` gets a „Flecken
+  radieren" mode where the pointer becomes a round brush (0.3 / 0.6 / 1.0 mm)
+  — a click sets a circle, a click on an existing one takes it away
+  (automatic ones included), „Rückgängig" walks back and „Speichern" replaces
+  the list through the admin-gated `PATCH /eigenhand/strips/{hand}/{strip}/
+  {fassung}/flecken`. **The stored bytes are never modified.** That is the
+  two-channel doctrine `without_rulings` already runs on: the strip is the
+  reserved dataset's primary evidence, so the mask is DATA and
+  `crop.without_flecken` fills the circles with the LOCAL paper level (read
+  off a ring around each — a scan's paper is neither white nor even, and a
+  white disc on it reads as a hole) when the image is served. Deleting the
+  mask brings the raw strip back byte for byte, and `?flecken=mit` (the „roh"
+  toggle) shows it at any time. The automatic pass is deliberately timid,
+  because a missed speck costs one brush click while an erased i-dot destroys
+  ground truth: it touches only what is small (≤ 0.6 mm across), touches no
+  letter, stands 2.5 mm clear of the writing, does not sit as a dot above a
+  letter within its x-extent, and lies inside the writing window rather than
+  on the printed strip id or the clear-text label. The Befund is measured on
+  the masked plane, so a speck can no longer count as a body run or drag the
+  pen width — and a hand edit RE-MEASURES it, through the same entry point
+  (`befund.measure_plane`) on the same plane (`crop.working_plane`) that
+  `apply` reads, so erasing a speck cannot leave the ranking it distorted
+  standing. Stored per Fassung in `meta.json`, in the Kartei and in
+  `eigenhand_fassungen.flecken` (migration `0030`, nullable and additive).
+- **The Streifen-Befund: what one written Fassung says about itself.** When a
+  strip is filed, `apply` now measures six fields off the ink itself — the pen
+  (median half width on the medial axis, read against the plate's pen AND
+  against this hand's own median), the continuity of that axis (Knick, Wackler,
+  Bogen, Krümmungsverlust from the frozen #558 arithmetic), the counters the
+  ink encloses against the per-loop expectation of the Kringel catalogue, the
+  ductus (body runs against the number the script joins the word into), how the
+  ink sits in the ruling, and the §5-shaped composite that orders them. Out of
+  that comes a **suggestion** (`sauber` · `brauchbar` · `neu schreiben`) with
+  the ONE reason that dominates it, in the author's own words („Knick im
+  Übergang", „Kringel zu", „Strichfolge weicht ab", „Feder zu dünn/dick",
+  „wackelig"). This is what makes it safe to upload strips that are not yet
+  perfect: the loop write → scan → Befund → tick → rewrite the weakest shows
+  which Fassung of a strip is the weak one and why, instead of making the
+  Bestand wait for flawless sheets. **Nothing rejects automatically** — the
+  tick on the paper stays the verdict, „ersetzt durch F0n" only says a later
+  Fassung came out cleaner, and a Fassung leaves the training data solely
+  through `redo --retire`. Stored is the MEASUREMENT alone
+  (`eigenhand_fassungen.befund`, migration `0029`); the suggestion, its reason,
+  the composite and the rank among a strip's Fassungen are derived on read —
+  the same doctrine as the derived strip state, because a rank changes the
+  moment a better Fassung arrives. Visible in `report --befund` (with the
+  rewrite list, weakest first) and in `/admin/eigenhand` as chips per Fassung,
+  sortable by them. Thresholds are pre-registered from the physical scale and
+  from constants this repo already calibrated; no bench headline reads any of
+  it.
+- **Landmarken-Linse: the detected structure of a letter, drawn on the
+  letter.** A „Landmarken" switch in the workbench's Buchstaben detail
+  overlays what the structure detectors find on the written form — crossing
+  as a ring, retrace zone as a band along the path, lift as a tick, corner
+  as a square, Kringel as a circle scaled to its measured aperture `D0`,
+  merge as a hatched band — for the chart ductus and, where one exists, the
+  Laufform. Every marker carries its numbers and a ⚑; the empty area of the
+  letter carries one too, so „here a marker is MISSING" can be reported at
+  all. The layer is generated, so the lens offers exactly that one handle
+  and no way to hand-patch it (optimierungs-werkbank.md §3/§8). It closes
+  the gap the author named: the structures that carry the Duktus-Soll, the
+  Tintenfolger counters and the Kringel catalogue were visible only inside
+  a measurement run, never on the surface where the ductus is authored.
+- **`GET /sources/{id}/templates/{glyph_key}/landmarks`.** Both stored rows
+  in one admin-gated read — a second round trip would show two different
+  moments of the same letter — with every landmark in template units, the
+  ductus loop finder's anchor ranges, and the catalogue rows NO detected
+  loop could be paired with. That last list is the honest half: the `t`
+  holds three plate counters the finders see no loop for, and showing
+  nothing there would claim the letter has no Kringel.
+- **`work_items.kind = "landmark"` and the stage `landmark_detector`.** A
+  complaint about one detected structure reuses the letter's `glyph_key` —
+  the landmark layer is derived from that row, so a second key column would
+  be a second name for the same thing — and the lens itself writes which
+  marker with which numbers into the note's first two lines, so a working
+  session can reproduce it from the row alone. No migration. The new stage
+  is the one entry in the §5 vocabulary that names no step of the writing
+  path: the letter was right and the detector wrong, which is why it sits
+  last in the triage order.
+- **The decision that the author's own hand becomes the hand the site
+  writes in.** `docs/concepts/vision.md` gains a „Drei Rollen“ section that
+  separates the three kinds of writing material the project works with and
+  says what each is for: the public-domain plates stay the historical form
+  basis — the geometry the canonical templates are fitted to, and the
+  Schriftkunde evidence, with the ductus over them the author's own work as
+  ever; the written word specimens of the 1922 Sütterlin plate stay ground
+  truth for tracing and the frozen ruler the benches measure against; and the
+  author's own hand becomes the DELIVERED writing hand of the public pages —
+  hero, Federprobe, practice sheet, and the reading quiz the author names,
+  where one didactic sub-question stays open — once its Bestand covers the
+  alphabet and the transitions. The reasons are recorded with it: a pen,
+  ink, paper and capture device recorded as the hand's standing setup with
+  each Fassung carrying its session's effective values, rather than a printed
+  plate whose nib has to be reconstructed; a sheet at >= 300 DPI against word
+  crops that sit at 30–35 px per x-height, which removes the reading floor
+  and makes a merged counter less likely without pretending it can reopen ink
+  that physically ran together (the counter chain of 2026-09-06/07 measured
+  where that loss happens); letters and transitions written on demand when
+  one is missing; and a source whose rights lie wholly with the author. Two
+  paths are recorded as rejected — the plate staying the delivery hand, and
+  the own hand staying training-only — while historical everyday hands are
+  deliberately open, in the author's own words that they are written less
+  like a textbook. `docs/proposals/eigenhand-erfassung.md` §2 carries the
+  operational half: what „covers the alphabet and the transitions“ reads off
+  the existing Bestand (>= 3 accepted Fassungen per glyph from the Bestand's
+  glyph layer, the transition-space-weighted Erstbeleg-Quote from the
+  report), that no tool or step changes, and that the switch itself is a
+  separate later owner decision with a declared re-baseline and a public-copy
+  change whose locale keys are listed.
+- **Feder-Entfaltung — the pen taken out of the EVIDENCE at a counter.** The
+  ink follower is pulled onto the skeleton of the frozen mask, and around a
+  small counter that skeleton is not a pen path: two pen capsules that pass
+  within a couple of pixels of each other paint one ribbon whose medial axis
+  hugs the hole more tightly than either pass did. Two earlier arms argued
+  against that evidence — a post-hoc push off the hole (R3) lost its smoothness,
+  and the same condition priced inside the solve (R3c) could not break a
+  symmetric configuration, because at a fused spot the ink term itself sits on
+  the lump axis. The new `tools/pairlab/counterevidence.py` corrects the
+  evidence instead: every skeleton pixel closer to an open catalogue counter
+  than the plate's own half width is dropped, and the level set one half width
+  outside that counter takes its place, clipped to the ink and reaching only as
+  far around the hole as the dropped pixels did. It is a construction rather
+  than a fit — every point of that level set lies where a pen leaving the hole
+  open must have run — so no fade length has to be chosen: the solver does the
+  smoothing.
+- **`--counter-evidence` on the ink follower, default off**, with
+  `--counter-evidence-half-width` for the pen that is taken out and
+  `--counter-evidence-size-classes` for the catalogue classes it corrects. The
+  correction replaces the case's skeleton where the K-C ink-evidence mask does,
+  so seed windows, solve fields and coverage targets read ONE evidence; the
+  bench's frozen `ref_mask.png`/`ref_skel.npz` are untouched, and every consumer
+  outside the follower never builds the corrected case, so the harvest is
+  byte-identical by construction. Three refusals keep it a mechanism rather than
+  a knob — never invent ink, never lose the loop, never widen what is already
+  right — and every run stamps the per-loop verdicts into its report, refusals
+  included.
+- **The raster diagnostic that had to come first.** Before any of the above:
+  is the fused lump real ink, or an artefact of a 30-pixel crop? Measured three
+  ways on the same counters — the frozen adaptive mask, a global 50 % level set
+  of the grey, and that level set on 4x bicubic grey — plus the medial-axis
+  indicator at both scales. The crop turns out to be an unscaled slice of the
+  committed plate; the repo's second committed scan of that same plate carries
+  about 5 % LESS resolution for it, because its larger pixel count belongs to a
+  whole book page and not to the plate; the grey reads the same counter as the
+  mask at 1x and a slightly smaller one at 4x; and the indicator survives the
+  sharper reading. The fusion is ink. The numbers and the pre-registered
+  decision rule are in `docs/reference/messjournal.md` §14 "Kette R4
+  Feder-Entfaltung `sep07`".
+- **Binnenflächen-Bedingung — the counter condition as a term in the solve.**
+  The two-stroke model's statement about the ink is unchanged: where the plate
+  holds a counter open, no pen sample can have passed within the plate's own
+  half width of it. What moves is where it is stated. As a post-hoc push (R3,
+  R3b) the condition's aim and its smoothness both hang on one blend length —
+  measured, not argued: 107 of 108 counters opened, but the aperture landed
+  within the pre-registered tolerance in only 83 of them, and the correction
+  added 1626 kink events because the fade is shorter than the spacing of the
+  points it fades over. The new `tools/pairlab/counterfield.py` states the same
+  condition as a quadratic hinge on the signed distance field of the plate's
+  `offen` counters, priced like the ink term and folded back onto the far
+  sparser anchors, so the solver trades aperture against smoothness with the
+  machinery that already keeps a trace smooth. It leaves the post-hoc
+  scaffolding behind — no fade (the anchors are the smoothing) and no closure
+  acceptance rule (the structure guard already rejects a round that loses an
+  initialisation crossing) — and keeps everything else, the scope included, so
+  the conversion changes where the condition is stated and nothing else.
+- **`--counter-constraint` on the ink follower, default off**, with
+  `--counter-weight` on the ink term's own scale, `--counter-half-width` for the
+  pen the condition is stated for and `--counter-size-classes` for the catalogue
+  classes it binds. The field is built once per word from the
+  plate and the frozen Kringel catalogue — never from a Laufform row, so it
+  cannot close the harvest fixed point — and it enters the follower's ROUNDS
+  only: `chain.fit_word_chain` is untouched, so every other consumer of the
+  chain, the harvest included, is byte-identical by construction. Every run
+  stamps the per-loop scope into its report, refusals included.
+- **The per-loop aperture reader.** `python -m tools.pairlab.counterfield
+  <candidate> [--base <candidate>]` prints, for every catalogue loop in scope,
+  the plate's counter, the expectation it implies and the aperture the
+  candidate's own trace draws around it — one instrument for both sides of a
+  paired round.
+- **Zwei-Züge-Modell — deconvolve the pen instead of thinning the blob.** Where
+  two pen strokes fuse around a small counter, `skeletonize` returns the axis of
+  the fused lump rather than the two pen paths, and every consumer of that axis
+  inherits an aperture 0.035–0.104 xh too tight before any fit runs. The new
+  `tools/pairlab/zweizuege.py` takes the other route: the pen's half width is
+  known (0.0968 xh, the plate's own), a Gleichzug pen paints the Minkowski sum
+  of its path with a disc of that radius, so **no pen sample may sit closer than
+  `w_pen` to a counter the plate holds open** — and the correction pushes the
+  samples that do exactly far enough out along the counter's distance field.
+  Three rules keep it a mechanism rather than a knob: it acts only on catalogue
+  loops the plate holds `offen` in the size classes where the instrument decides
+  (`klein`, `mittel`) and only where the plate shows a hole in that very
+  occurrence; the displacement fades out C¹ over half a nib of arc, an attempt
+  at a seamless join that the round then measured as too short; and a push that
+  pulls the loop's own self-crossing open is reverted rather than reported as a
+  widening.
+- **`--zwei-zuege` on the ink follower, default off.** The correction runs after
+  the last follower round on the assembled pen path — the smallest insertion
+  point that exists: no chain solve changes, no `core/` byte moves, and it reads
+  the plate plus one frozen pen constant, never a Laufform row, so it cannot
+  close the harvest fixed point. Every run stamps its per-loop verdicts into the
+  report, refusals included, because a loop the model declines is as much of a
+  reading as one it corrects.
+- **Two blend lengths on the follower's command line.** `--zwei-zuege-taper`
+  and `--zwei-zuege-smooth` expose the arc lengths of the correction's C¹ fade
+  and its anti-raster average, because that is the one length the measurement
+  moved: both are stated in x-heights while the trace is sampled in points, and
+  at 0.0265 xh per sample the shipped defaults span 2.7 and 1.4 samples.
+- **The two sides of a join now agree on an angle instead of one dictating
+  it.** The author's rule of 2026-09-06 — „in der letzten Kurve wird etwas
+  weiter gedreht oder im Eingang, so dass sich beide Seiten auf einen
+  Kompromiss einigen und die Verbindungslinie in einem perfekten Winkel raus-
+  und wieder reinfließt" — becomes `compose_word(seam_negotiation=True)`
+  (default off, so nothing production renders moves). At each end of a
+  generated join the letter and the connector read their direction over the
+  same 0.05 xh the eye reads the seam on, meet at the circular mean, and both
+  turn there: the letter by at most 8° over its last (or first) 0.3 xh, the
+  connector by whatever is left. The turn is a planar twist about the seam
+  POINT, which therefore does not move — no coupling height and no placement
+  changes, the failure that closed the P3 entry rules. Past 45° of
+  disagreement the rule keeps its hands off: that is a turn the ductus writes.
+  Measured under „Übergänge J6" in `docs/reference/messjournal.md` §14 — the
+  eye-scale seam angle falls, on top of the exit trim, from 2.67°/10.80°
+  (departure/arrival) to 0.01°/0.01° over 240 joins, and the arm is NOT
+  adopted: it costs two extra `gleichzug_doublings` on the two-letter drills,
+  where a connector has to absorb about 32–33° next to the `d`'s own ink.
+  `--seam-negotiation` on
+  `tools.wordbench.run` and `tools.humanbench.wordarm`, with
+  `--seam-negotiation-max-jump` for the narrower post-hoc J6b arm that trades
+  the biggest arrival class for that constraint. Side finding worth the
+  author's attention now that the exit trim ships (A37): the negotiation
+  closes the departure seam WITHOUT it and more cheaply — 12.67° → 0.02°
+  against the trim's 2.30°, at +0.000376 on the word ruler against its
+  +0.000582, and without its measured side effect on the arrival. The two
+  rules aim at the same seam from opposite sides and are alternatives rather
+  than complements.
+- **The blind word round on the J4 exit trim is judged, filed and read class by
+  class.** Round 5 — 75 screens, base against `exit_trim` with the placement
+  pinned — goes 34 : 2 to the candidate among the 36 decided screens (94.4 %
+  against a ≥ 60 % threshold), while the pre-registered tie threshold of ≤ 25 %
+  fails at 42.9 %. Per class the contradiction dissolves: `naht-stark` meets
+  BOTH thresholds (26 : 2, 9.7 % ties), `naht-schwach` runs 8 : 0 for the
+  candidate at 72.4 % ties — the class the pre-registration itself had
+  described as one where a difference is unlikely to be visible. The instrument
+  is clean where it can be checked: the three untouched control words are
+  called "no difference" three times out of three, and ten of twelve mirrored
+  repeats name the same ARM at only four of twelve naming the same side.
+  `adopt: false` stands as the tool reported it; flipping the switch is a
+  rendering-affecting change and therefore the author's call, exactly as the
+  LF11 round was.
+- **The round's own artefacts are in the repo** (`data/humanbench/runde-05-*`):
+  the result text, the narrow key with its suspicion class per screen, the
+  analysis JSON and a provenance stamp carrying both arm checksums, the root
+  export it was built against and the dirty-worktree flag of its build commit.
+  The full key, the payload, the two arm files and the strata file with its
+  per-word displacements stay out — the judgement is the one part of the chain
+  that cannot be recomputed, so it is the part that is kept.
+- **The harvest can be seeded from the chart instead of from its own last
+  output.** `tools.laufform.harvest --chain-seed chart` (and the matching
+  `tools.tracebench.run --chain-seed`) starts the chain solve on a composition built
+  WITHOUT the running-form rows. The default seed composes the word from those
+  rows, so a harvest reads the rows it is about to replace and its map depends
+  on its own previous map — measured in `messjournal.md` §14 „Laufform LF15".
+  Default off; a non-default seed labels a trace-bench run `chain+<seed>` so a
+  report can never be mistaken for the frozen baseline.
+- **The harvest names its base and can be run against a candidate map.**
+  `--expect-root` states and checks the fixture root the run reads, the way
+  every bench does — the harvest is the tool whose output a running-form write
+  puts into production, so it owes its base's identity. `--laufform` composes
+  against a candidate map instead of the root's own rows (the same file and
+  overlay semantics `wordbench.run --laufform` has), which is what makes the
+  harvest-twice self-check one command per step instead of a patched root.
+- **Kringel-Landmarke — a per-letter, per-loop expectation instead of one
+  threshold.** Whether a loop has to stay open is not a number for the whole
+  hand: it is a property of one loop of one letter, read off the plate. The new
+  frozen catalogue `tools/tracebench/kringel_catalogue.json` carries, for all 46
+  loops of 27 Sütterlin glyphs, how wide the plate holds the loop (`D0`), which
+  size class that is in widths of the plate's own pen (`klein` · `mittel` ·
+  `gross`), and — over every occurrence — whether the plate keeps it `offen`,
+  `wechselnd` or as a `punkt` (a Punktkringel, closed by construction and never
+  a defect). `tools/tracebench/kringelcat.py` builds it from one frozen fixture
+  root; `tools/tracebench/kringel.py` is the sensor that reads it.
+- **A Kringel column in the trace bench report, report-only.** Every word line
+  gains `kringel <lost>/<offen>`, and the block gains `kringel_lost` and
+  `kringel_wechselnd_zu`. Only loops the plate holds `offen` count as losses;
+  `wechselnd` closures are carried apart because the plate closes those itself,
+  and `punkt` loops are exempt. No scored number reads the column — the word
+  and pair headlines stay byte-identical (0.108444 · 0.148236), and the trace
+  report is line-for-line unchanged beside the new column.
+- **A report-only continuity sensor for the composed word centreline.** The
+  word bench and the trace tools all measure how FAR a path sits from a
+  reference; none of them asks whether the path is continuous with itself, so
+  a kink and a smooth bow through the same endpoints score alike. The
+  reference-free shape terms that do exist — smoothness, corner crispness in
+  the Sütterlin naturalness metric — live one level down, on the single
+  letter, and never see the generated join. The new
+  `cont_*` columns measure the missing quantity — the tangent jump at a point
+  that is not a ductus event, the mid-stroke direction wobble, and the
+  Pfeilhöhe over a two-nib chord — with every window derived from the pen
+  rather than from a round, and with crossings, retrace zones, pen lifts and
+  reversal corners exempt and counted. Frozen and report-only: the headline
+  `bench_loss` and `pair_loss` stay byte-identical, and `core/word_metric.py`
+  is untouched.
+- **Pinned words reach the first sheet of a frozen plan.** `python -m
+  tools.eigenhand.pool pin` appends a strip of its own for every word in
+  `corpus.PINNED_FIRST` and registers it in the plan's new `pins` block,
+  which `plan.ordered_strips` puts at the head of plan order — so the print
+  queue, the coverage progression and the Bestand all lead with it. The
+  frozen strips are untouched (append-never still holds, guard included), and
+  a pin leaves the front the ordinary way, by being written. First pinned
+  word: `Kurrentschrift` on `S0181`, row 1 of the next Bogen.
+- **The stranded-anchor repair can be told where the loops are, and it ships
+  loop-blind.** The repair asks whether one anchor is a lone excursion and
+  answers it from step lengths alone — but inside a tight counter that same
+  description fits the apex the loop is MADE of, and chording the apex to its
+  neighbours (which lie on the loop's two strands) draws the chord straight
+  through the hole. `tools/pairlab/anchors.py` gains `LOOP_AWARE_REPAIR` and a
+  `loop_ranges` argument that names the anchor ranges over which the CHART row
+  closes a loop (`core.aggregate.loop_ranges`, occurrence-independent — reading
+  them per occurrence would make the repair depend on the excursion it is
+  judging); with the switch on, a flagged anchor inside such a range is left
+  alone. The module still imports nothing project-side: the caller passes the
+  ranges. Measured on the `sep05` root: of 235 accepted occurrences 20 are
+  repaired, 12 of them carry a measurable counter, and all four whose repair
+  lands inside a loop lose aperture (median 0.0410 xh, worst 0.1068) while the
+  eight outside move it by at most 0.0021.
+  `tools/laufform/harvest.py` wires it to the OCCURRENCE repair only
+  (the trace repair works on assembled word strokes, which carry no anchor
+  ranges) and exposes it as `--loop-aware-repair`, memoising one loop-range
+  computation per glyph key and skipping it entirely while the switch is off.
+  Default off, so every stored occurrence stays reproducible.
+- **The loop-faithful running form, measured and left switched off.** An
+  elementwise median over occurrences whose loops disagree — about where they
+  sit and how big they are — returns a loop tighter than any of them, and a
+  counter that closes is read as a different letter. `core/aggregate.py` gains
+  `loop_ranges` (where the chart row closes a loop, read off the drawn spline
+  and mapped back by arc length, because at a crossing the two strands are
+  spatially adjacent) and `align_loops` / `loop_faithful_median`, which register
+  every occurrence's loops onto the stack's own median place and size before the
+  median is taken. The median shift is zero and the median factor one by
+  construction, so the registration introduces no free parameter and no target
+  outside the stack — the row keeps its place and the stack's median loop radius.
+  That is not a bound on the resulting aperture, and the docstring says which
+  guarantee is which. Behind `LAUFFORM_LOOP_WINDOW`, default 0 — off, and off
+  means byte-identical rows. Measured as arm LF13 and NOT adopted: two of five
+  gates are red (aperture, ruler); the switch ships off. `tools/laufform/
+  smoothrow.py` gains `--loop-window` to build the candidate cards.
+- **A diagnosis of why the counters close at the plate nib, measured along
+  the whole chain.** `docs/notes/kringel-binnenflaechen-2026-09-06.md` takes
+  every counter of the nine loop-losing glyphs that the plate's ink and the
+  composition share, and follows it from the ink through the frozen skeleton
+  and the stored Kette v5 fit to the composed row — all as one comparable
+  quantity, the centerline loop aperture, from which a Gleichzug counter is
+  exactly `D0 - 2h`. (For `p` that shared counter is the large loop; its
+  collapsed shaft loop is a separate chart-versus-Laufform finding, read off
+  the stored rows rather than matched to the plate.) The composed loop is 0.10–0.20 xh
+  narrower in diameter than the plate's, and about three quarters of the
+  Kette's own share of that (per matched loop, median 0.75) is inherited from
+  the medial axis rather than made by the fit: where two pen passes merge
+  around a tight counter, `skeletonize` returns the axis of the merged blob
+  instead of the two paths. The stored row is narrower again than the
+  occurrences it stands for — in direction nine times out of nine, though the
+  note says plainly which comparison would be needed to charge that amount to
+  the estimator. The composer itself loses nothing (<= 0.0008 xh against the
+  row), so the two places worth an arm are the evidence and the estimator, not
+  the fit. Report only: nothing built, adopted or written, and the four
+  resulting candidates are named with a one-line pre-registration sketch each
+  in `tintenfolger.md` §7.9.
+- **The composer can read its ink clearances in nib radii — measured, and
+  deliberately left switched off.** The placement clearances of
+  `core/compose.py` are stated in x-heights but were every one of them
+  calibrated at the chart-pooled Gleichzug pen (half-width 0.07251), so a
+  heavier pen fills the same skeleton gap with more ink and the letters
+  crowd. `compose_word(nib_clearance=True)` reads them in nib radii instead,
+  floored at the calibrated value — and it stays off, because the measurement
+  says it does not do what it was licensed for: at the plates' own pen
+  (half 0.097) the frozen word set's Gleichzug doublings stay at 21, and
+  coverage rises. The reason is geometric rather than numeric, which is the
+  finding worth keeping: eight of the nine doublings a heavy pen opens are
+  the covering join lying alongside the very body it lands on, and a
+  placement distance moves the join and that body together — the ninth is an
+  intended arm fusion, body against body, which sits below every clearance by
+  design. The switch survives because the rule
+  is the right shape for the day the delivered nib changes; below the
+  calibration pen it is a strict no-op, so the golden fixture and both bench
+  headlines are byte-identical. `tools/humanbench/wordarm.py` gains the
+  matching `--nib-clearance`. Full pre-registration, gates and the residual —
+  nine letterforms whose counters close outright under the heavier pen, which
+  no placement rule can reach — in `docs/reference/messjournal.md` §14
+  „Ink-Clearance an die Feder `sep05`".
+- **The blind word round on the J5 class rule is judged, filed and booked as an
+  honest negative.** Round 6 — 38 screens, base against `apex_handover` +
+  `stem_depart` with the placement pinned — goes 20 : 1 to the base among the
+  21 decided screens, and the sharpest reading is per class: `stem_depart`,
+  which had passed every gate on 2026-09-04 and improved both headline numbers,
+  loses the eight words where it alone fires by 7 : 0. The five words the word
+  ruler had credited to the apex arm all go to the base as well, so the metric
+  is measurably rewarding what the eye rejects. Measured out of the round's own
+  payloads, next to the judge's note that the up-strokes "were unnaturally
+  straight lines": the generated handover runs 1.67–1.84 x-heights with a
+  sagitta of 0.001–0.002 xh and deletes an Anstrich that carried 0.015–0.040,
+  against the chart cell's 0.136–0.187. Author decision A36 therefore leaves
+  `stem_depart` off, which also makes the announced golden re-bake moot — no
+  `/write/word` answer moves. Numbers, per-class table and four rescue paths
+  are in `messjournal.md` §14 „Übergänge J5 `sep05`", the register row and the
+  §7.9 row ship with them.
+- **The round's own artefacts are in the repo** (`data/humanbench/runde-06-*`):
+  the result text, the narrow key with its suspicion class per screen, the
+  analysis JSON and a provenance stamp carrying both arm checksums. The key,
+  the payload and the two arm files stay out, as the method requires — the
+  judgement is the one part of the chain that cannot be recomputed, so it is
+  the part that is kept.
+- **The import weight of `api.main`, measured inside the real image on every
+  PR.** Both serve-image rounds closed on the same gap: their numbers came from
+  a venv shaped like the image, never from the image. The CI job „Image (build +
+  container smoke)" already builds `api/Dockerfile` and loads it into the local
+  daemon, so one `docker run` now pipes `.github/scripts/importtime_report.py`
+  into the image's own interpreter and prints the total (min of 5 fresh
+  interpreters), the ten most expensive modules by self time, and the
+  SERVE-vs-BOTH split using the module sets the 2026-09-04 note fixed verbatim.
+  BLAS threads pinned, ~17 s, and **output only** — a threshold on a shared
+  runner would be noise with a veto, and the number is for a later round to
+  quote. The script travels over stdin because the image deliberately does not
+  ship `tools/`.
+- **The trace tools now say which fixture root they measured, and can be
+  pinned to it.** Since #478 the word bench opened each run with
+  `root: <name> exported_at=…` / `digest=<12 hex>` and refused to measure a
+  base `--expect-root` did not name. The trace tools — the ones a campaign
+  entry actually quotes — kept scoring silently against whatever root sat on
+  disk. All thirteen entry points of `tools/tracebench` and `tools/pairlab` that
+  read a fixture root carry the same sensor now: `tracebench.run`, `.k0eval`,
+  `.view` and `.excursions`, plus `pairlab` itself and `follow`, `spanmeas`,
+  `chainbench`, `bindab`, `gradlab`, `peaklab`, `landmarklab` and `harvest` —
+  all through ONE implementation in the new `tools/wordbench/roots.py` rather
+  than a copy each. The check runs before the first measurement, so a mismatch
+  aborts naming both digests instead of producing a number against the wrong
+  base; `tracebench.run --json` and `pairlab.follow --json` carry the full
+  digest under `roots`, and a round passes the same prefix to every one of
+  these calls. The roots are gitignored, so an undeclared re-export left no
+  other trace — the gap the audit of 2026-09-02 could no longer reconstruct.
+- **A stored baseline has to come from the same root, too.** Announcing the root
+  pins the run, not what the run is compared against, and a `--compare` report
+  from another export pairs happily and prints a cross-root delta that reads
+  like a result. `wordbench.run --compare`, `tracebench.run --compare`,
+  `tracebench.view --rows` and `pairlab.spanmeas --base` now read the stored
+  file's own `roots` block and refuse a foreign base BEFORE scoring, so a run
+  that cannot be paired never spends the minutes either. `spanmeas --json`
+  therefore writes an object (`roots` beside `rows`) instead of a bare row list;
+  the old shape is still read, with a warning that its base cannot be checked —
+  the same degradation an archived report without `roots` gets everywhere else.
+- **Two operating patterns written down where they are needed.**
+  `.claude/guardrails.md` gains a prod-touching section for the runbook the
+  harness classifier refuses: one script in the scratchpad, one `! bash` line
+  for the author with `rollback` as its argument, and a read-back from the
+  session afterwards instead of trusting "done". `/verify-api` gains the
+  contract-version duty for tools that write shared state — the payload
+  carries the version, the SERVER answers `409` on a mismatch, as
+  `tools.lesarten.sync` and `api/routers/lesarten.py` do since the versioned
+  Lesart fold.
+- **The Federprobe takes a postcard, and a typed break is written as a
+  break.** The field grows from 48 characters to 480 — eight written lines
+  of sixty, the practice sheet's own line length — and becomes multiline:
+  Enter starts a new line, and that line boundary survives into the writing.
+  The planner splits on the typed breaks first and wraps each paragraph as
+  before, so a hard break is always a break while an over-long typed line
+  still wraps; one blank row renders as one paragraph gap (several collapse
+  into it, leading and trailing ones are dropped). No newline ever reaches
+  the API — the composer reads one as an ordinary space and would write the
+  break as a gap mid-line — and the wrap planner keeps 60 characters as the
+  hard cap per composition request. The counter under the field says
+  `n/480`, newlines included, and the share link carries them as `%0A`. The
+  one input no line plan can rescue — a run of 160+ characters without a
+  space, which breaks at nothing and which the composer refuses — is
+  reported and named instead of written or cut, the way the practice sheet
+  reports a row its ruling is too narrow for.
+- **A Schriftgröße switch instead of a zoom: klein · mittel · groß.** A step
+  sets the x-height the text is WRITTEN at — 20 · 28 · 40 px per template
+  unit — so the pen writes larger rather than a finished picture being
+  magnified, and a larger step honestly wraps into more lines. The ladder is
+  anchored on the ink floor of 14 px and rises in √2 steps above it, which
+  puts `klein` exactly where a full desktop line already wrote (measured
+  20.8 px per unit at 1440 px) and makes `mittel`, the default, visibly
+  larger. Where the frame cannot carry a step, the longest word — which is
+  never hyphenated — caps it, and the floor still holds: on a 360 px phone
+  all three steps meet at ~14 px. The choice is remembered per reader and
+  rides on the share link as `?size=`, the URL winning over the stored
+  preference so a shared link reproduces the sender's view. Browser pinch
+  zoom is untouched, which is why no zoom of our own was built.
+- **CI builds the app image and runs the gate against it.** `app/Dockerfile`
+  was hadolinted but never *built* before Cloud Build, i.e. after the merge —
+  and what it produces is not a program that fails to import but an nginx
+  whose config is rendered at container start. The new `app-image` job runs
+  the real image three ways: gate off (200, `off`, `off-seen`), armed (403
+  bare, 403 with a wrong secret, 200 with the right one, `/_health` still
+  exempt and naming each verdict) and armed with no secret (refused, which is
+  what the tagged map keys buy). It also greps the refusal page and the
+  container log for the secret and validates the rendered config with
+  `nginx -t` — never `nginx -T`, which would print the secret into the log.
+  `tests/test_app_origin_gate.py` holds the six files the mechanism is spread
+  over against each other, including the rule that no `proxy_pass` may forward
+  the gate header to an upstream.
+- **A written text wraps into lines instead of shrinking under the ink
+  floor.** Where the measured frame would put a line under 14 px of x-height
+  — the design system's own floor for the smallest type it allows —
+  `WrittenWord` breaks the text at word boundaries and composes each line
+  on its own, so a line runs as ONE continuous pen stroke from its Anstrich
+  to its Auslauf and "Zug um Zug" holds per line rather than per text. On a
+  360 px phone the audit's 29-character sentence goes from 7.1 px per
+  template unit on one line to 16.2 px over three; on the desktop nothing
+  moves. The floor is a promise about the RESULT: the split is planned from
+  the text's average advance, and a line that comes back from the composer
+  denser than that average is re-planned with its measured width, so a
+  breakable line never stays under the floor. Owner decision 2026-09-04:
+  the two alternatives — a scale floor
+  with a horizontally scrolling surface, and a viewport-coupled character
+  cap — are rejected. A single word too wide for the frame is not
+  hyphenated; it stays one line below the floor.
+- **g and p as a reading trap, in the quiz and in the readings.** The
+  reading quiz now names what separates them after a wrong pick — the g
+  closes a round loop below the line, the p goes down straight and carries
+  its bow at the upper right — and the Lesart search folds the two into one
+  look-alike class, so `Rappe` and `Ragge` finally reach each other. The
+  pair is documented in `orthographie-regeln.md` §3, which is what the
+  catalogue requires before it explains anything at all.
+- **A DOM environment for the SPA test suite, and the first test that needs
+  one.** `jsdom` joins the devDependencies and `QualityView.test.tsx` opts into
+  it per file (`@vitest-environment jsdom`), driving the real click through
+  React's own `act` with `postResample`, `getQuality` and the context's
+  `refreshCrop` mocked. Everything else keeps rendering to static markup, which
+  is enough for markup facts — but the bug above only exists across a click and
+  the refetch that click triggers, so no markup assertion could have caught it,
+  and both cases in the new file fail against the unfixed component.
+- **The chain solver can start on the connector production actually draws —
+  and measuring it exposed a noise floor under the whole bench.**
+  `tools/pairlab/chain.py` initialised every join from a hand-written mirror of
+  the join block frozen on 2026-07-11, the one consumer the production-connector
+  switch deliberately left alone because moving it shifts the starting basin of
+  every chain fit. `--connector-init production` now replays the recorded
+  `core.compose._connector_centerline` call instead
+  (`tools/pairlab/prodconn.py`); `mirror` stays the default and the archaeology
+  path. Arm K-F ran both over all 63 word specimens and was rejected — but the
+  finding that outlived it is that on 23 of those specimens the two inits differ
+  by at most 1.8e-15, pure last-bit arithmetic ordering, and nine of them still
+  flip the structure guard's accept/reject verdict, with per-word ink swings from
+  −0.030 to +0.080. The chain arms' ±0.003 gate therefore cannot decide a
+  start-point change at all, which is why the next round measures that floor
+  before any further init arm.
+- **A class rule for the chart forms the plate contradicts, measured and
+  booked.** Author decision A4 answers audit finding 33 with a rule instead of
+  five wizard re-traces, and `core/compose.py` now carries both halves behind
+  their own switches, default off: `apex_handover` hands a bound join over at
+  the apex of a long unlooped lead-in (the geometric class that selects t, ſ, k
+  and — a finding of the dissection — ß), and `stem_depart` generates the d's
+  Auslauf the way every other join is generated, riding the letter's own stem
+  down to the departure height the plate was measured at. Two switches rather
+  than one because the doctrine measures a single knob at a time; the ladder
+  and every gate are in `messjournal.md` §14 „Übergänge J5", pre-registered
+  before the first number.
+- **A blind word round on the authenticity question, built and unjudged.** The
+  humanbench word mode can now compose an arm with either join rule
+  (`tools/humanbench/wordarm --apex-handover/--stem-depart`, stated in the arm
+  file so no round inherits a default silently), and round 6 pairs the base
+  against the class rule over the 22 words it moves plus twelve null controls —
+  identical panels where "no difference" is the only right answer, which is
+  what makes the tie option itself measurable.
+- **The evidence floor now guards the card, not just the write.** `tools/laufform/smoothrow.py`
+  grew a `--floor` that defaults to the write path's own
+  `LAUFFORM_MIN_OCCURRENCES`: a glyph whose fresh harvest carries fewer
+  occurrences is not re-derived from too little evidence at all, and drops out
+  of the card — so walking the file with a PUT per key can never meet a row
+  `PUT …/templates/{key}/laufform` refuses with a 422. It costs nothing in
+  measurement, because the file is an overlay: an unnamed key keeps its frozen
+  row, which is exactly the row a carried-over entry would have repeated. The
+  floor used to live only in the endpoint, so a card could be built, measured
+  and carried all the way to the write before it was refused — or, worse, be
+  waved through with an author statement nobody had thought about. The report
+  names each omitted key with its reason („no usable fits" is a gap in the
+  harvest, „under the floor" a gap in the evidence), and every finished card
+  closes by saying whether it can be walked with a PUT per key — measured
+  against all three gates the endpoint stands on, floor plus the spike and head
+  row gates, because a row can clear the floor and still carry a spike (the
+  per-anchor control arm does exactly that). `--keep-stored` copies the omitted
+  rows back for a card meant as a snapshot — patching a fixture root needs the
+  complete list, since `templates_laufform.json` is not an overlay.
+- **The Laufform survey flags the rows under the floor.**
+  `tools/laufform/inventory.py` knew two flags, „über τ" and „Kopf", and used
+  the floor only to pick the trusted rows that set τ — so a stored row below it
+  was silently counted out instead of named. It now carries a third flag and
+  its own summary line, which is what the 2026-09-02 audit had to reconstruct
+  by hand and what the re-harvest of `sep04` needed to notice that the two rows
+  the audit found had become three.
+- **`dspan`, an extension-normalized shape distance for letter joins.**
+  `dconn` start-aligns the composed and the measured connector, so a rule that
+  moves the boundary between letter and connector — the exit trim measured and
+  rejected in the J4 arm — makes the composed curve longer at the head and
+  reads as a shape change; two thirds of that arm's failing number were this
+  artifact. `tools/pairlab/spanmeas.py` compares only the stretch both curves
+  share, clipped back from their common arrival, which removes the artifact by
+  construction instead of by a threshold nobody could place: on the arm's own
+  121 joins the move drops from +0.0615 to +0.0036 xh and the fall share rises
+  from 20 % to 49 %, landing where that entry's hand-cleaned reading landed
+  (51 %) without needing its ad-hoc baseline run. A new sensor beside the
+  frozen ruler, never an edit of it.
+- **A departure sensor for the Lotse route (`tools/inkpilot/forensics.py`).**
+  It measures every emitted point of the follower's path against the inked
+  BODY — the skeleton widened by its own `width_map`, so the question is
+  "outside the ink", not "off the centreline" — and labels each departure
+  with the mechanism that placed it there. Alongside it records
+  `map_slack_xh`, the composed map's own distance from the ink at the same
+  spot, which is what separates a departure the follower INHERITED from the
+  composition from one it manufactured itself. The module mirrors
+  `pilot_word` rather than putting a hook into it, so the follower stays
+  untouched during a measurement round, and `assert_matches_pilot` holds the
+  mirrored strokes against the real ones bit for bit on every run.
+- **Every arm the word round can judge is now a switch the composer already
+  had.** `wordarm.py --exit-trim` hands the composer's own `exit_trim` flag
+  through, so the rejected J4 exit-collinearity arm can be drawn dry — no core
+  change, the default stays off and the golden fixture holds. Together with
+  `--laufform` and `--nib` that covers both rounds the author decided on, and
+  the arm file records which switch produced it: which knob was on is the one
+  thing a round cannot reconstruct from the drawn geometry afterwards.
+- **Two pre-registrations for the rounds themselves**, written before the pages
+  were built: the plate nib (audit finding 20) and J4 as the third rescue path
+  of its `tintenfolger.md` §7.9 row. Both name what a result may license — for
+  the nib that is deliberately less than adoption, because the audit's own side
+  condition is already broken dry (`gleichzug_doublings` 13 → 21).
+- **The reading cost is a number with a gate now.** `tools/docs_budget`
+  (CI job „Docs-Budget", `uv run python -m tools.docs_budget check`) measures
+  what a session must load before it starts working — the mandatory reading
+  list and each of the seven reading paths named in `CLAUDE.md` — and fails
+  when one grows past its budget. The list is READ OUT of `CLAUDE.md` rather
+  than copied into the tool, so adding a bullet moves the measured sum instead
+  of quietly widening the list. It also checks the three things that make the
+  cheap path actually cheap: a `lebend` doc over ~10 000 tokens carries a dated
+  Stand block of 12 to 40 lines, `docs/index.md` holds
+  exactly one row per `.md` file under `docs/`, and every relative markdown
+  link and `#anchor` in the repo resolves. Tokens are counted by a
+  deterministic proxy shipped with the tool rather than by `tiktoken`: the job
+  runs on the standard library like the other docs gates, and `tiktoken` would
+  download its BPE table on every run. The budgets are stated in proxy units,
+  so the gate compares like with like; the cross-check against `o200k_base` is
+  in the module docstring.
+- **A Stand block for `glossar.md`.** At 57 000 tokens it was the one large
+  `lebend` doc still opening with a four-line status. It now says what the file
+  is for, that the Schnellindex is the way in, and that the short glossary is
+  what a session reads instead — which is also the first thing the new gate
+  asked for.
+- **A short glossary, chosen by counting.** `docs/reference/kurzglossar.md`
+  carries the 77 terms that actually turn up where a session reads them.
+  Selection in two reproducible steps: a term becomes a candidate when it
+  occurs, matched with word boundaries, in at least two of three sources — the
+  code (`core/`, `api/`, `tools/`, `alembic/`, `app/src/`), the agent files,
+  and the bodies of the last 40 merged PRs — which yields 92; three named
+  classes then drop out (a hit that comes from ordinary German prose, a term
+  already covered by another entry, a measurement label only one journal entry
+  uses). One or two sentences each, every entry linking into its themed block
+  of the full glossary, which stays the lookup instance and keeps its
+  Schnellindex. It replaces `glossar.md` on the mandatory reading list, where
+  56 000 tokens of vocabulary were more than half the budget.
+- **Stand blocks on the six large docs.** `qualitaetsmetrik.md`,
+  `messjournal.md`, `menschliche-bewertung.md`, `frontend-stack.md`,
+  `werkzeuge.md` and `architektur.md` now open with a dated block of at most 40
+  lines saying what currently holds, what is open and where the detail lives —
+  every summary sentence carrying the anchor of the section it summarises. It
+  is what a session reads instead of the file.
+- **Per-track reading paths in both agent guides.** A table naming, per kind of
+  work, the sections to read and roughly what they cost: a measurement round
+  reads the journal's register rather than its entries (≈ 15k instead of 143k),
+  a frontend change reads the design system plus two sections of the stack doc.
+- **`check` refuses a fragment that still says `(#NNN)`.** The PR reference
+  stays optional — a fragment without one is the normal case — but the
+  placeholder shipped as written reads as a reference in the released
+  section and points nowhere, and nothing caught it. The complaint names the
+  file and the line; a placeholder quoted in backticks is prose about the
+  rule, not a reference, and passes.
+
+### Changed
+
+- **Working on Todoist tasks no longer asks for permission each time.**
+  `.claude/settings.json` allows reading, adding, changing, rescheduling and
+  completing tasks, and writing comments, under the name the connector has in
+  a cloud session and under its local one. The comment tools write to tasks
+  and to projects alike, and a rule cannot tell the two apart. Deleting, and
+  every other change to projects, sections and labels, still asks. The six
+  entries for scheduled tasks carried a server name that no longer exists and
+  now match again.
+- **The agent files match the repository and the cloud container again.**
+  `/open-pr`, `/dependabot`, `/release` and `/prime` sent a cloud session to
+  GitHub tools that do not exist there. `/open-pr` §0 now finds out where it
+  runs with one call and gives the REST form of every step.
+- **The guides no longer copy figures that drift.** The token column of the
+  reading paths and the entry counts of the glossary and the journal are gone
+  from `CLAUDE.md` and `.github/copilot-instructions.md`;
+  `tools.docs_budget report` prints what a path costs, and a test keeps new
+  copies out.
+- **The daily bot check asks as Yandex and Baidu too, and names a Cloudflare
+  challenge.** nginx fetches every prerendered page from
+  `api.kurrentschrift.ink` through the edge, with the crawler's user agent but
+  from a Google address. On anyplot's zone two managed rules took that for a
+  forged crawler and challenged it, and its check stayed green because it asked
+  as Googlebot. `.github/workflows/bot-serving-check.yml` now probes both, says
+  "Cloudflare challenged nginx's hop" instead of reporting a broken page, and
+  otherwise follows anyplot's version again: the `/.well-known/llms.txt`
+  redirect, the three user agents missing from the list (`Amzn-User`,
+  `meta-externalagent`, `xAI-Bot`), one run at a time, and no alarm issue
+  opened or closed from a branch.
+- **The Cloudflare docs say what the zone runs today.** `infra/cloudflare/README.md`
+  gains a section on Bot Fight Mode, JavaScript Detections, the RUM beacon and
+  Precursor (all off), with the one API call that turns JavaScript Detections
+  off on the Free plan and the rule to repeat it after every Bot Fight Mode
+  toggle. A second new section records the zone's other rules, which so far
+  stood only in the dashboard: the rate limiting rule with its expression, the
+  cache rule, the redirect, and that no custom rule is in use. The README also
+  records that the Free plan fills `cf.verified_bot_category` with Cloudflare's
+  own strings, Google's search crawler included, so the single Transform Rule
+  stays, and that the Plausible Worker is not mirrored in the directory yet.
+  It and both agent guides now say that the site's own origin gate is armed in
+  production, not only that the image ships it switched off.
+  `docs/reference/frontend-stack.md` no longer calls Bot Fight Mode active.
+  The comment in `app/nginx.conf` says the Transform Rule exists and
+  only `$prerender_category` is still unported. The statistics plan marks S1,
+  S2, S10, S12 and S13 (a) done.
+- **Link previews fetch their image from the API, where a share is counted.**
+  Every prerendered page now declares `og:image` and `twitter:image` as
+  `https://api.kurrentschrift.ink/og/{key}.png` with its own page key, and
+  the SPA shell (`app/index.html`) as `home` — so a messenger or social
+  network fetching the preview reaches `api/shared_links.py` with the edge's
+  verdict instead of nginx's static file. The key table lives in
+  `app/src/lib/seo/prerender.ts` as `OG_PAGES`, the TypeScript twin of the
+  API's, and `tests/test_shared_links.py` holds the two equal (keys, routes,
+  order) and pins both `index.html` lines. The Impressum and the 404 have no
+  key and keep the uncounted `/og.png` on the apex rather than borrow
+  `home`'s, which would count their shares as shares of the landing page;
+  `/og.png` also stays served for previews cached before the switch. The
+  privacy paragraph says what a share leaves behind — a count per day,
+  service and page, with Cloudflare's verdict, in the database and without a
+  retention limit — and, since every crawler page's head changed, all ten
+  sitemap dates moved with it. The daily bot-serving check also probes
+  `/og/home.png` on the API's origin, as a HEAD with a browser user agent so
+  the probe counts no share, and a test keeps every share platform that
+  reads the page inside nginx's `$is_bot` — one outside it would get the SPA
+  shell and count every share as `home`.
+- **The hop's verdict copy is the closed category.** `$hop_bot_category` in
+  `app/nginx.conf` forwards the new `$machine_category` map instead of the
+  raw header, still only beside a `live` read, and `@seo_proxy` sends
+  `X-Forwarded-Host` so a page line names the site host.
+- **The privacy text names the machine-read lines and the verdict.**
+  `data` says what a line holds, where it lies and that it goes after ten
+  years; `hosting` says Cloudflare tells the site whether a request comes
+  from a bot it has confirmed and of what kind, and only that verdict is
+  kept (`app/src/locales/de/impressum.ts`, prerender regenerated).
+- **The apex Worker deletes the verdict and hop headers.**
+  `infra/cloudflare/kurrentschrift-api-proxy.js` drops
+  `X-Verified-Bot-Category` and the three `X-Prerender-*` headers before it
+  forwards, because its subrequest skips the zone's Transform Rules and would
+  otherwise pass a client-written verdict on. Takes effect with the next
+  Worker deploy. `infra/cloudflare/README.md` documents the Transform Rule
+  that sets the verdict (with its Free-plan fallback pair), the deletes, and
+  in the rollback block that a crawler read counts `live` only while the app
+  service holds the origin secret.
+- **Pageviews are sent by hand, from one place.** `autoCapturePageviews: false`
+  and `formSubmissions: false` in `app/index.html`; the root route's
+  `VisitTracker` records each navigation once, after the page's own layout,
+  and only on `kurrentschrift.ink`; a page restored from the back-forward
+  cache counts again, a stale-chunk reload does not count twice. The address
+  sent keeps only the campaign parameters of the query, the script's own
+  outbound-link and download events lose their query in a `transformRequest`,
+  and a referrer from the site itself is dropped, so a word typed into the
+  Federprobe or the Lesart page (`?text=`) no longer travels to Plausible.
+- **The site's `Referrer-Policy` is `strict-origin`.** The browser default
+  `strict-origin-when-cross-origin` gave same-origin requests the full
+  address, so the Plausible script load and every `/pa/event` POST
+  forwarded to plausible.io carried a typed `?text=`. Header in
+  `app/security-headers.conf` plus the same `<meta name="referrer">` in
+  `app/index.html`; cross-origin requests get the origin as before.
+- **Nothing is counted on `/admin*`.** The owner's visits to the public pages
+  count like anyone's (owner decision E8); there is no switch and nothing is
+  stored in the browser, so „keine Cookies" stays true. The rule matches the
+  path the way React Router does (`/Admin`, `/%61dmin`) and also drops the
+  script's own outbound-link and download events there.
+- **The privacy paragraph names the ten-second count.** `analyticsBeforeLink`
+  on `/impressum` now says what is counted (yes or no and the kind of input,
+  never what was typed or where), in the wording of `statistik-seite.md` §8.2.
+- **Pillow 13.** `uv.lock` moves Pillow from 12.3.0 to 13.0.0, the major
+  Dependabot proposed in #678; that PR's checks were stale from the retired
+  Stand-block date check and could not be rerun. The full backend suite
+  passes unchanged on 13.0.0, and the `pyproject.toml` floor stays at 12.3.0.
+- **robots.txt welcomes every crawler, Bytespider included.** The group that
+  declined Bytespider on bandwidth grounds is gone from `app/public/robots.txt`,
+  as it is in anyplot since 2026-11-09: the owner decided that every crawler is
+  welcome, and blocking returns only on evidence from the request logs. The
+  Cloudflare edge still answered Bytespider, TikTokSpider and Timpibot with 403
+  on 2026-12-10; the owner lifts that block on the day this ships, because a
+  permission the edge contradicts is not the one that applies. The deploy smoke
+  in `app/cloudbuild.yaml` and the daily `bot-serving-check` now recognise the
+  static file by its `Sitemap:` line, which the API's own robots.txt lacks
+  while it shares `User-agent: *`, so a misrouted request still fails them.
+  `docs/reference/crawler-richtlinie.md` records the decision and moves the
+  exception to „Verworfen“ with its return condition.
+- **The crawler map is anyplot's again, and a person in Snapchat's in-app
+  browser is no crawler.** The `$is_bot` map in `app/nginx.conf` matched the
+  word `snapchat`, which Snap's preview fetcher carries and the app's in-app
+  browser too, so a person opening a link inside Snapchat would get the
+  prerendered page instead of the app. The entry now names the fetcher
+  (`snap url preview`); `signal` is gone, because Signal's fetcher signs as
+  `WhatsApp/2` and `whatsapp` serves it; and the crawlers of six SEO tools
+  (Semrush, Ahrefs, DataForSEO, Majestic, Moz, Haloscan) get the prerendered
+  page by their own tokens. The block is byte-identical to anyplot's again,
+  comments included. anyplot's second route to the prerendered page, by
+  Cloudflare's verified-bot category, is not part of it: it reads a header
+  that only a Cloudflare Transform Rule sends, and setting that rule up for
+  this zone is a step of the owner's that comes first.
+- **The crawler hop gives up after 10 seconds.** `@seo_proxy` connects within
+  3 seconds and waits 10 seconds for the API, where nginx's default of 60
+  seconds each let a hanging API hold the request slots that people share
+  with crawlers; `proxy_next_upstream_timeout 10s` keeps that limit whole
+  across the API host's addresses. Same values as anyplot.
+- **Ruff 0.17.6, with the four imports it reads differently.** Ruff 0.17
+  leaves a trailing pragma comment (`# noqa`, `# type: ignore`) out of the
+  line width when its import sorter (I001) decides whether an import fits on
+  one line — the rule its formatter already followed — so four wrapped
+  imports whose first line carries a `noqa` now belong on one line:
+  `tests/test_core_laufform.py`, `tools/glyphlab/cases.py`,
+  `tools/glyphlab/derive.py` and `tools/tracebench/candidates.py`. 0.16.7
+  asks for the wrapped form back, so no tree passes both and the lock moves
+  in the same commit as the edit. Every `noqa` stays on the line its rule
+  reports, and `uv.lock` changes in the ruff entry only. That disagreement
+  held Dependabot's python-minor PR #687 red at „Ruff lint", fourteen other
+  updates with it.
+- **Ruff arrives in a Dependabot PR of its own.** `.github/dependabot.yml`
+  gives `ruff` its own group ahead of `python-minor`, which now also excludes
+  it. The linter is a gate as well as a dependency: a release can change its
+  verdict on an unchanged tree, and the code edit that answers it now travels
+  with that one bump instead of holding a dozen unrelated ones red.
+- **The nine stale Stand blocks re-read against the code, not just re-dated.**
+  After the repository had rested from 2026-09-25, nine `lebend` docs carried a
+  Stand block older than the 30-day rule (`design-system.md`,
+  `frontend-stack.md`, `glossar.md`, `kurzglossar.md`,
+  `menschliche-bewertung.md`, `messjournal.md`, `qualitaetsmetrik.md`,
+  `verfahren-kette.md`, `werkzeuge.md`). Each block was checked claim by claim
+  against the tree and, where the claim concerns production, against the live
+  site, then corrected and dated 2026-12-10. What moved: the API runs one
+  instance (`max=1` since 2026-09-11), not three; the site's origin gate is
+  armed in production although the image ships it off; the CSP is enforced;
+  `react-helmet-async` and an admin sign-in page were planned and never built
+  (`usePageMeta` and the Access edge stand in their place); the journal holds
+  138 dated sections, not 134, and names what is pre-registered but not yet
+  run (`sep24b`, the Tintentreue calibration); the qualitaetsmetrik block named
+  the `sep10` fixture roots where `sep12` rebuilt them; the Wellen-Basis and the
+  Schlange sit in the repo since `sep13` instead of waiting unmerged; and the
+  glossary got the Tintentreue-Kalibrierung entry its index already promised
+  and the Wächter-Ausgang index item it owed, and stopped calling built routes
+  planned. Body passages that had become false were corrected where they would
+  mislead, and the map in `docs/index.md` quotes the current counts again (122
+  Kurzglossar entries, 138 journal sections, seven glossary blocks). Larger
+  drift is named in the blocks and left for its own change: the component map
+  of `frontend-stack.md` §7; `style-guide.md` §8 and
+  `.design-sync/conventions.md`, which no longer match `design-system.md`, so
+  its three-documents promise does not hold today; and the quiz hit-rate
+  denominator, still set in `paper.sepiaFaint`, which is too light for text.
+- **A Stand block's age is asked once a week, not on every pull request.**
+  The limit itself is unchanged — the Stand block of a large `lebend` doc may
+  be dated at most 30 days ago — but it has left the PR gate:
+  `uv run python -m tools.docs_budget check`, the CI job „Docs-Budget" and
+  the pytest run that holds the real tree against it no longer look at how
+  old the date is. A date crosses its limit because the calendar moved, not
+  because a diff did. After the repository had rested from 2026-09-25, both
+  checks were red on EVERY pull request from 2026-10-05 on, each of
+  Dependabot's weekly bumps included, in the end over nine Stand blocks none
+  of them had touched — and a gate that is red for everybody at once teaches
+  exactly what the rule exists to prevent: reading past a red check, or
+  bumping a date without re-reading the doc. By the owner's decision of
+  2026-12-10 the age is asked by `uv run python -m tools.docs_budget fresh`
+  instead (`--as-of YYYY-MM-DD` judges another day), which
+  `.github/workflows/docs-freshness.yml` runs every Monday. That run keeps ONE
+  issue, titled `Stand blocks are due for a re-read`: opened when the first
+  Stand block crosses the limit, rewritten in place on every run while any is
+  over it, closed with a comment once none is. What stays in the gate is
+  everything a diff can break — the budgets, the Stand block's form (dated,
+  12 to 40 lines), the docs map, every link and anchor — and nothing in it
+  reads the wall clock any more, which `tests/test_docs_budget.py` holds it
+  to. The workflow's two issue scripts are executed against a stand-in `gh`
+  in `tests/test_docs_freshness_workflow.py`, because a scheduled workflow
+  cannot run before it is on the default branch.
+- **The collinearity deduction reads „Kreuzungsflucht“ everywhere it is
+  labelled.** List, cards, Diagnose and wizard said „Kreuzung“ — the word the
+  Landmarken-Linse uses for a detected crossing on the same page. Only the
+  deduction was renamed; the landmark keeps its word. The score breakdown's
+  label column grows with the longer name, measured from the strings as
+  before.
+- **The Diagnose quality view says what helps on a row without pixel
+  anchors.** Its 409 used to read the generic „erst neu laden“, which cannot
+  help; it now says to resample or re-trace in the wizard, with the raw line
+  still folded underneath.
+- **A script with exactly one own hand opens on it.** The admin's hand scope
+  used to fall back from the hand chosen this session to the hand last
+  chosen for the script, and otherwise to none — so every fresh browser, the
+  tablet above all, stood on „Hand: —" and an empty Eigenhand picker beside a
+  script that has one hand to offer, until the author picked the obvious
+  once per device. `resolveHand` now has a third step before „none": the
+  script's ONLY hand. Never the first of several — with two hands of one
+  script the field still waits for a pick, because a default by code point
+  would put a scope nobody chose into every Korb link — and never an
+  invented id for a script without a hand. The default is not stored as a
+  pick, so a second hand arriving later leaves the choice to the author.
+  The author's tip of the open taste question „Hand: —" (admin-redesign.md
+  §15.5 Nr. 13). Every script opens on its hand: Sütterlin on
+  `mn-suetterlin`, Kurrent on `mn-kurrent` and Offenbacher on
+  `mn-offenbacher` — the latter two created on 2026-09-23 as setups without
+  material, which the candidate list reads beside the hands that hold
+  sheets.
+- **The admin-redesign plan books the close of Phase 2: all thirteen PRs
+  shipped, the calibration round open.** Docs only, no code.
+  `docs/proposals/admin-redesign.md` §15.6 gains a second table — one row
+  per PR with its number and, where the built thing differs from the
+  planned row, what differs. Two rows changed shape in the building: the
+  plan called the Nachfahr-Liste "der Filter ‚Nachfahren'" and there was no
+  Eigenhand work list to filter, so a whole list surface with one row per
+  word BOX was built instead; and the plan expected one rebuilt editor
+  dialog, while author decision G made it a second, slim editor sharing one
+  drawing canvas with the plate one. PR 12 (`pfad --spans`, #650) never
+  needed the named exception of the wave's ordering, and PR 13 shipped its
+  instrument (#649). **Still open is the ROUND of PR 13**, a completion
+  condition of the phase: it judges 30 word boxes blind that were measured
+  under format 2, and none exists yet. Today only the follower measures — a
+  Bahn drawn by hand stays grey while it is unmeasured, because
+  `pfad --messen` is not built. So the traffic light stands
+  and is not calibrated, and its eight thresholds stay labelled
+  provisional.
+- **§4.7 gains the author decisions of rounds 2 and 3.** D — the tool
+  measures the two missing sensors while following and the row stores them
+  ("measured is stored, judged is derived"), because the pixels are only
+  there while following and `core/` may not import `tools`. E — a Fassung
+  gets a counter ("3 of 4 boxes follow"), never a colour, because a second
+  colour over the same Fassung would stand beside `befund.vorschlag` with a
+  vocabulary of its own. F — the calibration instrument goes into the plan
+  now and is built last. G — a second, slim strip editor, the plate flow
+  untouched, with the drawing surface extracted into one shared component
+  rather than copied. H — **TWO separate hold-out sets, against the
+  recommendation**, which answers FM3 of the Freigabe-Maschine in the same
+  direction and is booked there too. I — existing Fassungen stay grey,
+  because a Bahn followed under format 1 never saw sensors 4 and 5. Three
+  further decisions of the same day ride along: a German Fachbegriff without
+  an established English term may be an identifier (the rule itself lives in
+  `docs/reference/sprachregelung.md` §5 and is cited, not restated), the
+  sensor "Sprünge und Haken" is read and shown but not graded until the
+  calibration gives it a bound, and hand-corrected letter boundaries survive
+  an ordinary re-follow.
+- **A followed path now stores its own letter boundaries.** They were computed
+  on every run and then dropped on the wire, because format 2 keeps them in a
+  checked field and the tool still wrote the free-meta copy. They go into the
+  checked field now, and they are dropped where the DELIVERED strokes cannot
+  carry them — `cap_word_strokes` thins a Bahn past 128 runs and downsamples
+  past 4096 points, after which every index is still well-formed and points at
+  ink that was re-cut underneath it, which is the one failure the server's
+  check cannot see.
+- **`werkzeuge.md` splits the Eigenhand chain in two.** The capture — plan,
+  Bogen, scan, Siebung, storage — keeps its section; what sits ON a stored
+  strip (Bahn, boundaries, training set, report, archive) gets its own. Whoever
+  reads up on `pfad` no longer loads the whole capture chain with it, which is
+  what the section budget asks for rather than a raised number.
+- **FM3 of the Freigabe-Maschine is decided: (b), two separate hold-out
+  sets.** `docs/proposals/freigabe-maschine.md` §10 recommended one set for
+  both the follower and the release check; the author decided against that on
+  2026-09-20. The question is struck from its Stand block, and with it the
+  hard ordering constraint „FM3 before Schritt 4": the draw runs over the
+  frozen strip plan rather than over a harvest, so it hangs on no step.
+- **A German Fachbegriff with no established English term may now be an
+  identifier — the language rule says so instead of contradicting the code.**
+  `sprachregelung.md` said "Code: English, no exceptions" and carved out
+  untranslatable domain terms only as "an English identifier and one
+  explanatory comment", while merged code has practised the opposite since
+  `core/laufform.py` and `core/eigenhand/befund.py` — `class Befund`,
+  `def befund`, and in `core/eigenhand/tintentreue.py` `class Tintentreue`.
+  Copilot reported the gap as a finding on #638, and every further module of
+  the Eigenhand chain would have drawn the same one. Author decision of
+  2026-09-20, now written into `sprachregelung.md` §5 as a dated Stand:
+  **comments and docstrings stay English without exception**, and the
+  identifier question is settled by one test — *is there an established
+  English term a reader of this domain would recognise?* Yes gives
+  `stroke_width` for Schwellzug, `slant_deg` for Schräglage, `apiErrorText`
+  for Fehlerschicht, each keeping the older "English identifier + one
+  explanatory comment" form unchanged; no leaves the German word standing,
+  because `verdict` is a worse translation of „Befund" than the word itself
+  and the terms are already the glossary's and three settled docs'.
+- **The carve-out is per term, not per module — three terms qualify today.**
+  §5.2 admits exactly Befund, Tintentreue and Laufform: glossary headwords
+  that carry no English gloss there. §5.3 names the other German identifiers
+  in those same modules for what they are — legacy, not licence. `deckung` is
+  coverage (the glossary glosses it that way itself), `duktus` is the
+  `ductus` the rest of `core/` writes, `kringel` is a loop (the same module
+  already has `_loops`/`LOOP_*`), `unstetigkeit` is the discontinuity that
+  `core/continuity.py` is named after, and `Schwellen`/`Kastenzaehler`/`rang`
+  are thresholds, a box counter and a rank. They stay only because the
+  language rule is forward-only and never restyle-swept, and they are no
+  precedent for the next name. Further limits: identifiers only — schema keys
+  stay English, the `GRUND_*` **values** remain the German display strings
+  they were, and a German identifier without a glossary entry is not covered.
+  The third Verworfen item in §3 is marked superseded and kept as history,
+  since its reasoning is why §5 is cut this tightly. `CLAUDE.md`,
+  `.github/copilot-instructions.md` and the `/write-docs` skill carry the
+  corrected rule in the same commit — the Copilot guide with the full test and
+  all three tables, since that reviewer reads the file and does not follow
+  links — and `tests/test_agent_instructions.py` now pins the carve-out and
+  its identifier-only boundary as a mirrored rule, so dropping it from one
+  guide fails the suite.
+- **A refused Streifen-Pfad push now names the command that puts it right.**
+  The two terminal writers already echo the `If-Match` token of their own read,
+  so the server refuses a merge made on a list that has moved (412). What the
+  operator got back was the server's words alone — correct, and addressed to a
+  client rather than to the person at the keyboard. `tools.eigenhand.pfad
+  --apply` now stops with the exact follow-up run for that Fassung —
+  deliberately without `--replace-authored` (whatever landed in between is
+  precisely what a blanket override would give up again) and explicitly
+  against the backend that refused, since `--api` otherwise falls back to
+  production and a drill would hand out a remedy aimed at the real data — and,
+  when the run covered a whole strip, names the Fassungen behind it that it
+  never reached.
+  `sync --from` counts that Fassung as NOT restored, names it — with the
+  server's own line — beside the ones whose strip row is missing, drops its
+  „already there"/„left alone" numbers because they were read off the very
+  list the server declared superseded, and carries on through the rest of the
+  Kartei: one moved list says nothing about the other forty, and the closing
+  refusal still ends the restore loudly and non-zero.
+  The 412 arrives as its own refusal type (`StaleRead`), so a caller can add
+  that sentence without matching on the server's prose, and nothing anywhere
+  retries: re-sending the same merge against the list that is there now would
+  be the lost update the token just refused, with one extra step.
+- **A word box states its printed ruling.** `GET` of a strip listing and of a
+  Fassung's Bahnen carry `nominal_baseline_row` and `nominal_xh_px` beside
+  `rect_px`, from the same `frame_for_box` call. A box whose follower gave up
+  carries neither frame nor scale — its Skip-Eintrag has none by construction —
+  and that is exactly the box the author draws by hand, so the editor needs a
+  frame for it. It is NOMINAL and labelled „Saat" wherever it is used: where
+  the writer was asked to write, never where the hand wrote.
+- **A gallery tile carries its box's Ampel again.** The tiles lost the „Maske
+  geändert" warning when the free-standing chip gave way to the Tintentreue in
+  the list; the hand-wide read now reaches the crop tiles too, so a picture
+  says what the list says about the same box — one reader for both surfaces
+  rather than a second fetch with its own rules.
+- **The Streifen surface hosts two surfaces over one hand.** `?ansicht=liste`
+  is the Nachfahr-Liste, `?ansicht=galerie` the pictures with Befund chips,
+  Fleckenpinsel and the Bahn layer, unchanged — the same Liste/Galerie switch
+  every overview has, and no second Unteransicht for it (V2; V14 makes the
+  compact list what an overview opens as). What the two can answer differs and
+  is stated rather than hidden: the word search narrows both, the coverage item
+  only the gallery, because a box row carries its word and never the items that
+  word covers — so a jump from a coverage cell now asks for the gallery
+  explicitly. A settled keystroke in the search no longer rebuilds the whole
+  query either, which would have thrown the list's sort, page and filters away
+  on every search.
+- **„Maske geändert" is one statement again.** The free-standing warning chip
+  in the Bahn caption of a Fassung was computed in the client from `flecken_n`,
+  at a time when nothing else could say it. It is a grey state of the
+  Tintentreue per box now, so the chip beside it had become a second statement
+  of the same thing in a second vocabulary; the Nachfahr-Liste prints it next to
+  the verdict, with the step it asks for. The gallery's Bahn caption keeps the
+  Herkunft and the seed caveat and no longer carries the mask warning.
+- **The full `PUT …/pfade` demands the same `If-Match`, and both terminal tools
+  send it.** An `ETag` on the answer alone protects nothing; only the condition
+  on the write path does. The window this closes is the older of the two: a
+  restore (`tools.eigenhand.sync --from <snapshot>`) reads a Fassung, merges its
+  archived boxes into what is up there and pushes the whole list back, so a box
+  drawn in the workbench in between was overwritten by a run that then reported
+  success. `tools.eigenhand.pfad --apply` merges the same way. Both now echo the
+  token of their own read (`tools/eigenhand/apiclient.py` carries `If-Match` and
+  hands the answer's `ETag` back), and a stale push is refused with 412.
+- **A write that lands on a Streifen-Pfad list takes the row under a lock.**
+  The token covers the long window between a caller's read and its write; the
+  row lock covers the short one inside a single request, where two writes
+  carrying the same still-valid token would otherwise both pass and the second
+  would drop the first. No-op on SQLite.
+- **A weakened validator of the same digest is accepted (`W/"…"`).** Cloudflare
+  weakens a strong entity tag whenever it re-encodes a response, and these
+  answers are gzipped at the origin and leave through that zone — a strict
+  comparison would refuse every save on the one deployment path the workbench
+  has. The value is a content digest and this is an application lock, not a
+  cache validator, so the weakened form says exactly as much.
+- **The `/verify-frontend` throwaway seeder reads before it pushes a path.**
+  Its client hands the answer's `ETag` back (`AdminApi.answer`) and the path
+  push echoes it. Without that every seeded run would have stopped on a 428
+  before filling a single path row, which is the one flow the throwaway stack
+  exists for (found in review).
+- **CORS exposes `ETag`.** The admin is same-origin today — the apex behind
+  Cloudflare Access, the Vite proxy in dev — so nothing changes there; without
+  it the token would go missing the day the workbench is served from anywhere
+  else, and that reads as „saving is broken", nowhere like a CORS setting.
+- **`PFAD_FORMAT` is 2 — the second release of the lockstep.** The API has
+  read and accepted format 2 since the release before, so the tool moving is
+  a one-sided change; every push now declares 2 and every row is stamped with
+  it. Rows followed under 1 keep saying so, which is the whole point of the
+  stored marker: the traffic light greys them („Format 1 — unvollständig
+  gemessen") instead of claiming colours for sensors nothing computed. The
+  follower's own letter boundaries stop travelling in the free `meta`, where
+  format 2 refuses them; they return as the checked field with
+  `pfad --spans`. Boundaries the author corrected by hand are untouched and
+  ride along as before.
+- **A restore recognises the Bahn it put back itself.** `sync --from` compared
+  the live box against the archived entry for equality, and a format-1 Bahn
+  restored under format 2 comes back normalised — so a second run over the
+  same snapshot would have reported its own first restore as a box the author
+  had changed. It now asks the question the closing count already asked: did
+  everything that was sent come back.
+- **The authored rule compares FIELDS instead of whole boxes.**
+  `displaced_authored` weighed `verfahren` and `box_index` and waved everything
+  inside the entry through; it now reports per box AND per field, so a push
+  that keeps the `verfahren` and drops the hand-corrected boundaries is refused
+  by name, while a box that only carries corrected boundaries is no longer
+  locked against an ordinary re-follow — the boundaries just have to come back
+  with it. `tools.eigenhand.pfad` carries them over by itself, keeps a
+  hand-corrected stroke's boundaries whole, and where the fresh Bahn cannot
+  hold them at all keeps the stored entry and says so, because re-indexing a
+  hand-drawn boundary is the Span-Zuordner's work and not a silent repair
+  inside a merge. An answer BY HAND passes for both fields — boundaries lie on
+  a Bahn and do not outlive it, and guarding them against the author's own
+  re-draw left him no move at all. A Skip-Eintrag is never such an answer,
+  whatever `verfahren` it claims: it says there is no path in this box, and
+  letting it through would delete a drawing without the 409 and without the
+  archive check that hangs off `--replace-authored`.
+- **A push declares the format its BODY is in, not the one this image writes.**
+  Both tools push entries they did not produce — `tools.eigenhand.pfad` merges
+  around the boxes it did not follow and carries the author's boundaries onto
+  its own result, `tools.eigenhand.sync` restores what an archive holds — so a
+  declaration taken from `PFAD_FORMAT` would have been refused by the very
+  content rule above, and the carry-over could never have reached the one kind
+  of box it exists for. `core.eigenhand.pfad.push_body` answers it from the
+  content, and only ever upward. A body promoted that way also gives up the
+  follower's own copy of the boundaries in the free `meta`, because format 2
+  refuses it — they are an `auto` derivation the next run makes again, and the
+  run names the boxes rather than dropping them quietly.
+- **A skipped box may not claim `verfahren: "authored"`.** That provenance
+  means a path the author DREW, and everything downstream of `is_authored`
+  assumes one: the 409 locks the box, `pull --pfade` archives it,
+  `--replace-authored` demands it be archived first. An authored skip was a
+  phantom drawing that nothing could ever be lost from — and on an empty row
+  the displacement guard had nothing stored to catch it with.
+- **`pull --pfade` carries hand-corrected letter boundaries into the archive
+  too.** The one Ziehweg filtered on the Bahn's `verfahren` alone, so a
+  followed path whose boundaries the author had corrected was never pulled,
+  never snapshotted and never restored — the phase's own rule („the archive
+  chain stands before anything can create hand work") would have held for one
+  of the two pieces of hand work only.
+- **The SPA wire types carry the format-2 entry.** `EigenhandPfad` gains
+  `status`, `grund`, `detail` and `letter_spans`, and `strokes`,
+  `registration_px` and `xh_px` become what the API really answers with. The
+  surfaces that draw or count a path take skips out through one narrowing
+  predicate (`bahnenOf`) rather than a hand-written filter each, because a skip
+  reaching the overlay is not a wrong picture but a crash.
+- **`format` is required on a Streifen-Pfad push.** The wire default was bound
+  to the moving constant, which was safe only while exactly one format was
+  admitted: now that the guard lets two through, a push naming no format would
+  claim whichever number this image writes and the row would be stamped with
+  it. Every writer in the repo already names it; the repo's own test helper now
+  does too.
+- **The two wire defaults for the path format follow the constant.**
+  `EigenhandPfadeIn.format` and `EigenhandPfadeOut.format` were written out as
+  `1`; they now bind to `core.eigenhand.pfad.PFAD_FORMAT`, so a push that names
+  no format still means „the format this API reads" once that number moves.
+  Nothing else changes: the write still admits exactly one format and still
+  produces only format 1, and it now stamps what it admitted onto the row
+  instead of forgetting it. Noted at the field: the INPUT default has to become
+  a REQUIRED field before the constant is bumped, or a push that names no
+  format would claim the newer number once the lockstep guard admits two.
+- **The Eigenhand strip surface is a set of files, not one 1318-line panel.**
+  `StripsPanel.tsx` had grown to hold the blob loader, the path loader, the
+  viewport observer, the Bahn overlay and its caption, the raw-reading chips,
+  the Befund chips, the strip tile, the gallery tile, the gallery with its
+  pager and the Lupe — all beside its own listing, filter and switches. Each is
+  now its own module next to it, and the panel keeps what it alone owns: the
+  listing, the search, the shared zoom, the three switches and the Fleckenmaske
+  write-back. Nothing about the surface changes — the rendered strip list and
+  the filtered gallery are identical before and after, down to the markup, and
+  no suite moved. It is preparation: the Tintentreue traffic light, the
+  per-Kasten Nachfahr-Liste, the editor entry point and the box PATCH all land
+  on this surface, and four changes fighting over one file is how a panel that
+  size gets worse rather than better.
+- **A restore that leaves a hand-drawn Bahn behind now ends loudly.**
+  `sync --from` closes with how many were restored, how many were already
+  there and how many are NOT, counted off the server's own answer, and fails
+  on the last count — typically a run without `--mit-streifen`, where no strip
+  row exists up there for a path to hang off. A silent partial restore is the
+  failure this chain exists to prevent. An archive that holds no drawing at
+  all says so too, since that looks identical to a hand that never had one.
+  The restore fills only the boxes the server has no path for; one that
+  already carries another path is left as it is and named, so a drawing
+  corrected in the workbench or a box deliberately handed to a follower is
+  never silently reverted.
+- **`sync --from` reads the Kartei from the newest snapshot of the hand.**
+  The files around it were already layered newest-first, but the Kartei came
+  from the directory that was named — and since a hand-drawn Bahn rides in the
+  Kartei and nowhere else, naming a stamp one too far back would have restored
+  an older set of drawings and reported a clean run. The run says which
+  snapshot the Kartei came from.
+- **`--replace-authored` refuses while the drawing is not archived.**
+  `tools.eigenhand.pfad` used to only warn before handing a hand-drawn path
+  over to a follower run, and afterwards the drawing existed nowhere. It now
+  checks that this exact Bahn is in the Kartei — a copy pulled before the
+  author corrected his own trace does not count — and the refusal names the
+  one command that resolves it. No second override flag beside it.
+- **The DB snapshot's manifest names the `eigenhand_strips.pfade` gap.** It
+  was silent about the one column it does not carry, so a reader took the
+  snapshot for more complete than it is. The new `known_gaps` entry says that
+  a followed path is re-made by re-running `tools.eigenhand.pfad` and that a
+  hand-drawn one's master is the own-hand archive tree's `kartei.json`.
+- **The Admin-Redesign plan books Phase 2 and its first round of author
+  decisions.** Plan only — this change ships no code, and none of the three
+  decisions below is implemented yet. `docs/proposals/admin-redesign.md`
+  gains §4.7 for the three decisions of 2026-09-20 and §15.6 for the
+  thirteen-PR slice of the phase. A hand-drawn path is **to be** pulled down
+  as a ROW IN THE CENTRAL `kartei.json`, the way the Fleckenmaske already
+  travels — the archive run copies the Kartei in full every time, so
+  `snapshot.py`'s immutability assumption stays intact and needs no change,
+  which is why that option was recommended. `--replace-authored` **is to
+  refuse** while the box is not archived, with no second override flag (today
+  it still only warns): the price is one `pull --pfade`, the gain is that
+  truth cannot disappear on request. And "skipped" **is to become** its own
+  entry type in the same list — `status` + `grund` mandatory, no strokes —
+  because a box has exactly one state and two lists would eventually
+  contradict each other; today all four skip paths still `continue` without
+  an entry.
+- **Phase 2's hard ordering is stated, with the reason for each step.** §15.6
+  fixes four points that are not tidiness: the archive chain stands before
+  anything can write a traced box, because such a path is the first own-hand
+  datum that lives only in the shared DB and `/dbsnapshot` does not cover that
+  column; the stored format marker stands before anything reads a format,
+  because otherwise every existing row reads as format 2 and the traffic light
+  claims colours for sensors that were never computed; the field-level guard
+  for authored spans stands before a surface can correct one; and the per-box
+  PATCH comes last of the four, because it is the first point at which a
+  hand-drawn path exists at all. Each PR row carries its effort, its
+  dependency and the author decision behind it, and the six still-open
+  questions D–I are marked against the PR they gate, each with the path taken
+  if no decision arrives.
+- **Twenty-two claims of the proposal found wrong, twenty-one corrected in
+  place here, each with its file:line proof** (the twenty-second, a stale
+  Stand block, had already been pulled along by #632).
+  The heaviest: `spans_of` gives a connector sample the
+  label of the INDEX-NEAREST labelled sample, ties going to the PREVIOUS one
+  (`tools/pairlab/tintenpfad.py:2018-2033`), so a connector is split down the
+  middle and `connector_spans` cannot be cut out of `letter_spans` — they stay
+  out of format 2. `PFAD_FORMAT` lives in `core/eigenhand/pfad.py:55`, not in
+  the router, and the lockstep has five writers rather than three, the
+  verify seed script among them. Two of the listed per-box states are
+  properties of the whole Fassung ROW, and per box four causes are today the
+  same state "no entry". Authored spans do NOT reuse the existing rule: that
+  one is box-wide and hangs on `verfahren` alone, so a field comparison is new
+  work in three places. `tools/tracebench/excursions.py` is already
+  reference-free — it measures against the specimen's own cleaned ink — and
+  only its fixture wiring is unsuitable, which turns sensor 4 into a rewiring
+  rather than a new sensor. "Worst sensor wins" is not `_summarise`, which
+  folds WORDS: the meant block is `severity = max` plus the `GRUND_ORDER`
+  tiebreak. The archive chain as described silently loses data, and the
+  analogy "archived like image, verdict and mask" reverses the direction —
+  those are pushed up, a traced path has to be pulled down. The 409 was
+  described too narrowly in three ways. `StripsPanel` grew to 1318 lines
+  instead of shrinking, and the "Nachfahren filter" is a whole new list
+  surface with one row per BOX.
+- **Phase 1 of the Admin-Redesign is booked as delivered in its plan
+  (`docs/proposals/admin-redesign.md`).** §15.4 now carries all eight PR
+  numbers — 1 Vokabular #621 · 2 Eigenhand-Reiter #622 · 3 Scope-Leiste and
+  `h=` #626 · 4 Übergabekarte and `report --faellig` #625 · 5 Arbeitslisten I
+  #624 · 6 Arbeitslisten II #627 · 7 Nicht-Hover-Durchgang #629 · 8 Tastatur
+  #631, with the phase's decisions booked in #623 — and one line per PR on
+  what it actually shipped, read out of the merged PR bodies rather than out
+  of the plan's own promises. The status blockquote, the §15 Stand paragraph
+  and the plan's row in `docs/index.md` say the same thing: phases 0 and 1
+  are delivered in code, the production data step V1 is still the one open
+  piece of phase 0, phase 2 (Tintentreue and Nachfahren) is next and starts
+  with a read-only reconnaissance, and phase 5 stays blocked on the author
+  (FM1–FM6 of `freigabe-maschine.md`, the read sweep over the admin API
+  before M1, and V1). Every change is a dated Stand, nothing is rewritten
+  silently.
+- **The plan says once, plainly, what phase 1 was never seen doing.** Every
+  browser verification of the wave ran on a throwaway Postgres with SYNTHETIC
+  data — the reserved dataset is not seedable and no PR of the wave touched
+  the shared database or the deployed API, not even reading — so the POPULATED
+  letters, joins and words surfaces have not been seen with real data before
+  the author's own look in the production admin. What is measured are ratios
+  and mechanics (page heights, image counts, tab stops, hit targets), never
+  product numbers. The one follow-up that closed the phase is named with it:
+  issue #628, the inert `Typography color="text.secondary"` prop under MUI 9,
+  fixed by #633 on the same day.
+- **The site icon is the engine's own written K, not a show-font letter.**
+  `favicon.ico` and `apple-touch-icon.png` were a capital K set in
+  GL-GermanCursive, rendered once by hand, that collapsed into a green
+  smudge at 16 px. `python -m tools.favicon` now fetches the written K from
+  `/write/glyphs/K.svg`, fits its outline into the icon square with the
+  wordmark's viridian dot, and writes `favicon.svg`, a 16/32/48 `favicon.ico`
+  and the 180 px touch icon from that one geometry — Pillow only, no browser.
+  The icon is re-buildable after a re-trace, like the share card.
+- **No state of the workbench lives in a hover any more.** Every `Tooltip` and
+  every native `title=` under `/admin` was classified by one mechanical
+  question — is the tooltip's child focusable at all? Whatever carried a state,
+  a reason, a number or an instruction while hanging on a non-clickable chip, a
+  `Typography`, a `Box` or the `<span>` around a disabled control is visible
+  text now, or sits behind an `InfoHint` — a real button with the focus ring and
+  a 44 px target that opens on click and therefore works under a finger too. A
+  tooltip that merely DESCRIBED its own button went the same way: what it said
+  was not a name, and naming is the one job a tooltip keeps. Among them: why
+  „Einrichten" and „Diagnose" are grey (a line in the chart toolbar), why a sort
+  option cannot be picked, the six sensor readings behind a strip's Befund, a
+  pair's raw numbers, the note on a clipped word specimen, the wording of a load
+  error, the seven definitions of the Landmarken legend, and how the
+  Fleckenmaske's brush works. New in `design-system.md` as **§9.4 (binding)**,
+  with the rule „one `InfoHint` per row and subject", and pinned by a source
+  guard so the next native `title=` on a chip fails a test instead of a review.
+- **A letter row's deductions have one honest explanation instead of six tiny
+  ones.** Each category was a 22 px `Typography` with its own `tabIndex` — a tab
+  stop with no focus ring, up to 72 of them on a list page, and none of them
+  reachable by finger. Every number stays visible; what explains them is
+  `ScoreHelp`, the one `InfoHint` of the row, which also says what the score is,
+  why a form carries none and what „Fit ⌀" measures. Measured on the throwaway
+  stack: not one tabbable `span` left on `/admin/buchstaben`, and every one of
+  its 79 stops wears the viridian ring.
+- **The header's Auftragskorb ⚑ no longer carries a count badge.** MUI sets that
+  digit in 12 px, under the type floor, and it said in colour what the
+  Scope-Leiste says in words one row down. The icon keeps a named `aria-label` —
+  which now carries the count itself, because on a phone the bar scrolls its
+  active field into view and the Vorlage field can sit off screen — and gains
+  the 44 px target.
+- **The four standing terminal hints in the Eigenhand views became state.**
+  `setup --pull` under the setup panel (shown on every hand, saved row or not),
+  the `pull --sheet` line under the print result (gone after a reload, while
+  the Bogen stayed outstanding for days), the `universe --push` command in the
+  Quoten panel and the `sync --mit-streifen` line under an empty strip list
+  (all-or-nothing, never „4 of 37") are now cards that appear because a state
+  is open and disappear when it closes. The panels still say WHAT is missing
+  and where the step stands, so the same step is no longer stated in two
+  places. The sentence that carried a command with „…" instead of the strip
+  and Fassung is now a card at the Fassung itself, with the real ids — and it
+  copies the dry run: pushing what was written up is the point of the chain, so
+  a card may hand over a write, but never one that REPLACES what is there.
+  `pfad --apply` stays in the order hint behind the snapshot that belongs in
+  front of it, and `universe --push` — the one eigenhand write that overwrites
+  an existing build — names that snapshot too.
+- **The own hand is workbench state, not a field on the Eigenhand page.** It
+  lives in the outer admin provider, above the per-Vorlage remount, so two
+  Vorlagen of one script share it; it is always a hand of the Vorlage's
+  script, falling back to the last hand chosen for that script and otherwise
+  to none (`handScope.ts::resolveHand`). The candidates are the union of
+  `GET /eigenhand/hands` and `GET /eigenhand/setups`, because the first knows
+  only hands that already have a sheet or a Fassung. The Eigenhand page keeps
+  the picker — it is the one place the hand is chosen — and offers exactly
+  the hands of the open Vorlage's script.
+- **The Vorlagen-Chip left the header.** It was the same link to the same
+  picker as the bar's Vorlage field, and dropping it is what buys the
+  two-row phone header: the four area links now scroll with snap points
+  instead of wrapping onto a third row.
+- **The Auftragskorb says whose basket it counts.** The open count rides the
+  bar's Vorlage field as visible text, and the header's ⚑ names the Vorlage
+  in its label. Before, the scope was stated nowhere — not even in the
+  tooltip.
+- **The Admin-Redesign plan books Phase 1's three author decisions and the
+  delivered Phase 0.** `docs/proposals/admin-redesign.md` gains §4.6 for the
+  decisions of 2026-09-19 and pulls the affected Vorgaben along in the same
+  pass, so no surface is specified twice. The Eigenhand sub-views move from
+  `?ansicht=` to `?reiter=` (V2, V7, §7.1–§7.2, §15.1): `ansicht` stays with
+  the list/gallery display mode of the overviews, and `reiter` means "which
+  tab of this page" everywhere — the two meanings would otherwise have met in
+  one URL on the strips surface, which already has two display modes. The
+  Scope-Leiste's `Hand:` field always names the Eigenhand, with the role gloss
+  on it, because the plate hand is derived per Vorlage and keeps being named
+  at its own statistics panels; one label meaning two things depending on the
+  route is the confusion the bar exists to end. And the subject stepper moves
+  to `Alt+Shift+←/→` (V24, §5.1 idea 18, §9.2): `Alt+←/→` is Back/Forward in
+  Chrome, Edge and Firefox on Windows and Linux, and the admin's whole linking
+  doctrine rests on the back button. The same note retires the plan's WCAG
+  2.1.4 citation for the shortcuts switch — SC 2.1.4 exempts modifier-based
+  bindings — and puts the real reason in its place.
+- **Phase 0 is recorded as delivered, with what is still open.** §15.2 ticks
+  its nine rows with their PR numbers and names the one outstanding step: the
+  prod data step V1 (`UPDATE sources.hand_id`), which has no admin route and
+  is therefore SQL on the shared Cloud SQL, awaiting the author's in-session
+  confirmation with a snapshot first. §15.3 records that the Freigabe-Maschine
+  proposal now exists, that its six Rückfragen FM1–FM6 are open and block the
+  Phase 5 build, and the two findings its schema PR must carry — the public
+  `GET /sources/{id}/templates` lists every variant (a second leak beside
+  `/write/glyphs?variant=`), and `glyph_pairs` is unique over
+  `(style_id, left_key, right_key, variant)`, so Q23's `hand_id` has to enter
+  the KEY rather than sit beside it. A new §15.4 carries the eight-PR slice of
+  Phase 1 in merge order.
+- **Three plan claims corrected against the code.** The origin chip says
+  `automatisch (Tintenpfad)` only on the STRIP, where `eigenhand_strips.pfade`
+  stores the Verfahren per box; on the PLATE it says plain `automatisch`,
+  because `word_instances` has no follower column (`provenance` is
+  `traced | authored`) and the harvest writes that provenance as a constant —
+  naming a method there would be an unbacked claim. Q17's wording called
+  `lesen`, `das` and `denen` "MVP-Anker"; `architektur.md` §9 names `lesen` +
+  `das` the Pflicht-Anker pair and `denen` the Generalisierungs-Wort, and the
+  1922 plate sidecar writes neither `lesen` nor `denen`, so the pin closes a
+  three-way bridge for the dev words and a two-way one for those two. The
+  decision itself stands; all fourteen words stay pinned. And V23's working
+  name `paper.layer.*` is retired: the token PR shipped seven sibling exports
+  (`layer`, `layerDash`, `role`, `roleDash`, `mono`, `strokeStyle`,
+  `layerAlpha`), with the 3:1 floor holding for opaque marks and two named
+  exceptions carrying their measured numbers. The translucent exception also
+  records which second channel each surface actually renders: two of the six
+  draw a dashed line, the other four draw the engine as a fill whose channel
+  is opacity and silhouette, per the Strichart-Regel's own clause for
+  surfaces.
+- **`/admin/eigenhand` is four sub-views behind `?reiter=`.** Bestand,
+  Streifen, Statistik and Drucken now share the route instead of standing
+  under each other on one very long page; a bare `/admin/eigenhand` — and any
+  unknown value — lands on Bestand, exactly the way `focus.ts` sends an
+  unknown subject to a view's overview. The parameter is `reiter` — "which tab
+  of this page", the word the admin's other tab strips will take — rather than
+  `ansicht`, which stays with the list/gallery display mode of the overviews
+  still to be built. The switch is a `ToggleButtonGroup` of links, so each view
+  is linkable, middle-clickable and walked by the back button, and a coverage
+  cell that used to scroll down to the strips gallery now navigates to it with
+  the filter in the URL (`item`/`wort`). The hand, the single Bestand read
+  behind all four views and the last print job's sheet ids stay in the shell:
+  reading per view would have fetched the same payload four times and lost the
+  `angenommen` counter the gallery breaks its cache on, and a hop to the
+  Bestand and back would have left the printed Bögen on the server with
+  nothing on screen able to name them.
+- **One noun for the line: „Bahn", on the plate and on the strip.** The same
+  followed or traced line was called „Pfad" on the Eigenhand page, „Spur" in
+  the Wörter intro, „Nachfahrung" and „Pfad" on the two layer buttons and
+  „Bahn" in the chips — four names for one thing, each of them defensible
+  where it stood and none of them readable together. Every German admin string
+  now says „Bahn" (author decision 2026-09-18, Q8 b). Because the two layer
+  buttons show the SAME line, the second one is named after what it adds:
+  „Bahn" + „Bewegung", which is what its hint has said all along. The locale
+  KEYS, the module names and the `belege/` directory keep pointing at the data
+  field `eigenhand_strips.pfade`, whose glossary name „Streifen-Pfad" stays a
+  field name and never a UI word — a new vitest over the six namespaces that
+  talk about a drawn line (`werkbank`, `words`, `belege`, `joins`, `eigenhand`,
+  `compare`) keeps the split from rotting back, with terminal commands and the
+  follower's own name „Tintenpfad" exempt.
+- **Where a line came from, as a chip that says it plainly.** A strip's path
+  row carries its own `verfahren`, so the origin leaves the caption and stands
+  beside the „Saat"-Chip as one of its own, reading „automatisch (Tintenpfad)"
+  or „von Hand" instead of the raw column value — only where the Verfahren
+  themselves disagree does the chip stay away, because then no single one is
+  true of the Fassung; a word followed again on another day changes the
+  caption, never the origin.
+  A Verfahren the UI does not know is handed back unchanged rather than
+  relabelled, because the column is free text and a silent swap would turn a
+  foreign follower into a Tintenpfad. A plate line says only „automatisch":
+  `word_instances` records no follower, and rows harvested before the
+  Tintenpfad became the standard one may have been laid by the Kette — naming
+  a method there would be a claim the row cannot back.
+- **The three roles get their labels, and „Beleg" gets its one meaning back.**
+  Tafel · Platte · Eigenhand now live as shared `shell.role*` strings with
+  their first-appearance glosses („Platte (historische Hand)", „Eigenhand
+  (meine Hand)"), ready for the Scope-Leiste to name a scope without inventing
+  its own wording; the Eigenhand page carries its gloss once at the top. The
+  last „Beleg" on a plate surface — the Übergänge detail's „Platten-Beleg" —
+  becomes „Bahn der Platte (nachgefahren)", so the word counts accepted
+  Fassungen in the own-hand Bestand and nothing else. The ten leftover strings
+  of the retired `/admin/belege` page went with it; nothing rendered them.
+- **The German admin copy stops naming colours.** „erster Zug grün, letzter blau"
+  is the exact sentence a colour-blind reader cannot use, and it breaks again on
+  every palette tune. The captions name the meaning; the layer legend carries the
+  colour and, since it now draws the line's stroke style rather than a dot, the
+  distinction as well.
+- **A terminal command is readable at the size it is meant to be typed at.**
+  `TerminalCommand` takes the `mono` token and its size from `variant="body2"`
+  (17 px) instead of a hard 14 px below the caption floor, and the sixteen other
+  places that spelled `'monospace'` by hand now read the same token.
+- **The glossary's pre-written „Freigabe-Maschine (geplant)" entry points at
+  the new proposal, and the terms it coins get their own entries**
+  („Laufform-Stand", „Auslieferungs-Zeiger", „Vergleichsstreifen" — themed
+  block plus Schnellindex, all still „geplant"). „Varianten-Band (geplant)"
+  now carries the proposed cut and the Band-Regel. `docs/index.md` has the
+  row, and `admin-redesign.md` §15.3 step 1 links the doc it asked for.
+- **`PINNED_FIRST` also carries words the pool already curates.** The reference
+  words are derived from `TRACEBENCH_DEV_IDS`, not copied, so the pin list
+  cannot drift away from the split it names, and the occurrence number of a
+  repeated specimen (`und-3`) is stripped because it is a sample identity, not
+  a word. The dependency runs one way: the curation reads the frozen split, and
+  no bench headline ever reads the strip plan.
+- **The word editor opens on an untraced Wortprobe, seeded.** It is handed a
+  starting row in the shape it already takes — identity and registration
+  frame off the sidecar, slot labels from the shaper, no strokes — so the
+  tested write flow is called rather than rebuilt: the same props, the same
+  single-item `PUT`, and the first authored trace of a specimen simply
+  creates its row, which the server has always accepted. The hand comes from
+  the source's own occurrences, with `sources.hand_id` behind it; where
+  neither resolves, saving stays disabled with the reason on screen rather
+  than writing under a guessed writer. Two samples are context rather than
+  work and get no entry: another writer's, and an untraced one whose own ink
+  is clipped — that one „lässt sich nicht von Hand nachfahren und ist darum
+  weder Arbeit noch Versäumnis", and its chip says so beside the gap.
+- **The word detail counts „n Bahnen" beside „n Wortproben".** „Beleg" is the
+  Eigenhand Bestand's counting unit and was doing double duty as the name for
+  a plate trace (author decision 2026-09-18, Q8 a). The head of the detail now
+  says how many samples this hand has of the text and how many of them already
+  carry a stored Bahn — the gap between the two is the work that is left — with
+  a foreign writer's samples on a third chip of their own. Only this chip is
+  renamed, and **Bahn** enters the glossary with it.
+- **The Admin-Redesign plan reads `teil-umgesetzt`.** These repairs are the
+  first delivered stage of its Phase 0, so — as the docs lifecycle asks, in
+  the same PR as the code — the plan's status header and its row in
+  `docs/index.md` move from `offen` to `teil-umgesetzt`; nothing else in the
+  plan changes here.
+- **`/verify-frontend` can now drive an admin write flow without touching the
+  shared database.** A new §1b brings up a throwaway Postgres and a local API
+  and SPA in one exported shell, with two preflights — one refusing any
+  `DATABASE_URL` outside loopback or a `/var/tmp` throwaway socket, one asking
+  the database itself whether it already holds the reserved dataset, because a
+  Cloud SQL Auth Proxy puts the shared database on `127.0.0.1` too — a positive
+  discriminator (a freshly migrated database has no hand, because no migration
+  seeds the reserved dataset), a teardown and the `/dbsnapshot` trap that made
+  an almost-empty archive look like safety. Local dev shares one database with
+  production, so until now "verified in the browser" either meant a read-only
+  click-through or a write into the author's hand-made data; the gap `CLAUDE.md`
+  lists as one without a loop now has a recipe, and the guardrail line itself
+  follows once the recipe has survived a few PRs.
+- **The browser probe finds the local Chromium too.** `cloud-probe.mjs` looked
+  only under `PLAYWRIGHT_BROWSERS_PATH`/`/opt/pw-browsers`, which exists in the
+  cloud container and not on the machine where the admin is actually clicked —
+  so a session without the chrome-devtools MCP had no browser gate at all and
+  quietly fell back to "built and type-checked". It now also looks under
+  `~/.cache/ms-playwright`, and its default viewports are the three the skill
+  names once: 1440×900, 1024×768 (the tablet the author re-traces on) and
+  390×844.
+- **`/verify-frontend` §3 gained a colour-vision-deficiency pass.** Three
+  ordered questions — is hue the only channel, does the mark clear 3:1 against
+  its own (white) ground, does each pair survive a deuteranope simulation —
+  because the overlay colours are judged against paper while the work surfaces
+  are white, and the second red/green pair travels through tokens rather than a
+  literal hex.
+- **The author's decisions on the Admin-Redesign plan are booked where they
+  bind (`docs/proposals/admin-redesign.md`).** On 2026-09-18 the author
+  answered the whole question catalogue — all 25 questions, the two
+  sub-points, the defaults V1–V26 and the small print. Each decision now
+  stands as a dated line under its question in §12 and in one consolidated
+  table (§4.5), with his three additions quoted verbatim (Q4, Q10, Q15) and
+  the two guiding sentences that follow from them: hand-traced strip paths
+  and hand-corrected letter boundaries are ALSO the training set that makes
+  the follower and the span assigner better, and the own hand is the
+  optimisation target while the plate stays the yardstick. The chosen form
+  — A first, the C building blocks as phase 4, B selectively, phase 5 in
+  parallel — gets its implementation section (§15: phases 0–5, the Phase 0
+  PR slicing, the parallel phase 5 track that starts with a
+  Freigabe-Maschine proposal), and what was not chosen moves to §13 with
+  its reason. Two decisions go against the panel's recommendation and the
+  text follows them: a tested write flow MAY be rebuilt when its suites move
+  in the same PR (Q6 b), and the English UI labels stay (Q8 without c).
+  Nothing is built with this PR; the status stays `offen`. §15.2 names who
+  flips it, and the same-PR lifecycle rule holds as written: the first
+  merged PR that delivers a row of §5.2 carries the flip (the header line and
+  the `docs/index.md` cell, nothing else in that doc) — possible without a
+  conflict because the wave's PRs are merged one after another.
+- **The declared doctrine deltas are executed in their owning docs, each as
+  a dated update.** `optimierungs-werkbank.md` §6: exactly one hand as the
+  subject, a second hand only collapsed, labelled and never averaged in
+  (Q3 a). `eigenhand-erfassung.md` §7.3: one pre-registered calibration per
+  hand for the Tintentreue thresholds (Q10 b); §7.5 and §8.1: a hand-traced
+  path is not derivable, is archived, is never replaced by the follower and
+  is read by the harvest before `tintenpfad` — and it is training data the
+  dev-19 headline never reads (Q4 a); §9: the harvest writes `instances` and
+  `pair_instances`, never `word_instances`, and the source question is
+  settled as `sources.kind='eigenhand'` (Q20 a, Q21 a).
+  `tintenfolger.md` §2.5 names the training set next to the frozen sets.
+  The glossary gains the planned terms these decisions coin.
+- **A 422 for a request that arrived with no query string at all says so.**
+  When every reported problem is a missing query parameter and the request
+  carried no query, the body is `{"error": "no_query_string", "missing":
+  [...], "hint": ...}` with the path form named where the route has one
+  (`api/http.py::no_query_string_body`), `private, no-store`, instead of
+  FastAPI's default `detail` list; every other validation failure keeps
+  that list. The hint is conditional — the server sees only that no query
+  arrived, not who lost it — and llms.txt keys its one-line rule on the
+  `error` value, not on the status: a 422 carrying `no_query_string` means
+  the query string was lost on the way, use the path form. Agents read
+  that file before they touch the API. The bot asset telemetry
+  (`classify_asset`) counts the path form under the same `word_svg` /
+  `word_json` assets as the query form.
+- **Two author decisions on the Tintenpfad adoption round are booked where
+  they bind.** **A46:** the `ride_back` decoder rule keeps riding back
+  capital-letter stems (`Pulver`'s `P`, `Einen`'s `E`) exactly as it does the
+  ß stem — no lowercase gate; the Ecken-Runde's open question and its
+  `docs/proposals/tintenfolger.md` §7.11 line are closed. **A47:** Gate (4)
+  of the Tintenpfad-Adoption round (`sep12`) stays booked as "not readable" —
+  the adoption's verdict continues to rest on Gates (1)–(3) alone. A new open
+  arm is filed in §7.11 for the rescue path: a follower-aware stack criterion
+  for `tools.tracebench.k0eval` that recognizes when two different followers
+  are being compared and either reads each follower's own flags or reports
+  the check as not applicable, instead of firing a warning that means
+  nothing — own pre-registration, own PR, not built here.
+- **The Tintenpfad is the campaign's standard follower.** The author's
+  decision A45 makes the declared eight-switch configuration the DEFAULT of
+  `TintenpfadWeights` (`tools/pairlab/tintenpfad.py`) after a formal round on
+  the fresh `sep12` fixture root: the strand decoding beats the chain paired on
+  the hand's own trace. The stand every earlier ledger row was measured against
+  stays reproducible as a whole configuration — `--legacy-p6` for the arm as
+  delivered on `sep11`/`sep12`, `--legacy-p5` for the prototype's ladder row —
+  so no measured number loses the stack it was quoted against. Neither
+  inherits the adopted stand's NAME any more: an unlabelled `--legacy-p6` or
+  `--weight` run labels its artefact `tintenpfad+legacy-p6` /
+  `tintenpfad+turn_cost=30`, the bench provider's own spelling, and only the
+  adopted stand is called `tintenpfad`. `/verify-trace` — the single copy of
+  the measurement liturgy — makes that run the standard follower run and
+  keeps the Kette's recipe beside it as the building block it now is.
+- **The trace bench can decode a Tintenpfad candidate itself.**
+  `tools.tracebench --candidate tintenpfad` runs the follower's own
+  `follow_case` instead of taking a candidate file, with `--tintenpfad-stand`
+  and `--tintenpfad-weight` for a single measured arm — a field named twice is
+  refused rather than silently last-won, so the run label a report carries
+  cannot stand for two different candidates, and the inspection page draws the
+  `tintenpfad` label in the follower colour with its own one-line description
+  instead of treating it as an unknown file candidate. The `chain` provider
+  stays exactly what it was: since A45 a building block rather than the duel
+  base, and still fully measurable.
+- **The Laufform harvest chooses its follower.** `--follower tintenpfad`
+  (the new default) lays the stored word trace with the strand decoding and
+  carries the decode's letter spans into the word record, which names the
+  follower that laid its strokes in `measurements.fit_path` as well as in
+  `measurements.follower`; `--follower chain` is
+  the pre-A45 path, byte for byte. The switch moves only what the harvest
+  SHOWS — the occurrences, the medians and every gate are still read off the
+  per-letter fit — and an `--apply` run has to name its follower rather than
+  inherit a default that moved under it.
+- **The three rounds of 10–11 September are booked in the repo, not only in
+  their artefacts.** The author asked whether "all of it is documented
+  cleanly enough that we can combine the best of everything we learned",
+  and the honest answer was no: code, glossary and tool entries were in,
+  the LEARNING was not. Three §14 entries in `docs/reference/messjournal.md`
+  now carry the night loop on fechten · kann · unter (seven Kette
+  switches, the guard finding, the second sensor, It. 18 as a candidate —
+  explicitly booked as a workshop round WITHOUT a pre-registration, with
+  the three source discrepancies and the withdrawn `die` finding named),
+  the Welle (three builds against the author's physics condition:
+  Tintenpfad confirmed, Wellen-Basis and Schlange as honest partial
+  negatives, each with the verifier's own sensors) and the five
+  Tintenpfad arms plus their combination (three carry, two honest
+  negatives, the combination a candidate; the PR text's swapped 9 : 10 /
+  10 : 9 corrected from the reports). Around them: a Verfahren page for
+  the Tintenpfad route (`docs/reference/verfahren-tintenpfad.md`, ledger
+  with the three states, "Kandidat" as its state), its row in
+  `verfahren.md`, the Kette ledger lines for the night loop and the
+  Wellen-Basis, a route section, §7.9 rescue-path rows and §7.11 open arms
+  in `docs/proposals/tintenfolger.md`, the research note
+  `docs/research/wellen-recherche.md` condensing the four literature
+  reports (trajectory recovery, coherent deformation, snakes, and what the
+  journal had already rejected — with the repo's own measured numbers:
+  sample step 0.0286 xh, ripple period 0.29 xh, DOF per word, kernel
+  eigenspectrum), glossary entries for Wellen-Basis, Schlange and
+  Hand-Überschuss, and the Tintenpfad as a display name. The route is
+  registered in `tools.docs_register` (`ROUTE_PAGES`) in the same PR, so a
+  future Tintenpfad §14 entry without its ledger line fails CI instead of
+  relying on honour. No adoption, no headline moved; every number cites
+  its artefact path, and the head-of-file counts (map rows, journal
+  tokens, entry sizes) are measured with `tools.docs_budget`, not scaled.
+- **The `d` running form is written, and the word ruler is re-baselined on the
+  root that write produced.** On the round's result the author put the single
+  row into production (decision A44): one PUT of `d` (n = 11 occurrences, 120
+  anchors) as variant 100 on `suetterlin-1922`, snapshots either side, readback
+  deviation 0.000000, nothing else in the database touched. Both fixture roots
+  were then rebuilt over HTTPS and the headline re-measured with BLAS pinned:
+  words 0.108153 → **0.108339** (+0.000186), pairs **byte-identical** at
+  0.148236, `worst_word` still `regieren` 0.233052, on
+  `a4eb48420ccb…` / `e3a5d03d0f37…`. This is a declared re-baseline — numbers
+  from before the write are no longer paired with these, and `--expect-root`
+  pins the new base for every future round. The dry overlay prediction of the
+  pre-registration is reproduced **byte for byte**, and not only in the
+  headline: all 96 entries match to the last digit, which proves independently
+  that the stored row IS the card that was judged.
+- **The ruler's sign carries no information about this verdict, and that is
+  now measured rather than argued.** Over the fourteen moved words the ruler
+  reads 5 better : 9 worse; inside `d-rein` it is 3 : 7 and costs +0.001459 at
+  the median. The eye names all ten anyway — including both words the ruler
+  punishes hardest (`der-2` +0.007563, `Feinde` +0.004178) and both it rewards
+  hardest (`Soldaten` −0.004612, `laden` −0.002505). The same constellation
+  carried `exit_trim` on `sep06` (+0.000582) and did NOT carry the fifteen-row
+  card on `sep08`; the +0.000186 here is a sixteenth of what that card would
+  have cost.
+- **The pairs root did not stay byte-identical this time, and the entry says
+  why instead of glossing it.** Each of the three roots keeps its own copy of
+  the stored Laufform rows (words 21 · pairs 14 · abb22 18), so a row write
+  necessarily moves all three; on top of that the pairs root had not actually
+  been re-exported on `sep07`, so today's `--set all` also stamps it with a
+  fresh `exported_at`. Compared file by file against the previous roots, all
+  three differ in exactly two files — `manifest.json` and the `d` key of
+  `templates_laufform.json`, largest anchor deviation 0.044500 xh, digit for
+  digit the maximum the pre-registration had measured against the stored row.
+  Every other file is identical — 255 of 257 in the words root, 135 of 137 in
+  the pairs root, 427 of 429 in abb22 — and the pairs NUMBER is unmoved because
+  the Abb. 20 drills are too short for the run-length gate and never see a
+  Laufform row at all.
+- **What the row does not fix is filed as its own arm, on the right route.**
+  All four `und…` words went to the BASE, 4 : 0 without a tie, both mirrored
+  repeats confirming — descriptively, at n = 4 below the class floor, but
+  unanimously, and it is exactly where round 8's two base votes for the `d`
+  column sat. The row is better where `d` stands alone and worse where `d`
+  meets `u`, which makes it a seam question for the Übergänge route rather
+  than a row question; it is registered as an open arm with its own
+  pre-registration to come and deliberately **no knob named yet**, plus its
+  rescue-path row. The duel numbers are likewise flagged: Kette and Lotse
+  still stand on the `sep07` root and owe a re-measurement on this one.
+- **`kurrentschrift-api` and `kurrentschrift-app` run as one instance each.** The
+  API goes from max 3 to max 1 with concurrency 30 (was 15), min stays 1; the app
+  keeps max 1 and gets concurrency 80 (was 15). The scale-outs were the cold
+  starts that min=1 had left: in the ten days to 2026-09-10 every one of the 14
+  AUTOSCALING starts was the owner's admin page firing 10–30 calls at once while
+  the warm instance sat at a concurrency of 2–3, and Cloud Run pinned one or two
+  calls of each burst to a new instance for its full 8–14 s start. With one
+  instance a burst queues on the warm one for a few hundred milliseconds; the
+  heavy endpoints already run in the request threadpool. The old reasoning that
+  max=1 forces a deploy to replace the only instance predates the candidate
+  chain: the limit is per revision and the smoke warms the candidate before
+  traffic moves. Owner decision 2026-09-11, mirrored in anyplot. (#593)
+- **The `mess-runde` reading budget is raised, and the accounting is in
+  `tools/docs_budget`.** A round that pre-registers AND measures owes the §14
+  register two rows, because the per-entry ceiling is what forced the split in
+  the first place — as one section this entry measured 7 942 against a 4 957
+  budget. The round's whole share of the path is ~1 080 tokens: ~880 in those
+  two register rows and ~200 in the two §7.11 rows. They were condensed three
+  times first, and the Kette ledger row and the tool-inventory line were cut
+  until `mess-runde-route` and `werkzeug-abschnitt` fit their existing budgets
+  rather than being raised alongside. Main itself stood at 33 950 against
+  34 012 — 62 tokens of room — so the budget was spent by the campaign's
+  cadence before this round arrived. Re-measured at 35 098 plus the documented
+  10 %.
+- **„alle Routen" keeps meaning the four duel routes.** The phrase expands to
+  a page list inside the gate, and the one register row that uses it is the
+  `aug17` re-baseline of the 19-word dev set — a day on which the Übergänge
+  section did not exist. Expanding it over every entry in `ROUTE_PAGES` would
+  have demanded a ledger row for a measurement that never happened, so the
+  duel four are now their own named tuple.
+- **Author decision A41 of 2026-09-09 closes the resolution branch of the
+  Kringel work.** The R4 rescue row in `tintenfolger.md` §7.9 had one path
+  left after the 2026-09-07 research — an own scan of a physical copy at 600
+  to 1200 dpi — and the author's answer is no: „glaub eher nicht, haben ja
+  dann meine geschriebenen Wörter". The higher-resolution source for the
+  counters is the own-hand harvest, not a better photograph of the 1922 plate.
+  The row records it where it binds; the five rescue paths beside it are
+  untouched, and the dating side finding (the Commons file page says 1917
+  where `SOURCE.md` says 1922) stays as a provenance note, now moot for a
+  purchase.
+- **The K-E claim family is closed for good, and the lever the round found is
+  the SEED, not the claim.** The pre-registration said a No "closes the claim
+  family definitively and moves it to rescue path (2)", so `mark_claim` stays
+  off and nothing is put to the author. What the round adds is a direction:
+  the autopsy over the two arm files shows both of them carrying the same
+  dominant defect — zig-zag retrace zones that leave the ink and run over the
+  PAPER, 29 : 27 across the 44 judged words, with the claim moving them both
+  ways (`Sprünge` 4 → 0 and `die`/`die-2` 1 → 0 heal, `regieren` 4 → 9 and
+  `Zügel` 2 → 5 get worse). That is the judge's "schlimm zu schlimm aber
+  bischen anders" measured. And it answers the question he asked back: where
+  the composed seed lands within the solver's step budget the chain is clean,
+  where it misses by more than `max_delta` the solver squashes the path onto
+  the wrong ink — diagnosed at `unter` in the `aug20` K-C autopsy and open
+  since then as the composer's e-width task, which now has an addressee from a
+  human round. Rescue paths, the §7.9 row and the §7.11 arms ship with the
+  entry.
+- **The word mode's visibility floor is not a property of the displacement
+  alone.** `menschliche-bewertung.md` §8a carries that as an observation and a
+  BUILD obligation, never as a threshold, and extends round 7's obligation to
+  TRACE rounds: five of the judged words move by at least the 0.1186 xh at
+  which round 5's strong class was decided at 9.7 % ties — up to 0.3221 — and
+  every one of them was called "no difference". The instrument was intact
+  while that happened (null probes 6 of 6, 77 s and 74 s spent on the two most
+  conspicuous screens against a 3 s median). So a round that calls a class
+  visible now names the displacement AND the frame in which that displacement
+  would be visible; a round whose two arms carry the same dominant defect asks
+  about a difference the display cannot show next to it.
+- **The ad hoc sensor behind that autopsy was corrected before it was
+  quoted, and the retraction is in the entry.** The first count scored every
+  reversal and therefore scored the plate's own ductus — arcade tops, loop
+  turns, all inside the ink — which put `Galoppieren` near the top at 23 : 24;
+  the author objected that `Galoppieren` looks fine, and the image agrees. The
+  corrected count keeps only reversal vertices whose pixel lies in the paper.
+  Same lesson as the Kringel catalogue: a sensor that does not know the
+  landmarks measures the ductus instead of the defect. It is an autopsy, not a
+  ruler, and the entry says so.
+- **The Flecken eraser gets a 1.5 mm brush.** The first real sheet (B0001)
+  carried a smear beside strip S0181 — several toner particles fused into one
+  blot 2.3 mm across — which the automatic pass leaves to the brush by design
+  (a ceiling that caught it would sit inside the i-dot's size class). With
+  0.3 / 0.6 / 1.0 mm the author had to cover it with a row of small circles;
+  the fourth size covers it in one click. The server's ceiling of 3.0 mm is
+  unchanged; it caps the circle's size, and where the circle lands stays the
+  author's call — the brush never was a guard against painting over ink.
+- **J6 is closed, and so is the narrower arm J6b.** The pre-registration was
+  deliberately two-stage: a result of ≥ 60 % would have licensed J6b rather
+  than the default, and below 60 % the arm is shut. At 39.1 % neither opens, so
+  `seam_negotiation` stays off and J6 has now failed twice against two
+  different instances — at the ruler on 2026-09-06 (gate (c), the Gleichzug
+  doublings of the pair drills rising 3 → 5 on `dp`/`ds`) and at the eye today.
+  The two failures say different things and together point a successor
+  somewhere: the dose is too large on the `dp`/`ds` two-letter drills and too
+  small everywhere else to be seen. Five rescue paths ship with the entry, the sensor
+  population first, in `messjournal.md` §14 and `tintenfolger.md` §7.9/§7.11.
+- **The word mode now records that it has a visibility floor.**
+  `menschliche-bewertung.md` §8a carries it as an observation and a BUILD
+  obligation, not as a threshold — a threshold read off a round's own class
+  declaration is the same re-tuning the pre-registration practice exists to
+  prevent. What it does require is that a round which calls a class "visible"
+  names in advance the displacement at which it claims that, and justifies it
+  against the two measured points (0.0221 xh → 34.5 % ties, 0.1186 xh →
+  9.7 %). The alternative it names is a frame rather than a threshold: a round
+  that shows the seam itself instead of hiding it inside a whole word.
+  `Sichtbarkeitsschwelle` is a coined term, so it ships with its glossary entry
+  and index line.
+- **Two author decisions of 2026-09-07 are written where they bind.**
+  Collect-list question 4: the
+  larger IIIF derivation of the plate that the R4 rescue row named as the
+  remaining path does not exist — Commons carries the 1917 scan in one
+  version, the SUB Hamburg IIIF of the 1926 edition tops out at 2278 × 3040
+  per page with a coarser line pitch, the DNB BookReader of the 1922
+  edition serves 1838 × 2486 at `reduce=1` and upscales everything below
+  it (measured), and HathiTrust, the Internet Archive and Google Books hold
+  no scan; the row and a dated note in the R4 journal entry now name the
+  one path left, an own scan of a physical copy. Question 5: the reading
+  quiz stays with the 1922 forms for now while the other public surfaces
+  switch to the author's hand (`docs/concepts/vision.md`, sub-question 3,
+  and the two places in the role section and `eigenhand-erfassung.md`
+  that still called it open), so the hand switch leaves the quiz out
+  instead of taking it along by default.
+- **The plate's commas leave the reference ink, and the word bench is
+  re-baselined on the root that produces.** Four word specimens — `Gewehr`,
+  `Zügel`, `streiten` and, in the cross-hand abb22 set, `a22-dank` — carried
+  the comma that follows them on the plate inside their reference crop, so
+  the frozen ruler measured ink no letter can produce and every arm inherited
+  that foreign signal on exactly those words — as a penalty on three of them
+  and, on the fourth, as a fit its registration leaned on. Each comma was
+  verified on the frozen
+  mask first (its own connected component, 31–94 px, 0.41–0.83 x-heights clear
+  of any letter ink, fused with none) and then excluded through the mechanism
+  the fixture format already has: an `exclude` rect in
+  `data/sources/suetterlin-1922/words.json`, the same remedy `regieren` has
+  carried since `aug31`. Darkness cannot do this job — the commas sit at
+  `rel` 0.13–0.23, deep inside the ink-evidence mask's real-ink class — which
+  is why the fix belongs in the reference definition rather than in the fit's
+  filter. Words 0.109026 → **0.108153** on the new root `ccb036a5eb20…`
+  (`Zügel` −0.028918, `Gewehr` −0.014439, `streiten` −0.011649, the other 60
+  bit-identical); pairs stay **byte-identical** because their root was
+  deliberately not rebuilt. Both followers are provably untouched: 63 of 63
+  Kette rows stroke-identical, 63 of 63 Lotse rows byte-identical, dev-19
+  digit-for-digit unchanged. The one word that gets worse is the finding, not
+  the flaw: cross-hand `a22-dank` loses 0.039863 because the comma had been
+  carrying its registration.
+- **The running-form harvest now seeds from the chart, so it is a fixed
+  point.** `tools.laufform.harvest` defaults to `--chain-seed chart`: the
+  chain solve starts on a composition built WITHOUT the running-form rows, so
+  the harvest no longer reads the rows it is about to replace. Under the old
+  default that feedback did not settle — three iterations moved the worst row
+  0.0582 → 0.0627 → 0.0627 xh and carried the accepted occurrence set
+  235 → 232 → 239 with them, which made every re-harvest card blurred by the
+  order of magnitude the arms measure in. Seeded from the chart the second
+  pass reproduces the first map byte for byte, occurrences included. Author's
+  decision A38 of 2026-09-07; the measured cost side is in
+  `messjournal.md` §14 „Laufform LF16". `--chain-seed composed` stays
+  reachable and reproduces every round before `sep06`, and the trace bench and
+  the follower keep their own `composed` default — their `chain` candidate is
+  the frozen base every measured arm is graded against, and a base that slides
+  under the route makes every stored delta unreadable.
+- **A word round's question now follows its arms instead of a default.** Ink can
+  be asked whether it looks written; a centerline cannot, so a round built from
+  trace arms asks „welche Linie folgt der Tinte besser?" and tags its result
+  file `VERGLEICH`. `build.py::draws_ink` reads that off the arms and writes it
+  into both the payload envelope and the provenance stamp, so a result file can
+  no longer claim to answer a question the round never asked.
+- **The `mess-runde-route` docs budget is raised to 8541** (measured 7765 plus
+  the documented 10 %). The round measures a Kette knob and therefore owes
+  `verfahren-kette.md` a ledger line, and that line has to carry the finding
+  that inverts the family's own record — two aiou losers instead of four — or
+  the next reader is sent to the `aug21` numbers as if they still held. The row
+  was condensed three times first; `mess-runde` is not raised.
+- **The Fleckenmaske is the one field of the capture chain whose master is the
+  server.** Specks are found locally at import, but they are erased in the
+  workbench — so `sync` fills a row that has none (reported as
+  `flecken_filled`) and never overwrites one that does, and the new
+  `tools.eigenhand.pull --flecken` brings the hand-edited lists back into the
+  Kartei and the Fassungen's `meta.json`. `null` („nobody has looked yet") and
+  `[]` („looked, nothing to erase") are kept apart all the way through, because
+  the fill rule turns on the difference: an emptied mask that came back as
+  `null` would be open to the stale automatic list again. The mask carries its
+  detector format like the Befund does, so a newer tool at an older API gets a
+  409 instead of a silent reinterpretation. The Kartei is what carries the
+  masks into the archive (it is re-filed in full at every snapshot, while an
+  archived Fassung directory is never rewritten) and back out of it through
+  `sync --from`.
+- **The continuity arithmetic and the skeleton graph move into `core/`.** The
+  word bench's Unstetigkeits-Sensor and the writing-order recovery both
+  computed things the Streifen-Befund needs — and the API image ships `core/`,
+  not `tools/`. `core/continuity.py` (Knick · Wackler · Pfeilhöhe ·
+  Krümmungsverlust with their frozen window ladder) and `core/skeleton_graph.py`
+  (nodes and edges of a thinned ink mask) are now the single source;
+  `tools/wordbench/continuity.py` and `tools/routeg/graph.py` read from there
+  without a single number moving. The plate pen and the Kringel catalogue come
+  from `core/landmarks.py`, where the Landmarken-Linse already put them, and
+  the import's ink threshold now lives where ink is read. Tests pin each of
+  those connections as an IDENTITY, so a move can never decay into a copy.
+- **The structure detectors moved to `core/landmarks.py`.** Self-crossings
+  (§13a), the v2 pierce test with the retrace/touch/overlap classification
+  (§14 `aug16`) and the loop aperture with its size class and plate-read
+  state (§14 `sep06`) now live in one place, and `tools/pairlab/landmarks.py`,
+  `tools/tracebench/counters.py` and `tools/tracebench/kringel.py`
+  re-export them under their old names. Moved verbatim, thresholds and
+  provenance included: `core/` may never import `tools/`, so serving the
+  same detectors over HTTP needed a shared home rather than a copy — and a
+  copy would drift on the first threshold change, leaving the lens and the
+  bench disagreeing about a letter while both claimed to detect crossings.
+- **A frozen word case carries its ink mask.** `WordCase` gains `mask`, loaded
+  from the fixture entry's `ref_mask.png` beside the skeleton it was thinned
+  from. The counters of the plate's ink are evidence in their own right, and
+  re-binarising the crop to recover them would move goalposts the metric holds
+  fixed.
+- **The exit trim is the production default, and the golden fixture is
+  re-baked to say so.** Author decision A37 of 2026-09-06 adopts `exit_trim`
+  after the blind word round went 34 : 2 for it; `compose_word` now applies it
+  unless a caller says otherwise, so every `/write/word` answer moves (the edge
+  cache holds the old one for up to 24 h, as after the LF11 write). Measured on
+  the unchanged frozen root, so the two numbers are paired: words 0.108444 →
+  0.109026, pairs byte-identical, seam departure +7.59° → −0.70° with the
+  absolute median falling 12.67 → 2.30, and `gleichzug_doublings` unmoved at
+  14. The word ruler rises knowingly — the round showed its whole cost sits in
+  the class where the eye votes 26 : 2 for the trim. `EXIT_TRIM_MIN_KINK_DEG`
+  stays 0.0: the same round measured the narrowing, and while it does enrich
+  the strong-seam class from 10° on, it never separates the two — the only rung
+  that buys ruler back gives the seam repair up to do it.
+- **The measurement tools follow the shipped default instead of overriding
+  it.** `wordbench.run`, `humanbench.wordarm` and `pairlab.spanmeas` trade
+  `--exit-trim` for `--no-exit-trim`, which is now the pre-adoption base and a
+  candidate arm like any other — a bench run with no flags measures what
+  production writes, which is the whole point of the headline. `wordarm` reads
+  the default off the composer's signature, so an arm file that says nothing
+  records the boolean it actually drew with, and its `join_rules` block gained
+  `exit_trim` beside the two J5 switches.
+- **The continuity sensor, frozen the same day and knowing nothing about this
+  arm, agrees with the eye.** S2 was built, frozen and accepted against the
+  UNTRIMMED composition, and none of its constants comes from this round. On
+  the same root against the same base, the trim takes `cont_kink_total` from
+  402 to 337 — 65 discontinuity events fewer — with the survivors flatter
+  (`cont_kink_deg_median` 19.75 → 18.52), less wobble (2.707 → 2.482) and the
+  sagitta measured AROUND THE GENERATED JOINS more than halved
+  (`cont_bow_join_median` 0.0091 → 0.0042). It is a report column and no gate,
+  so it decided nothing here; it is simply the place where two instruments that
+  know nothing of each other say the same thing. The corollary is booked with
+  it: the S2 entry's own numbers now describe the composition BEFORE the trim,
+  where they are correctly filed and stay untouched.
+- **The word ruler and the eye are measurably opposed on this arm, and the
+  entry says so with the decomposition.** Re-measured on today's frozen sep05
+  root, the trim costs +0.000581 on words, leaves the pairs byte-identical and
+  drops the seam departure from +7.59° to −0.70° (absolute median 12.67 →
+  2.30). The whole ruler loss sits in `naht-stark` (+0.036888 against −0.000262
+  in the weak class) — the class where the eye votes 26 : 2 for the trim; of
+  the 30 words the ruler punishes, 18 go to the candidate and none to the base.
+  The obvious narrowing was measured rather than argued: the existing
+  `exit_trim_min_kink_deg` knob does enrich the strong class from 10° on (71 %
+  of it still firing against 59 % of the weak one), but it never SEPARATES the
+  two — they carry the same kink, +7.90 against +7.44, and differ in
+  displacement. Between 5° and 25° every rung costs MORE than the full trim and
+  from 10° on the seam repair is handed back; only 30° pays 0.000202 of the
+  0.000581 back, and it does so by firing on five of 63 words. The global flip
+  is therefore the smaller honest mechanism, and the entry recommends it.
+- **The tie threshold now carries the observation that it also measures the
+  class mix.** `menschliche-bewertung.md` §8a records, as an explicit proposal
+  and not as a silent rule change, that a round which deliberately cuts a
+  predictably invisible class will break a threshold defined over all screens —
+  along with the reason the proposal is not adopted yet: a threshold that
+  follows the round's own class declaration can be softened by cutting the
+  classes differently.
+- **The „26 closing words" of the counter diagnosis are re-read through the
+  catalogue.** On that diagnosis's own path — its eight loop keys, and only
+  where the plate shows the hole in that very occurrence — 27 words close at
+  half width 0.097, of which **24 carry a real `offen` loss and 3 only a
+  `wechselnd` one**, so the honest figure replacing 26 is 24. Over ALL loops the
+  number goes the other way: **34 of the 63 word specimens** lose an `offen`
+  loop, and beside them stand 19 counters no composed loop accounts for at all —
+  a topology loss, not a narrow one.
+- **The Eigenhand Bogen prints a fainter lineature.** Every ruling of the
+  capture theme moved down one step — baseline 0.22 → 0.12 mm (what the
+  auxiliary lines used to be), waist 0.15 → 0.10, ascender/descender 0.12 →
+  0.08, slant grid 0.10 → 0.06; the word-box and verdict-box frame stays at
+  0.12 because the writer has to find and tick that box. The lineature only
+  has to guide the hand for the seconds a row takes, and everything it does
+  after that is damage: faint cyan still prints (0.06 mm is 1.4 dots at
+  600 dpi), while every millimetre of it that is NOT on the paper is one the
+  ingest cannot mistake for ink or smear into a measured stroke. Positions,
+  Passmarken and the printed ruler check are byte-identical — only stroke
+  widths moved.
+- **The harvest is measured, and it is not where the counters go.** LF13 read
+  the step from Kette fit to stored occurrence as a loss of 0.016–0.057 xh of
+  aperture and named it the campaign's next lever. Read on ONE chart-anchored
+  range at both ends — instead of a raster loop matched to a plate counter at
+  one end and the range at the other — the step is −0.0002 to +0.0077 xh over
+  the five counter-carrying keys, 40 of 44 occurrences move by less than
+  0.01 xh, and of the other four exactly one LOSES ground. The two rulers agree
+  occurrence by occurrence (0.0000 median
+  difference at both ends), so the earlier number was a loop-identification
+  difference, not a movement: 21 of 39 joined occurrences agree to 0.0011 xh and
+  18 disagree by a median of 0.067, in words where a neighbour's loop falls
+  inside the 0.45 xh matching window. The one real step inside the harvest is
+  the stranded-anchor repair, above.
+- **The merge indicator is calibrated, and the glossary now says so.** Where two
+  pen strokes fuse around a tight counter, `skeletonize` hands the follower the
+  axis of the fused blob instead of the pen's path.
+  `(D0_skeleton − plate) / (2·w_pen)` reads 1.0 where the medial axis IS the pen
+  path and falls where it is not; measured over the 202 counters of the word
+  plates it rises monotonically with counter width across six bands (0.609 →
+  0.878, the `S` alone at 0.970), which is the acceptance its pre-registration
+  demanded. This is a measurement result, not a shipped column: the calculation
+  lives in the round's scratchpad scripts like the rest of the campaign's
+  instruments, and no aperture term reaches a fit loss before the sensor is
+  frozen into one.
+- **The Laufform round now knows where its counters are actually lost.** Measured
+  against the exact occurrence stack a row was derived from (the LF12 harvest
+  re-derives all 18 stored rows byte-identically), the estimator costs 0.005–0.029
+  xh of loop aperture, while the harvest ahead of it — dissecting a chain word fit
+  into a centered 120-anchor occurrence — costs 0.016–0.057 xh. The diagnosis of
+  2026-09-06 could only bound that step from outside; it is now attributed, and it
+  redirects the next arm from the median to the dissection.
+- **The LF12 running forms are written, and every headline is re-baselined on
+  the root that write produced.** The author put the dry-measured LF12 card
+  into production — 18 Laufform rows re-derived from the occurrences of
+  today's chain, and the `S` row deleted (decision A35: it stood at n = 2 and
+  produced no usable fit at all in the fresh harvest, so `S` composes from the
+  chart form now). Both fixture roots were then rebuilt over HTTPS and every
+  headline re-measured on them with BLAS pinned: words 0.109218 → **0.108444**,
+  pairs 0.148198 → **0.148236**, Kette dtw 0.045830 → **0.045384**, Lotse
+  0.056080 → **0.053393**, all on `eaa195aa7c84…` / `0fbde2d72b64…`. This is a
+  declared re-baseline — numbers from before the write are no longer paired
+  with these, and `--expect-root` pins the new base for every future round. The
+  Lotse is measured alongside so the duel keeps both routes on ONE root.
+- **The word mode now says how many null controls a narrow class needs.** The
+  repeat pool is `n − min_gap − REPEAT_JITTER`, so round 6 asked for six blind
+  repeats, got a reported four, and could never have carried an adoption claim
+  — `menschliche-bewertung.md` §8a carries the arithmetic and the corollary
+  that a round supporting the status quo does not need that floor at all. The
+  same round is also the first to carry null controls: twelve bit-identical
+  pairs, twelve correct "no difference" answers, which establishes that the tie
+  option is live and used where it belongs — and not, as an earlier draft of
+  this text claimed, why the LF11 round tied so often on panels that were not
+  identical. That question stays open.
+- **The trace round's five-step liturgy has one copy again, and
+  `werkzeuge.md` its budget back.** The measurement liturgy of a Tintenfolger
+  round stood twice: once in `.claude/skills/verify-trace/SKILL.md`, once as
+  five copy-paste command blocks in `docs/reference/werkzeuge.md` — and #540
+  had to write the same `--expect-root` flag into both. The doc now carries a
+  pointer instead: what the skill does, when it is invoked (**before** a round,
+  as a checklist, not looked up afterwards), and that it is the executable
+  form. What stays in `werkzeuge.md` is what a tool index is for — the five
+  entry points of `tools/tracebench` and `tools/pairlab/follow`, where their
+  flags are documented, and the invariants that hang on them. The Stand block
+  says the same in one line, because a session reads it instead of the file.
+  The section falls from 4125 to **3704** proxy tokens, two off the 3702 that
+  set its budget on 2026-09-04, so the stopgap raise #540 took —
+  `werkzeug-abschnitt` 4073 → 4538 — **is reverted to 4073 unchanged**: the
+  growth was moved out of the read path, which is what the gate asks for, and a
+  budget re-measured to the same number is the proof. The glossary's `k0eval`
+  entry and the skill's own opening paragraph now name which file holds which
+  half.
+- **The 2026-09-02 audit's register brought up to the 2026-09-05 state.** The
+  synthesis note's `Erledigungsstand` table is its one living part — the 39
+  findings and their ranked write-up stay frozen. Verified against `gh pr
+  view` and the merged commits since 2026-09-03: eleven more rows close
+  (Sperr-Doktrin #513, the campaign journal's move to `messjournal.md` #521,
+  the pairlab production-connector re-measure #527, the deploy-api trigger's
+  `app/prerender/**` include checked live, the 121 stale branches deleted, the
+  Federprobe's three stages #535/#537, the letter-detail example-word bank
+  #539, the `/tafel` CLS root cause and fix #522, the privacy wording #507,
+  `dev_ids()` reproducibility #510, the lint parking lot and `apiFetch`
+  timeout #515/#481), one moves from an open decision to measured-but-not-yet-
+  applied (the chart-form class rule and generated d-Auslauf, #530), and the
+  proof floor under the Laufform rows turns out to cover four lines today, not
+  two (#529). A new dated block lists the four post-audit A-items that came
+  out of the same work and never had a row of their own (#534, #536, #532,
+  #533, plus their immediate follow-ups #540/#541/#542/#538). Summary counts
+  recomputed: 33 done, 5 partial, 1 measured and rejected, none untouched.
+- **The one measurement the serve-image note left open, taken — and it confirms
+  the verdict.** #523 measured the API's import graph in the working venv, which
+  carries the `dev`/`test`/`viz` extras the image never sees, and named the open
+  item: run the sets inside the Cloud Run image. There is no container runtime on
+  the measuring machine and a build submission is not a measurement budget, so
+  the next honest thing was built instead — a venv shaped like the image
+  (`uv sync --frozen` with no extras, `UV_COMPILE_BYTECODE=1`, `compileall` over
+  `api`/`core`/`alembic`, the same lockfile), sets interleaved rather than
+  blocked, min of 31. `import api.main` reproduces to the millisecond (911 against
+  910), the whole trace half costs **52.7 ms of 911 ms**, and a new
+  `-X importtime` split puts it at **34.9 ms of 791 ms of self time — 4.4 %**.
+  The split also shows what the estimate never looked at: the web/DB/API frame is
+  **47.9 %** of the import, and `api.routers.eigenhand` alone (64.9 ms) costs more
+  than `scipy.ndimage` and scikit-image together. The extras turned out not to
+  matter, the conclusion stands, and nothing was moved — the round is its own
+  dated note beside the first one, because a `Befund-Journal` is superseded by a
+  new round rather than continued.
+- **The Edit/Write rule now says what it outranks.** Three delegated agents
+  in one day edited tracked files with `sed -i` and heredocs, two of them for
+  the single-token `(#NNN)` fill on a changelog fragment, because auto mode
+  hands an agent a reminder that prescribes exactly that — and it arrives
+  later in the context than `CLAUDE.md`, so it reads as the more recent
+  instruction. The rule in `CLAUDE.md` and `.github/copilot-instructions.md`
+  now states the precedence explicitly, and `.claude/guardrails.md` § "Delegated
+  agents run on Opus by default" carries the two lines every agent brief has
+  to spell out: repo files only through Edit/Write, and all `git` inside the
+  agent's own worktree — a fourth agent's `git checkout -b` in the SHARED
+  checkout moved a ref the author's own tree uses.
+- **`/open-pr` knows what "ready to merge" means since the review ruleset
+  changed.** `review_on_push` is `false` in both repos since 2026-09-03, so a
+  fix push starts no Copilot run and the absence of a `copilot-*` check on the
+  new head SHA is normal, not a reason to keep waiting. The merge-readiness
+  conditions now read: non-Copilot checks completed and green (deduped by name,
+  newest wins, so a superseded run is not read as red), a Copilot review that
+  actually exists on the PR — the head check run only says whether a round is
+  still running, since a run reaches `completed` with conclusion `cancelled`
+  and delivers nothing — and zero unresolved threads. `mergeable=UNKNOWN` is
+  GitHub still computing; a conflict (`mergeable=CONFLICTING`, in the richer
+  `mergeStateStatus` enum `DIRTY`) gets no CI at all and is reported, not
+  waited out.
+- **Commit-message and PR-body files are named after the branch.** `/open-pr`
+  now says so: the scratchpad is shared by every agent of one session, so a
+  generic `commitmsg.txt` / `prbody.md` is overwritten by a parallel agent,
+  and a later re-read commits someone else's text. The file is written and
+  consumed in the same step — it is scratch input to one command, not a
+  record.
+- **A numeric UI rule is verified against the measured result.**
+  `/verify-frontend` § 3b generalises its two a11y measurements into the rule
+  they are instances of: a floor, a minimum size or a cap is checked on the
+  page, never against the plan that was supposed to satisfy it. The case is
+  the 14 px x-height floor of PR #535, whose planner sized lines from an
+  average advance and left `/lesen/vergleichen` at 13.9 px — a rule broken by
+  the code enforcing it, visible only in the browser.
+- **Shortening a text that carries claims is now a checklist.** `/write-docs`
+  gains the claim-by-claim diff duty: shortening drops qualifiers before it
+  drops sentences, which is how the `/impressum` privacy section lost an
+  overstated retention period, a condition on the objection right and part of
+  a rights list inside an otherwise good edit. The author's own sentences stay
+  verbatim, and site copy regenerates `app/prerender/` in the same push so
+  crawlers stop being served the old claims.
+- **The Schreibtafel's „im Wort sehen" example now comes from the curated word
+  bank for 64 of 66 letters, not from a hand-written map beside it.** The
+  letter detail page (`/tafel?g=<key>`) reads the bundled offline copy of the
+  quiz bank, and that copy had been left out of the bank's 2026-08-29 gap
+  closure: it still held 42 high-frequency words, which between them never
+  contain a j, an x, a ß or 19 of the capitals. So 40 of the 66 spelled glyphs
+  had no modern bank word and 35 had none at all — the website audit's finding
+  29 — and #476 answered them from a 35-entry constant written next to the
+  bank rather than in it. The 35 curated entries the DB bank already carried
+  for exactly those letters are now copied into the bundled bank verbatim
+  (word, pinned distractor and `era` straight from `quiz_words.json` — the
+  same curation, no new source), taking it from 42 to 77 words. The example
+  words are therefore era-tagged, shared with the quiz and honest about the
+  Fugen rule again, and the offline quiz gets a wider draw as a side effect.
+  The constant keeps two entries: German writes a lowercase q only inside the
+  qu unit and a lowercase c only inside ch/ck, so their cluster word is where a
+  reader actually meets them — no bank word can do better. A test pins that
+  every spelled glyph has an example, that only those two reach the constant,
+  and that none of them has to fall back to the historic layer.
+- **The compose rate limit counts characters, not requests.** One token of
+  the narrow bucket buys one full-length composition (160 characters) and a
+  shorter text costs proportionally less, down to an eighth. The configured
+  numbers are unchanged — 60 per minute, burst 20 — but they no longer read
+  as "60 requests", because what the 2026-09-01 audit measured scales with
+  the text: the same line costs the same whether it arrives whole or in four
+  pieces. Metering per request made that untrue in the one direction that
+  matters, and the postcard showed it — a 480-character text wraps into up
+  to ~57 written lines, each its own composition because each line is its
+  own continuous pen stroke, and one page view spent more than the whole
+  burst. It now spends 3 to 7 tokens of 20 — 3 at the small step, ~7 at the
+  large one, whose short lines pay the eighth-token floor rather than their
+  length. A full-length request still costs exactly one token, and the wide
+  bucket still bounds the request count.
+- **The Lesart vocabulary's content hash covers the fold, not only the
+  words.** A word is findable only under the key it was stored with, so a
+  new look-alike pair silently strands every word it re-buckets. The fold
+  now carries a version (`core.lesarten.LESART_KEY_VERSION`) that goes into
+  the build hash — the same word list under a changed table is a new build
+  and can no longer be refused as already live — and into the build's source
+  label, so `GET /lesarten/dictionary` reports a generation bucketed by an
+  older fold as `stale`. Bumping the table without reloading is now visible
+  instead of silent: the API refuses a build from another fold outright (it
+  computes the buckets itself, so a loader running ahead of the deploy would
+  store the old ones under the new label), and the Lesart page says the
+  vocabulary is being switched over rather than calling a reading unique.
+- **`engines.node` says `>=22.22.2`, the floor the install actually applies.**
+  `.npmrc` has `engine-strict=true`, so the manifest's range is enforced at
+  install time — and jsdom wants `^22.22.2`, which made the declared `>=22` a
+  promise the tree could not keep: a Node 22.5 machine passed the manifest and
+  was then refused by the dependency, with the version buried in an
+  `EBADENGINE` line. `>=22` had in fact been understated since Vite 8
+  (`>=22.12.0`); the floor now names what `npm ci` enforces. Nothing moves for
+  the paths that build this app — `.nvmrc`, CI's `node-version: 22` and
+  `node:22-alpine` all resolve to the newest 22.x.
+- **The SPA shell is `no-store` instead of `no-cache`.** Not the sister-file
+  sync the old comment warned against, but a consequence of the nonce measured
+  against this config: `sub_filter` clears `Last-Modified` and `ETag` on any
+  response it rewrites, so the zero-byte 304 that `no-cache` was chosen for is
+  gone either way — a conditional request now answers 200 with the full 17,287
+  bytes. Same bytes as `no-store`, without its guarantee that no nonced
+  document sits in a cache.
+- **The frontend deploy smoke checks the nonce before promoting.** Ported from
+  the sibling with its two corrections already in: `--compressed`, so a
+  precompressed shell cannot sail past, and a 32-hex-digit match, so an empty
+  nonce cannot agree with empty `nonce=""` tags. The static tests can only
+  prove the config text agrees; this proves the candidate image's response
+  does.
+- **The Kette's dev-19 numbers are re-baselined on today's fixture root.** The
+  standing figures dated from 2026-08-26, three re-exports and the September
+  rectangle repair ago, which the Lotse round had already shown makes numbers
+  across that boundary incomparable. A fresh run of the unchanged v5 follower
+  puts the Kette at dtw 0.045830 median · p90 0.094197 · aiou 0.7694 · soll
+  distance 76, so both duel routes are finally measured on one root — the
+  Kette still leads the Lotse (0.056080). The formulation did not move; the
+  root did.
+- **The word bench can run either arm of the class rule** —
+  `--apex-handover` / `--stem-depart`, on `--exit-trim`'s opt-in pattern, each
+  naming itself in the header and the JSON so a rung can never file itself
+  under the baseline's name.
+- **pairlab measures the production Übergang again, not a copy of it.** The
+  join dissection used to regenerate connectors with a hand-written mirror of
+  `core.compose`'s join block that had been frozen since 2026-07-11, while the
+  real `_connector_centerline` was rebuilt three times and grew garland, fork
+  and Absatz branches. It now records `core.compose`'s own call during the
+  composition and replays it at the independently fitted placement
+  (`tools/pairlab/prodconn.py`), so the dissection carries no join grammar of
+  its own any more and the next rebuild in `core/` reaches it on its next run;
+  the 2026-07-11 copy stays in `tools/pairlab/analyze.py` only as the chain
+  solver's start point and as the reference the divergence is measured against.
+  On the frozen Sütterlin sets the two curves differed on 89 of 248 joins
+  (median 0.056 xh, capital-restart joins 1.04 xh), and the production
+  connector sits closer to the plate — `gen_chamfer` median 0.0434 → 0.0392.
+  Report-only: no headline, no ruler and no composed geometry moves, and the
+  chain solver keeps its frozen initialisation on purpose.
+- **`docs/index.md` is a map again.** Exactly one row per `.md` file under
+  `docs/` — 59 rows for 59 files, checkable against the tree — with its
+  purpose and when to open it, and nothing repeated from the docs themselves:
+  12 466 tokens down to 4 139. The lifecycle vocabulary and the table of
+  Nachzieh-Pflichten moved into the new `docs/dokument-status.md`, so the
+  starting page is not also the maintenance manual. Together with the short
+  glossary the mandatory reading list falls from 110 997 to 53 865 tokens.
+- **`/tafel` holds its three sections open while they load, instead of showing
+  a spinner.** The route's whole measured layout shift was one moment: until
+  `/sources` answered, the page was a centred „lade Vorlage …" exactly one
+  viewport tall, so the footer stood inside the viewport — and when the three
+  script sections mounted at once, the document went to 3132 px (mobile) /
+  4494 px (desktop) and pushed the footer out. The page now draws its own
+  header and its three sections at their finished height from the first paint:
+  the real script names and Feder captions (both fixed copy, so they never
+  move in), a box the size of the state chip, each plate at its own aspect
+  ratio, and the provenance card. Measured the way the shift was measured for
+  #517 — real Chrome over CDP, Slow 4G + 4× CPU, cache off, three runs per
+  viewport — CLS falls from 0.0969 to 0.0007 on mobile and from 0.1125 to
+  0.0004 on desktop, and what is left is the site header's own webfont swap,
+  which the old page had too. The reserved page is 41 px (mobile) / 59 px
+  (desktop) short of the finished one, all of it the Original/Geschrieben
+  toggle on the one written script, which is below the fold on both. The
+  shimmer honours `prefers-reduced-motion` by not running at all.
+- **What the scientific stack actually costs the API's process start, measured.**
+  The 2026-09-02 audit proposed splitting `core/pipeline.py` so `/write` would
+  stop dragging scipy, scikit-image and the rest into every start, and put the
+  saving at „another ~0.5–0.8 s". The observation holds — all five heavy package
+  roots stand in the process after `import api.main` (1540 modules, 637 of them
+  from numpy, scipy, scikit-image, shapely and Pillow), and the five
+  function-local imports the repo has keep none of those roots out, because
+  every root also has a module-level path. The estimate does not hold: the
+  render path needs `scipy.interpolate` and `shapely` itself
+  (`core/template.py` splines the anchors and unions the silhouette), and
+  importing `scipy.interpolate` already brings 355 of scipy's 375 modules.
+  Min-of-15 runs with a warm bytecode cache put the trace-only third-party
+  extras at **8 ms** and the whole trace half at **46 ms** of a 910 ms import —
+  5 % of the import, all of it measured locally, so what it becomes inside the
+  container is named as the one open measurement rather than asserted.
+  `docs/notes/` carries the sets verbatim, the compressed package sizes, and
+  both candidate remedies with their price; no import was moved.
+- **The campaign journal is its own document.** §14 of
+  `docs/reference/qualitaetsmetrik.md` — 7 366 lines, two thirds of the file
+  and the single largest thing an AI session had to load to answer a question
+  about the metric — moved verbatim into `docs/reference/messjournal.md`, with
+  `docs/reference/messjournal-archiv.md` waiting for the entries whose arm is
+  finished. The move is provably pure: sorting the lines of the old file and of
+  the new ones gives the same multiset once the 93 lines of new prose are
+  subtracted, so no entry changed a word and all 83 anchors are unchanged. The
+  section keeps the number **14** because its entries are cited as „§14
+  «Titel»“ about 350 times across the repo; a one-off script rewrote the 120
+  citations that name the file, leaving `CHANGELOG.md` and the two dated audit
+  notes of 2026-09-02 alone as historical records. `tools.docs_register` reads
+  the journal from its new home, accepts a register row that links into the
+  archive page, and keeps taking the headline pair from the metric document's
+  status blockquote, which is still the one place the current headlines stand.
+- **Dependencies:** 22 Dependabot PRs and one bump by hand. The python-minor
+  group of December (#703) takes `fastapi` 0.141.1 → 0.165.2, `pydantic` 2.14.4,
+  `numpy` 2.5.5, `shapely` 2.2.0, `asyncpg` 0.32.0, `alembic` 1.20.1, `httpx`
+  0.29.0 and `pytest` 9.2.0; `anyio` 4.14.2 (#614), `urllib3` 2.8.0 (#666),
+  `pyjwt` 2.15.0 (#667) and `ruff` 0.17.8 (#725) came on their own. In `app/`
+  `react` goes 19.2.8 → 19.3.1 (#603, #686), `react-router-dom` to 7.18.8
+  (#724), `@mui/material` to 9.6.0 (#670), `vite` to 8.4.4 and `eslint` to
+  10.17.0 (both #726), and `brace-expansion` to 1.1.22 (#691). Three major
+  versions: `vitest` 4.1.11 → 5.0.0 with its coverage provider, by hand because
+  the pair cannot move one half at a time (#579; 5.1.2 since #702), `jsdom`
+  30.0.1 → 31.2.0 (#706; 31.3.0 since #726), and the `setup-uv` action 7.6.0 →
+  10.0.1 (#570; 10.4.2 since #671). Pillow 13, ruff 0.17.6 and the lock refresh
+  of eight packages have entries of their own.
+
+### Removed
+
+- **The Plausible bot site is retired.** `track_bot_fetch`,
+  `track_asset_fetch`, `classify_asset`, `visitor_ip`, the settings
+  `plausible_bots_domain` and `bot_analytics` and the whole Plausible sender
+  in `api/analytics.py` are gone; the module keeps only `AI_AGENTS`. The site
+  `bots.kurrentschrift.ink` saw almost nothing (18 events in 14 days), got
+  the crawler's address and, through `asset_fetch.key`, the word a crawler
+  asked to see written. Its history is given up without an export (owner,
+  2026-12-19); deleting the site itself is the owner's step S10.
+- **The `page_not_found` event.** A 404 is now a pageview under the address
+  that was asked for, which Plausible lists like any page.
+- **The Eigenhand page no longer mints the first hand from a typed id.** The
+  hand field was free text while no hand existed and seeded itself with an
+  invented default, so printing a Bogen under that id created the hand. Both
+  go with the scope: the field is now a picker over the hands the server
+  knows. Creating the first hand of a script is `tools.eigenhand.setup`, which
+  writes the server record — the page names that command where it used to
+  point at its own printer.
+- **The inline-script hash machinery, with the hashes it protected.**
+  `tests/test_csp_policy.py` no longer carries the HTML tokenizer that
+  recomputed the two sha256 values from `app/index.html`; five checks on the
+  nonce path take its place, including the one that refuses any drift between
+  the header's variable and the stamp's.
+
+### Fixed
+
+- **Skills no longer pass a check that did not run.** The licence audit names a
+  shallow clone, where its history checks see nothing, and `/verify-core` and
+  `/optimize-glyphs` report a missing fixture root as „not run". `/verify-core`
+  also expects a slant of 90° for an upright stroke, not 0°.
+- **The snapshot runbook names what a snapshot leaves out:** the paths drawn by
+  hand in `eigenhand_strips.pfade`, and the two commands that file them.
+- **A single probe that times out no longer ends the daily bot check
+  unnamed.** GitHub runs a step with `bash -e`, so a failed `curl` in an
+  assignment stopped the run on the spot: no error line said which probe it
+  was, and every later check was left out.
+- **A sixth quick click on the wordmark no longer throws you out of admin
+  again.** Five quick clicks on the public wordmark open /admin, but the fifth
+  reset the count, and the admin header's own wordmark leads home, so a sixth
+  click in the same burst landed straight back on the landing page. The count
+  now lives in one place shared by both headers (`components/HeaderBar/
+  wordmarkTaps.ts`), is never reset on the fifth click and lapses on its own
+  after 800 ms, and the admin wordmark ignores clicks that belong to the
+  running burst. The sibling repo fixed the same slip on its /debug gesture.
+- **The machine-read shutdown does no I/O of its own.** Lines still queued
+  after the writer thread ended are counted as dropped instead of written on
+  the lifespan thread, where a blocked stdout would have bypassed the 2 s
+  stop budget and kept the DB from closing; the thread itself still writes
+  everything queued before it ends, and a raising drop report no longer ends
+  it early. How many lines were left unwritten is logged once by the
+  lifespan, after the DB is closed.
+- **The statistics plan states nginx's hop rule and the wrong-secret case
+  correctly.** nginx writes every hop, not only failed ones; with a wrong hop
+  secret nginx's row stays `live` and only the API's is `synthetic`; the
+  deploy-transition doubles and the percent-encoded-path mismatch are named
+  as accepted residuals.
+- **A machine-read line never blocks a request.** The API no longer writes
+  and flushes the line to stdout on the event loop: `api/machine_reads.py`
+  puts it into a bounded queue (10 000 lines, non-blocking) and a writer
+  thread started in the app's lifespan writes it. A full queue (or no writer
+  thread) drops the line and counts it, with no logging on the request's
+  thread; the writer thread reports drops at most once a minute. A failing
+  stdout or a raising handler is counted and warned about, and the thread
+  survives it. Shutdown waits at most 2 s for the queue, logs nothing on
+  that path, and stops the writer and closes the DB also when the lifespan
+  ends with an exception. The apex Worker also deletes `X-Hop-Id` (takes
+  effect with its next deploy; harmless until then, the proof is already
+  deleted).
+- **A proven hop on the raw origin is `synthetic`.** `source_of` checks the
+  `*.run.app` host before it believes the hop's `X-Prerender-Source`.
+- **Every crawler hop counts once, with the status the crawler got.** nginx
+  now writes every hop it proxies — a 504 after its read timeout, an
+  abandoned 499, a retry, a refusal by the API zone's edge — and sends its
+  `$request_id` as `X-Hop-Id`; the API takes it as the `line_id` of its own
+  line of a proven hop, and the base view keeps nginx's row of a shared id.
+  The `X-Machine-Read` acknowledgement between the two is removed: with
+  nginx writing every hop it had nothing left to decide.
+- **The route-name test checks every public route.** It walked only the
+  routes FastAPI had inlined, not the included routers it keeps as wrappers.
+- **Stale docs after the machine-read lines.** The docs index status, the
+  glossary's „Pfad-Form", and the passages in `frontend-stack.md` and
+  `infra/cloudflare/README.md` that still spoke of a crawler Plausible event
+  or of hop headers nothing reads.
+- **API redirects stay on https.** TLS ends at Cloud Run's front end and
+  uvicorn trusts `X-Forwarded-Proto` only from loopback, so
+  `https://api.kurrentschrift.ink/styles/` answered 307 to
+  `http://api.kurrentschrift.ink/styles` — one plain-HTTP hop for every client
+  that followed it, and for a 307 the admin header along with it. A scope
+  wrapper, taken from anyplot, now takes only the scheme from the header; the
+  client address keeps coming from the trusted headers as before.
+- **A route that fails now shows a German page inside the site, not a bare
+  sheet with an English exception.** `RouteError` rendered a chromeless page —
+  no header, no `<main>`, no footer with the Impressum link, an `h5` instead of
+  an `h1`, one sentence promising that a reload would fix every error, and the
+  raw exception printed under it in production. It now sits in `PublicLayout`
+  like the 404, with a `PageHeader` title, a reload button and a way to the
+  start page, and two texts: a stale chunk after a deploy (a reload is the fix)
+  and an unexpected error (a reload is only worth a try). The exception goes to
+  the console only, where React and React Router already log it; the tab
+  title and the `noindex` come from a new `seo.routeError` entry; and if the
+  chrome itself throws, the same message falls back to bare paper instead of
+  emptying the tab. The workbench gets its own surface, `AdminRouteError`, as
+  the `errorElement` of a pathless route inside the admin layout: a failing
+  view keeps the header, the Scope-Leiste and everything the providers had
+  loaded, where the root boundary used to unmount the whole admin.
+- **The automatic reload after a stale chunk heals the tab again after the
+  next deploy.** The guard stored a "spent" flag in `sessionStorage` that
+  nothing removed, so after one deploy-time reload an open tab never healed
+  itself again for the rest of its session (reproduced on the live site). The
+  flag now names the address it was spent on: a second failure at that address
+  is the loop the guard exists for and gets the manual page, a failure anywhere
+  else gets a reload of its own, and a route that renders at another address
+  ends the episode (`routes/staleChunk.ts`, released by
+  `routes/ReleaseReloadGuard.tsx` from `RootBoundary` and, because the
+  workbench catches below the root, from the workbench's own route layer, so a
+  view that fails never counts as rendered). The
+  success path never releases the address it reloaded for, because the admin
+  layout commits its boot screen before it asks for a view's chunk — releasing
+  there would re-arm the loop in every reloaded document. The fail-closed branch
+  stays and widens: without `sessionStorage`, or when the record does not
+  stick, no automatic reload happens at all.
+- **The back-to-top button no longer covers the footer links at the end of a
+  page.** On /schriftkunde, /lesen/vergleichen and /impressum it floated in the
+  corner where `PublicFooter` ends its link row: measured on the live site at
+  390×844 it covered 40 of the Impressum link's 73 px, centre included, so a tap
+  on the legally required link scrolled the page up instead, and a partial
+  overlap lasted up to about 1304 px of viewport width. A new hook,
+  `useFooterLift` (ported from anyplot's hook of the same name), measures how far
+  the footer reaches into the viewport, and the button rises by that much, less
+  the safe-area inset the footer already carries — so it keeps its 16 px above
+  the footer's hairline at every width, on a notched phone too. Unlike
+  anyplot's, it has no width cut-off, because this footer's link row ends in the
+  button's corner at every width, and no transition: the button tracks the
+  footer like a sticky element, so a fast scroll cannot slide the links under
+  it. Pinned by `useFooterLift.test.tsx` and the first `BackToTop.test.tsx`.
+- **`npm run touch-targets` now checks the end of every page as well.** Its
+  sweep probes each target in one synchronous run, before a layer that appears
+  on scroll is visible, so it reported all 45 targets of those three pages green
+  while the button covered the link. A second pass now scrolls every screen
+  state to its end, lets scroll-triggered layers settle and asks
+  `elementFromPoint`, over a 3×3 grid of each target on screen (plus the edges of
+  its 44 px square where it owes the floor), whether a `position: fixed` layer
+  answers; links in running prose count here too. Against the live site it fails
+  the three pages at 390 and 1024 px; against this change every public route
+  passes at 390 px, and the three pages pass at 768, 1024 and 1440 px as well.
+- **A rate-limited read now waits at least as long as the API asks instead of
+  failing the page.** The API's rate limiter answers 429 with an honest
+  `Retry-After`, but the site's client never retried a 429 and could not even
+  read the header: the public pages call the `api.` host cross-origin, and the
+  API exposed only `ETag` to them. On the Federprobe that cost the whole text,
+  because a wrapped text is composed line by line under one `Promise.all`, so
+  one refused line failed every line. `apiFetch` now retries a 429 the way it
+  rides out a cold start, and `Retry-After` (seconds or an HTTP date, capped
+  at 8 s) is a floor under its own backoff rather than a shortcut past it:
+  the limiter promises its next token to one request, and a page with twenty
+  lines in flight shares that refill with itself. Every wait gets up to 20 %
+  jitter, so calls that failed together do not come back in lockstep. Retries
+  stay opt-in per call, are now ignored for every method but GET and HEAD,
+  and never repeat a call its caller aborted, not even during the wait. The
+  Lesart lookup on `/lesen/vergleichen` gets the three retries the other
+  public reads already had, and the API lists `Retry-After` in its exposed
+  CORS headers. The idea comes from anyplot's client
+  ([anyplot#12174](https://github.com/MarkusNeusinger/anyplot/pull/12174));
+  the per-attempt deadline that kurrentschrift's client already had stays.
+- **A non-ASCII admin token or origin secret is refused, not a server error.**
+  A header value reaches the API latin-1-decoded, and `secrets.compare_digest`
+  raises on a `str` holding a character above U+007F, so one byte >= 0x80 in
+  `X-Admin-Token` or `X-Origin-Secret` turned the cheap 401 or 403 into an
+  unhandled 500 with a traceback in the log — `/health`, which reports the
+  origin gate's verdict, included. The three compares now run on UTF-8 bytes
+  through one comparator, `api/secret_compare.py`, ported from anyplot: a 401, a
+  403 and a `mismatch`. The admin gate still answers an unset token with its
+  fail-closed 503 before it compares anything.
+- **A red lint step no longer hides the test suite.** In the CI job „Backend
+  (ruff + pytest)" the format check and pytest now run whenever the
+  dependencies installed, whatever `ruff check` found, and any red step still
+  fails the job. Before, a lint failure skipped the suite, so the fourteen
+  other updates in #687 never reached a test in CI.
+- **A Stand block dated with an impossible day no longer crashes the docs
+  gate.** A head such as `**Status (2026-02-30): lebend.**` matched the status
+  pattern and then raised an uncaught `ValueError` inside `check`. It is now
+  reported as a problem of the Stand block's form, on the PR that writes it —
+  the weekly check counts from that date and would otherwise drop the doc
+  without a word.
+- **A first hold-out draw now refuses when it cannot look at the archive.**
+  `training_set --draw` read „no archive configured" the same as „no draw
+  filed". On 2026-09-24 this checkout's Kartei was of 2026-09-09 while the
+  draw of 2026-09-21 sat only in the archive, so a plain `--draw` with no
+  archive configured would have made a second, different split of a
+  create-once artefact. The draw now needs an archive root that exists
+  (`--archive`, or `KURRENTSCHRIFT_ARCHIVE` exported or set in the checkout's
+  `.env`). A hand the archive does not know yet still draws, because that
+  answer comes from looking.
+- **The admin-redesign plan no longer says Phase 2 has two PRs open.**
+  `docs/proposals/admin-redesign.md` said "geliefert bis auf zwei PRs" in its
+  status blockquote and its §15 Stand, "Elf der dreizehn" in §14 step 9 and
+  "Elf sind gemergt, zwei offen" above the second §15.6 table, while the same
+  paragraphs said all thirteen had merged: #649 and #650 landed before #648,
+  which booked the wave. All four places now say thirteen, each with a dated
+  note on what it said before. The one open item is the calibration ROUND of
+  PR 13. The plan had tied it to the first hand-drawn Bahn; it now states
+  the code's rule, which is at least 30 boxes measured under format 2. Today
+  only the follower measures, so a follower run is the only way to get
+  there. A Bahn drawn by hand stays grey ("von Hand gezeichnet") while it is
+  unmeasured, because `pfad --messen` (V21) is not built. Whether a
+  hand-drawn Bahn belongs in the round once it is measured is new open
+  question 34 in §15.7: `menschliche-bewertung.md` §8b names the follower's
+  Bahn as the round's subject, and the calibration filter asks only whether
+  a box was measured. §15.5 item 13
+  now says that every script opens on its one hand, because `mn-kurrent` and
+  `mn-offenbacher` exist as setups since 2026-09-23. The S9 scenario gets a
+  dated note to the same effect. Two unreleased changelog fragments carried
+  the same stale counts and are corrected in place.
+- **The plan no longer lists the hold-out draw as still to come.** §15.7
+  item 32 named drawing the two hold-out sets as an author step ahead of the
+  first Bahn, but the draw for `mn-suetterlin` was made on 2026-09-21: key
+  `mn-suetterlin-2026-09-21`, over 265 strips, practice 160 ·
+  holdout-follower 49 · holdout-release 56, filed in the private archive.
+  The item now says so in a dated note, and so do the status blockquote,
+  §15.3 and `docs/index.md`. The note also records why the plan missed it:
+  the local data root still held the Kartei of 2026-09-09. Its second reason,
+  that the eigenhand tools do not load `.env`, was wrong: they see the archive
+  wherever `--archive` or `KURRENTSCHRIFT_ARCHIVE` (exported, or set in the
+  checkout's `.env`) names it. Without either, a local `training_set --draw`
+  would have missed the draw and allowed a second one. The note also names the
+  next sheet generated in the admin, the first to carry the pinned reference
+  words `S0182`–`S0188`, as `B0005`, because `B0002`–`B0004` were printed on
+  2026-09-08 and are still out. Which strip lies in which set is written
+  nowhere, so the author stays blind to it.
+- **Admin copy that still promised what has shipped.** The strip editor's
+  "no letter boundaries" line said the Zuordner "kommt später", but
+  `tools.eigenhand.pfad --spans` exists since #650, so the line now names the
+  command. The Statistik view said the Tintentreue distribution "braucht die
+  referenzfreie Ampel (Phase 2)", but the Ampel exists. The line now says
+  where the per-box verdict is shown and that the hand-wide count is what is
+  not built yet. The Rohzahlen hint said the Ampel would judge "später … an
+  derselben Stelle", and now says where it judges today: in the list under
+  "Nachfahren" and on the word crops of a filtered gallery. The whole-strip
+  tile shows the same hint and has no Ampel, and the hint says so.
+- **Lifts are called dotted, as they are drawn.** The Bewegung legend and two
+  layer hints called the Absetzer "gestrichelt", while `liftConnector` draws
+  them with `strokeStyle.dotted`. A legend that names the wrong stroke style
+  fails the reader the Strichart rule is for.
+- **The join detail spells its letters as glyphs.** The page's h1 and the
+  browser tab read "Übergang longs → t" while the pickers beside them showed
+  ſ. One function, `joinSubject`, now spells both from the glyph registry
+  ("Übergang ſ → t"), and the two "Buchstabe …" buttons under the join do the
+  same.
+- **`/admin/edit/<key>` keeps its letter.** The retired chart-editor address
+  redirected to the Buchstaben overview and dropped the subject. It now opens
+  `/admin/buchstaben?g=<key>`, and the view's own reader still sends an
+  unknown key to the overview.
+- **The commonest words of the language were missing from the strip plan.**
+  Of the 50 most frequent German words, 28 were in the Wortvorrat, 13 were
+  planned at all, and exactly one stood in the first 40 strips; of the 300
+  most frequent, 169 were missing from the pool entirely. The cause was the
+  builder: both phases measure a word by the joins it carries, and joins grow
+  with word length, so `Schwindsucht` beat `ist` every round. A new phase A0
+  lifts every word class to a floor it is owed, and it runs FIRST — phase A
+  can consume a whole wave by itself, so a floor queued behind it starves in
+  exactly the waves that matter — bounded to a third of a wave so the even
+  build-out survives. The head of the print queue drops from 7.0 to 5.0
+  letters per word.
+- **Five claims the code PRs could not correct, because the wave reserved
+  this file for the docs PR.** §7.2 still called the strip surface "der
+  Filter ‚Nachfahren'" in its own Flächen line; no V-row said that
+  `?reiter=streifen` opens on the LIST and that the gallery is the
+  `?ansicht=galerie` opt-in (V14 now says it, and names why the flip back is
+  not a one-line constant); V20 and §6.4 described the write path more
+  narrowly than it was built — the token hashes `{format, pfade}` rather
+  than `pfade` alone, the ladder is 428 · 412 · 409, `If-Match: *` is
+  refused while a weak validator of the same digest is accepted, a row lock
+  covers the short window inside one request, and `displaced_authored`
+  deliberately does not apply on the per-box path; §6.4 and §6.7 did not
+  record that the editor needs the box's NOMINAL ruling from the API
+  (`nominal_baseline_row` + `nominal_xh_px` — a box whose follower gave up
+  carries no registration at all and would otherwise have no frame); and
+  §6.4 still had the Absetzer target as `body_runs_expected` + Markenzüge,
+  while it counts BODY runs only.
+- **`docs/proposals/eigenhand-erfassung.md` §7.5 still described the
+  Streifen-Pfad as format 1 only.** It now carries the two-release lockstep,
+  the three real schema changes of format 2 (skip entries, span provenance,
+  the field-level authored guard), the content rule enforced in both
+  directions, `format` having become mandatory on the write path, and the
+  fact that the surface which writes an `authored` box exists. The
+  field-level protection of hand-corrected letter boundaries is no longer
+  written as future work.
+- **`CLAUDE.md` and `.github/copilot-instructions.md` still said the
+  measurement journal carries 132 dated entries.** It carries 134.
+- **Five ways a hand-drawn Bahn could have been lost or falsified, each with
+  the test that catches it.** The editor's canvas now appears only once THIS
+  box's protected crop is under it — never while the blob is in flight, never
+  after it failed, and never over the previous box's picture, because a Bahn
+  drawn on the wrong ink looks exactly like one drawn on the right ink. A
+  failed background re-read of the hand's boxes no longer clears them: it used
+  to take the Nachfahr-Liste's error branch, which unmounted the open editor
+  past its own discard guard and deleted whatever was drawn on it. A pen-down
+  that never moves no longer marks the surface changed — the canvas drops that
+  tap again, and saving one would have rewritten an untouched follower Bahn as
+  the author's own and dropped the sensors measured on it. The letter
+  boundaries are kept or given up by the IDENTITY of the run they sit on
+  instead of its sample count, so undoing a run and drawing a replacement with
+  as many samples no longer resends the old — possibly hand-corrected —
+  boundaries against unrelated geometry, while an Anpassen drag still keeps
+  them. And the gallery's Ampel re-reads on the same token as the strip
+  listing, so a saved Fleckenmaske no longer leaves the tiles showing the
+  pre-save Tintentreue.
+- **A skipped word box is no longer described as a missed measurement.** The
+  Tintentreue read a Skip-Eintrag's sensors like any other box's, so a box whose
+  entry states outright that there is no path came back grey as „unvollständig
+  gemessen" — a sentence about a measurement nobody owed, and a re-merge of the
+  four situations author decision C had just split apart. It now answers
+  „übersprungen: unautoriert / aufgegeben / keine Bogen-Geometrie / nicht
+  gewählt / ohne Angabe", read BEFORE any sensor. That also closes the latent
+  half of it: `meta` is a free blob a skip carries through untouched, so a
+  follower that one day records why it gave up would have handed the light a
+  full diagnosis block on a box with no Bahn — and an all-green one would have
+  called a path that does not exist the best kind there is, taken it off the
+  work list and counted it in „3 von 4 Kästen folgen".
+- **The soft ink is back: `color="text.secondary"` was inert under MUI 9.**
+  `Typography` resolves its `color` prop through theme variants only — the
+  simple palette keys and the camel-case text keys
+  `textPrimary`/`textSecondary`/`textDisabled`. A dotted path matched no
+  variant and was silently swallowed, so 164 call sites across `app/src`
+  stood in full ink instead of the colour the theme intends for them —
+  visible on every admin page, in the quiz, on the 404 page and in the boot
+  screen. Neither the type check nor `propTypes` catches it (the prop ends in
+  `| (string & {})`), so `app/src/theme/paletteProp.guard.test.ts` now stands
+  in the way: it reads the sources and rejects a dotted path on every
+  component that resolves its colour through variants.
+- **Ochre is a mark colour, not a text colour.** The eight sites that wanted
+  `warning.main` or `success.main` as a text colour were inert for the same
+  reason — and would not have been worth it as text either: `#cc7722` reaches
+  3.37:1 on white, enough for a dot or a bar, too little for a caption. The
+  warning lines stay ink and carry their meaning in words, the success lines
+  take `paper.viridianText` (5.85:1), and the penalty bar beside them still
+  carries severity as a graphic. The rule is written down in
+  `docs/concepts/design-system.md` §2.
+- **The status dot in the letter grid carried its state in colour alone.**
+  Green against orange at 7 px is the same grey to a deuteranope. „Canonical"
+  is now a filled disc and „nur Bbox" a hollow ring of the same size — shape
+  carries, colour confirms. The open case in design-system.md §9.4 stays open
+  as an author decision: the grid is read daily, and the old two-colour dot
+  is one line away.
+- **Four controls under the 44 px floor, found by the first admin run:** the
+  gallery card's „Öffnen" (64 × 32.5, twenty per page), „Laufform
+  überschreiben" in the letter detail (163 × 32.5), „Erneut versuchen" on the
+  boot-error screen (125.6 × 36.5, in both shells) and „Seite neu laden" on
+  the route-error screen (112 × 36.5). The last two are the same blind spot:
+  a route run measures only the states a route reaches by itself, and no
+  route reaches its own error screen — where each is the ONLY control.
+- **The technical message of an error stood at 13 px**, under the caption
+  floor of 14 — both the expandable summary and the raw line beneath it.
+- **The prerendered crawler pages declared no icon.** A crawler never
+  receives `index.html`, so its only icon candidate was the `/favicon.ico`
+  fallback. `prerender.ts` now emits the same three icon links as the SPA
+  shell, absolute, on all eleven pages.
+- **The Eigenhand gallery's Lupe could not be reached by keyboard.** The opener
+  was an `<img onClick>` with no role, no `tabIndex` and no key handling; it
+  escaped the ESLint rule only because the JSX element is called `Box`. It is a
+  `ButtonBase` with its own name now („S0001 · F01 groß ansehen") that opens on
+  Enter — driven and confirmed in the browser. The same for the Auftragskorb
+  row, which was a `<p role="link">` with a hand-rolled Enter/Space handler.
+- **Touch targets under the 44 px floor in the workbench.** „Buchstabe wählen",
+  the ‹ › step and the letter chip in the header, the four `?reiter=` switches
+  and the strip zoom group of the Eigenhand page, the ~90 coverage cells, the
+  buttons of the basket drawer, the chart toolbar, the actions of every view and
+  panel head, and the chips that navigate from a word to its letters and joins
+  all grow to the floor — grown, not overlaid, because they stand close
+  together. Measured with one instrument over seven admin states (the four
+  routes plus the three detail views), on synthetic material: 87 shortfalls
+  before, none after, identical at 1440, 1024 and 390 px wide. `type-floor` over
+  the same routes goes from four to none.
+- **`touch-targets` measured the wrong element on an input field.** MUI renders
+  a select as a combobox `div` plus an invisible `<input>` that exists only so
+  the control submits with a form; the script measured that 21 px shim instead
+  of the 44 px field root. A field is measured at the FIELD now — the same
+  thought that already measured a control wrapped in a `<label>` at its label. A
+  field root under the floor still fails. The change accounts for exactly two of
+  the shortfalls above, which is why the before number was re-taken with the
+  corrected script rather than quoted from the old one.
+- **„Alle Kombinationen ansehen" no longer drops the letter it was asked
+  about.** The button navigated to `/admin/uebergaenge?l=a`, a half-given pair
+  was read as no focus at all, and the matrix opened on whatever authored
+  letter came first — so the one question the button exists for was answered
+  about a different letter. The anchor is the URL's `l=` now, the way back out
+  of a join keeps it, and the matrix's own letter bar writes it.
+- **Opening a join or a word no longer wipes the rest of the query string.**
+  Both views rewrote the whole query on every focus change, which is how an
+  overview's filter, sort and page were gone the moment a subject was opened
+  and back again. They merge now, exactly as the Buchstaben view already does.
+- **A failed override read no longer reports every combination as
+  „generiert".** The matrix answered an admin-gated 401 with an empty list of
+  stored overrides, which every cell then stated as a fact about the library.
+  It stays unknown instead, and the grid says so once above itself.
+- **Saving a Bahn keeps the list you came from.** The save re-named the
+  specimen in the URL through the clean link builder, which writes `w` and `s`
+  and nothing else — so the filter, the status, the tab, the page and the
+  scope's `h=` were dropped by the one navigation that had not been converted
+  to a merge. „Alle Wortproben" lands on the list as it was left again.
+- **„Schlechteste zuerst" now means it, or leaves.** The ranking a score sweep
+  pays for survives opening a word and coming back, because the measurements
+  live above the overview that is unmounted on the way in. Where there is
+  nothing to rank by — after „Neu laden", in a tab that was never swept, on a
+  pasted link, after a sweep in which every request failed — the sort leaves
+  the URL instead of standing there next to a disabled button and a list in
+  the plate's own order.
+- **No invented hand id any more.** The Eigenhand page defaulted to
+  `` `mn-${styles[1] ?? 'suetterlin'}` `` — one writer's prefix plus a
+  position in the styles array, an id no read had ever returned. A script
+  without a written hand now says so.
+- **„No hand" is no longer said about hands nobody read.** The two reads
+  behind the picker are admin-gated and a 401 is not retried, so a silent
+  failure used to leave an empty field and „noch keine Hand erfasst" standing
+  as claims about data that never arrived. Until they answer, the bar's Hand
+  field stays blank; when they fail, the Eigenhand page says why.
+- **Opening a letter no longer wipes the rest of the query string.** The
+  Buchstaben view rewrote the whole query on every focus change, which is why
+  the overview's sort was gone the moment a letter was opened and back again.
+  It merges now, and „Alle Buchstaben" returns to the list as it was left.
+- **„Ohne Laufform" is read from the stored template rows instead of from a
+  failed render.** The card wall discovered a missing running form by drawing
+  variant 100 and catching the „not available" answer, which a list without
+  images cannot do; the admin context now derives the set of letters that have
+  one from the template read it already made — and the Laufform apply re-reads
+  it, because a set can go stale where a per-render probe could not.
+- **The admin's overlay colours were unreadable twice over.** The pen-path green
+  reached only 2.71:1 on the white work surfaces it is drawn on, and over plate
+  ink it met the engine's red in a pair no reader with a red-green deficiency can
+  separate; a second such pair sat inside the token map, where the aggregate
+  sketch drew vermilion against dark green. Both are gone: the traced line is one
+  blue on both grounds, and the engine keeps the red and is dashed where it lies
+  over a crop. Visibly recoloured: the letter sketches, the lens statistics, the
+  letter and word comparisons and the join view — the traced median turns from
+  dark green to blue, and on the letter sketches the Laufform reference moves
+  from red to Ocker and from a dashed to a dotted stroke, because it has a name
+  of its own now (`current`) instead of borrowing the selection colour, and
+  because the 4:3 dash is the engine layer's signature. Seven files had the hexes
+  hard-wired, including the tracebench figures, which now agree with the admin on
+  the engine.
+- **The word detail shows a Wortprobe that carries no trace yet.** The detail
+  of `/admin/woerter` built its list from the stored `word_instances`, so a
+  sample the harvest never traced answered the overview's own deep link into
+  it with „keine nachgefahrene Wortprobe" — no crop, no occurrence boxes, no
+  way into the editor, in the one place where that tracing is done. The list
+  is now built from the plate's word SAMPLES, each paired with its stored
+  trace where one exists, and the spine card draws the trace-only parts (pen
+  path, Herkunft, fit chips, Abstandsprofil) only where there is a trace
+  instead of vanishing with it. A sample from another writer's plate (Abb. 22)
+  says so on its own chip and is counted under its own name, never into this
+  hand's numbers and never offered the editor — it stands as context, which is
+  all it may ever be. An Abb.-20 pair drill of the same two letters stays in
+  the Übergänge view unless it already carries a trace.
+- **Dropdown options meet the touch floor above the phone breakpoint.** MUI's
+  own 48px minimum for a menu option stops at `sm`, which left the admin's
+  selects at about 42px on a tablet — under the binding 44px of
+  design-system.md §9.3, on the device most likely to be touched. The floor
+  now sits in the theme, so every select inherits it.
+- **A hand-drawn Streifen-Pfad could be deleted by a follower run.** The write
+  path is a FULL replacement, so once the author draws a pen path himself, a
+  later `tools.eigenhand.pfad` run took it away in two ways — by answering the
+  box with a followed path, and by simply leaving the box out. No hand-drawn
+  path exists yet — the rule ships before the first one can be lost, because it
+  cannot be retrofitted afterwards. Now a stored box
+  whose `verfahren` is `authored` is ground truth: `PUT
+  /eigenhand/strips/{hand}/{strip}/{fassung}/pfade` refuses the WHOLE push with
+  409 before anything is committed. Whole and not per box, unlike the plate
+  twin `PUT /word-instances`, because this answer has no `skipped` channel and
+  a silent skip would leave the operator believing the run had been stored as
+  followed. Authored over authored passes — that is the author correcting his
+  own trace, and it is what keeps a drawing surface possible later.
+- **`tools.eigenhand.pfad` merges around a hand-drawn path instead of
+  provoking the refusal.** A whole-row re-follow would otherwise fail over the
+  one word the author drew himself, so the run keeps that box's stored path and
+  drops its own result for it, saying so on the way. `--replace-authored` (the
+  query parameter `?replace_authored=true`) is the only way to hand a drawing
+  over, and deliberately not a button in the workbench: no browser code sends
+  that parameter, so giving up hand work stays an explicit act at the keyboard.
+- **The admin detail pages no longer scroll sideways.** The workbench header
+  hid its plain-text `h1` with a hand-rolled style object, and inside MUI's
+  `sx` a `width: 1` is not one pixel but 100 % of the nearest positioned
+  ancestor — which in the admin is the full-width paper ground. Every letter,
+  join and word page therefore ran 16 px past the window on desktop and 8 px
+  on a phone. It now uses MUI's own `visuallyHidden`, so the heading stays in
+  the accessibility tree and the page ends where the viewport does.
+- **The browser tab names the workbench subject.** Admin routes kept whatever
+  title the last public page had set — a cold load showed the site default —
+  so two open tabs were indistinguishable. `AdminLayout` now sets
+  `document.title` from a pure `adminTitle(pathname, search)`, reading the
+  same subject the view's heading spells out: „Buchstabe n · Werkbank",
+  overviews „Buchstaben · Werkbank". Deliberately not through the public
+  `usePageMeta`, which would also mint canonical and Open Graph tags for a
+  gated route.
+- **Two expected 404s left the admin console.** The pair editor asked for one
+  override row and the Eigenhand setup panel for one hand's setup, both
+  treating the 404 as „none yet" — the normal answer for nearly every pair
+  and for a hand before its first session, and a red console line every time.
+  Both now pick their row out of the list route the server already offers,
+  which costs no extra request and answers 200. Picking from a list made the
+  pair variant part of the identity everywhere it was not: the Übergänge
+  matrix keyed its badges without it, and because the list arrives ordered by
+  variant, a second variant of a pair would have badged the cell whose editor
+  opens — and whose geometry the composer renders — from variant 0.
+- **Plan claims the Phase 0 reconnaissance proved wrong, corrected after
+  checking each against the code.** The 16 px overflow comes from the
+  hand-rolled visually-hidden `h1` in `shell/Panel.tsx`, not from a grid
+  track; the Korb drawer already groups by status and lacks a way to SELECT
+  a group; the Laufform owner stamp lives at
+  `templates.trace_meta["laufform"]["hand_id"]`; the `apply-laufform` cases
+  live in `tests/test_api_aggregates.py`; grouping the Korb by stage cannot
+  work while open rows carry no stage; the overlay green is a contrast bug
+  (2.71:1 on white) as well as a colour-vision one, with a second red/green
+  pair behind tokens. Also fixed: `vom-scan-zum-schreiben.md` and the plan's
+  §4.4 still gave the glyph rebuild a `min_n` of 4 — the route default has
+  been 1 since issue #273.
+- **Following an own-hand strip skipped words the hand actually writes.** Three
+  of seven words on the author's own strips were refused as „unauthored", for
+  two reasons that both had nothing to do with his ink. A ligature whose
+  canonical template is absent now decays into its letters, exactly as
+  `/write/word` and the labs already did — `ch` is authored nowhere by design,
+  so every word holding it (`gefährlich`, and the author's own
+  `Kurrentschrift`) fell out. And the ductus seed now comes from the source's
+  LIVE templates instead of the frozen word-bench fixtures: those carry only
+  the 34 glyph keys the 63 bench words need, so `immediately` failed on a `y`
+  the hand has had all along. A bench word composes frozen because it is scored
+  against a frozen reference; a strip is never scored against it, and only the
+  style-level constants (`style_ratio`, `width_resolver`, `constant_nib_units`)
+  still come off the manifest. The bench paths read the frozen root unchanged.
+- **A width-less arm is drawn as a centerline again, not as ink.** The page
+  decides its display from the panel — filled shapes or per-stroke widths mean
+  „this draws ink", so the specimen is faded to 45 % and the cartographic casing
+  drops away — but the builder emitted a widths array of zeros for an arm that
+  had no widths at all. A trace arm would therefore have been judged on a faded
+  crop without the halo that makes a dark line legible inside dark ink, which is
+  the safeguard `menschliche-bewertung.md` §3.5 exists for. All-zero widths are
+  now emitted as none.
+- **The Fleckenmaske now catches the printer's real particles.** The first
+  real sheet (B0001, scanned at 600 dpi) measured the laser's specks at
+  0.25–1.0 mm across, and the detector's ceiling of 0.6 mm — set before a
+  real scan existed — left the two largest to the brush. The ceilings are
+  now 1.2 mm and 0.6 mm², calibrated between the measured particles and the
+  hand's own i-dots (1.0 mm² and up with the M nib), which the size rule
+  keeps out before clearance and position are even asked. A smear beyond
+  that stays the brush's.
+- **Three printer specks could fake the writer's tick.** `read_pen_mark`
+  measured plain ink coverage of the verdict box, and three toner dots came to
+  more than the 4 % a tick needs — filing a row the author never accepted. The
+  reading now drops isolated speck-sized components first and then asks for an
+  extent no accumulation of dots can have: a tick is a stroke, a speck is a
+  dot.
+- **The join dissection replays the trim instead of quietly measuring the
+  untrimmed curve.** `pairlab.prodconn` had named this exactly: the trim
+  replaces the generator's return value inside `compose_word`, "harmless while
+  the switch is off — should it ever become the default, this function has to
+  grow the same post-processing or the dissection will quietly measure the
+  wrong curve". It now does. The recorder additionally captures
+  `_exit_trim_index` for every join the rule is eligible on — with or without
+  a cut, because a join production did not trim can become trimmable once the
+  letters move — plus `_cut_exit_stub`, which runs only when the curve was
+  really replaced and so distinguishes "no cut" from "narrowed away". `replay`
+  shifts that stub with its letter and calls the same core functions again, so
+  the cut is RE-DECIDED at the fitted placement rather than frozen at the
+  composer's. Two limits are named in the docstring: the eligibility guards
+  stay production's, like every other recorded flag, and a composition
+  recorded under the min-kink narrowing is not silently widened.
+- **Words no longer collide when the next one starts with a left-reaching
+  capital.** `SPACE_ADV` advanced the cursor — the end of the Endstrich to
+  the next letter's entry point — but several Sütterlin capitals carry their
+  bow far left of their own origin (K −1.64, C −1.42, F −1.16, G/Q/O/A ≈
+  −0.8, I −0.45, X −0.18 x-height), so "Die Federprobe" wrote the F inside
+  "Die". The word gap is now measured between INK: the first glyph after a
+  space is placed at whichever is further right, the anchor advance or the
+  new `WORD_INK_GAP` floor past the previous word's rightmost ink. The floor
+  (0.43) sits below every boundary the anchor advance already writes wide
+  enough — the tightest is 0.4395 after a final t, the common case 0.4777 —
+  so ordinary words stay byte-identical; the mirrored case moves too, where
+  a word ending in w or v used to leave its bow inside the next word.
+- **`api.routers.eigenhand` was never the most expensive module — that was the
+  garbage collector.** The 2026-09-05 note put it at the top of the import graph
+  with 64.9 ms of self time, "more than `scipy.ndimage` and scikit-image
+  together", and left the cause open. Measured against `gc.disable()`, the module
+  costs **15.1 ms** while every neighbour holds its number: two thirds of it is a
+  generation-2 collection that falls due inside its body, and `-X importtime`
+  bills every pause to whichever import it interrupts. The whole import pays
+  71 ms to the collector and half of that lands on this one module, purely
+  because it is the fifth router imported and registers 17 routes in a row — a
+  throwaway route registered first moves the block elsewhere. What remains is
+  0.89 ms per route against `api.routers.templates`' 1.00 ms: the biggest router,
+  not the most expensive one. Nothing to defer, nothing changed; the finding is
+  its own dated note, including the lesson that a single `-X importtime` self
+  time is not a statement about a module until the GC pauses are measured out.
+- **The penalty breakdown no longer writes „Deckungslücke" across its own
+  bar.** The label column was a hard-coded 78 px — about nine characters of the
+  monospace face it is set in — so the longest category name of the Sütterlin
+  naturalness metric ran 32 px past its box and painted over the bar it belongs
+  to, at every viewport. The column is measured from the labels themselves now
+  (`labelColumnChars`, in `ch` because the face is monospace, and over the whole
+  category set rather than the rows that happen to clear `PENALTY_EPS`), so the
+  bars stay aligned across both cards and a renamed category re-measures itself
+  instead of clipping. Pinned by `labelColumn.test.ts`. Only the Sütterlin
+  metric reaches this surface at all: the Kurrent metric returns no
+  `components`, so its cards carry no per-category breakdown.
+- **The Diagnose modal stops scrolling sideways on a phone.** Its
+  processing-stage columns were sized from `window.innerWidth − 64`, which is
+  the page's gutter and not the modal's: the paper is a further 32 px narrower
+  and pads another 32 px inside, so at 390 px every column stood 47 px wider
+  than the box holding it, the dialog scrolled horizontally and the crop was cut
+  off at the right edge. `useColumnWidth` now measures the container it is
+  handed instead of the window — through a `ResizeObserver`, so a breakpoint
+  change or the modal's own scrollbar re-measures too — and the dialog goes
+  full-screen below `md` like the setup wizard, which buys back the 64 px of
+  margin. Desktop is unchanged (420 px columns at 1440 px). The two score cards
+  were already stacking at that width; they were not the cause.
+- **The Worker deploy recipe was missing the one part that makes it work.**
+  `infra/cloudflare/README.md`'s scripted `PUT` sent the module without
+  `filename=worker.js`, so Cloudflare matched the `main_module` name against
+  curl's local path instead and answered `No such module: worker.js`
+  (measured live). The multipart part now carries the filename, with the
+  reason beside it.
+- **The replay button no longer stands in the writing.** The ↺ hangs inside
+  the ink box, so wherever that box hugged the writing it sat on the last
+  letters: in the quiz it was inside a 62.5 px letter box and read like a
+  part of the form, on the very page that asks the reader to tell forms
+  apart. Both written surfaces now reserve ground for it — a gutter beside
+  the ink where the white frame is wider than the writing (it is, on every
+  surface that shows the button), a strip under the line where it is not.
+- **The written box is measured, not assumed.** `WrittenWord` and
+  `WrittenGlyph` sized their box from the caller's `maxWidth` constant while
+  the browser squeezed the ink into the real frame, which left a 22 px line
+  of writing inside a box three times as tall. The frame's width is now
+  measured (`useAvailableWidth`) and caps the caller's constant, so the box
+  is the writing's own size.
+- **The Diagnose modal confirms „Neu ableiten & speichern" again.** The success
+  note was never on screen for a single frame: `apply()` raises the flag and
+  then bumps `cropCacheBust`, and the render-phase reset that clears the view's
+  transient state hung off a key carrying exactly that counter — so the one
+  acknowledgement of a WRITE to the shared production database was wiped in the
+  very pass that apply's own refetch triggered. The note is now adjusted on the
+  selection (source + glyph), the only change that can make it stale, and a
+  second attempt clears it up front so a failing re-run cannot report success
+  and failure side by side. Website audit finding A39.
+- **The Lotse route's "unexplained jump" was a transcription, not a
+  measurement.** The route page carried `0.0585 → 0.0545` as an open
+  question since `aug26`. The `aug20` artifacts still exist: no Lotse report
+  of that round measures 0.0545, and the value is the dev-19 rank-9 word
+  (`laden`) where the median is rank 10 (`will`, 0.058522). The only word
+  that could have moved the median is provably unchanged between the two
+  dates, so the jump never happened. Resolved on the route page and in the
+  journal; the dated entry itself stays as written, only its reading
+  changes.
+- **The standing dev-19 numbers are marked as pre-`sep01`.** Scoring the
+  untouched `aug20` candidate bytes against today's fixture root reproduces
+  15 of 19 words to the last digit and moves four — the `sep01` word-rectangle
+  repair showing through, because an old candidate carries its own
+  registration and no longer shares a frame with a repaired reference. The
+  route page now says so, and quotes the freshly measured Lotse figures for
+  the current root.
+- **Two word rounds no longer share one resume namespace.** The rounds over one
+  fixture set draw the same words in the same order under the same display ids,
+  so a browser key built from the ids alone was shared: the second round would
+  have opened on the first one's verdicts, silently, part-answered. Each round
+  now carries its own key, derived from its identity — mode, number, seed and
+  the arms it drew — and the page says which round it is above the question.
+  That is the resume half of the defect `menschliche-bewertung.md` §3.6b was
+  written for: what could not be settled about the LF11 round afterwards was
+  not only what the page had drawn but which page the judge had in front of him.
+- **Correcting a bullet in `[Unreleased]` no longer reads as adding one.**
+  The fragment gate compared bullet SETS, so re-wording an entry the base
+  already carried was indistinguishable from writing a new one and got the
+  same refusal — "gained a bullet, it belongs in a fragment" — for a change
+  that added nothing. A bullet is now identified by its bold title
+  (`tools/changelog`, `bullet_title`), collapsed over the line breaks so a
+  correction may reflow the very line the title runs over, and counted rather
+  than set-differenced so a second copy of a title cannot slip in behind the
+  first: a title the base lacks is an ADDED bullet and is still refused, a
+  title it has is a CHANGED one and passes. The same title makes the
+  unterminated `- **…`
+  detectable at all, so the check the sibling repo already had comes along.
+
+### Security
+
+- **git ignores the files a Laufform harvest writes.** `tools.laufform.harvest`
+  writes its drafts, occurrences and word records into the directory it was
+  started from, usually the repo root, and no ignore rule covered them. They are
+  learned geometry, reserved outside the MIT grant, so one `git add -A` could
+  have published them; none ever was. `.gitignore` now names `laufform_*.json`
+  and `laufform_*.csv`, and `.gcloudignore` and `.dockerignore` do too, because a
+  manual `gcloud builds submit` does not read `.gitignore`. A new test,
+  `tests/test_tool_output_paths.py`, fails when a tool spells out a default path
+  that git would offer for a commit.
+- **The dev server answers only on the machine it runs on.** `npm run dev` and
+  `npm run preview` listened on every network interface, and a dev bundle
+  carries `VITE_ADMIN_TOKEN`: any device that reached the machine could read
+  the admin token from it. `npm run dev -- --host` exposes a single run to the
+  network on purpose.
+- **The render endpoints no longer use `orjson`.** Its serializer can write
+  past its own buffer (GHSA-x24x-6cph-g679, GHSA-gxwc-9pfr-x84p), two more
+  advisories concern its parser, and no release fixes any of them. By a reading
+  of its source our payloads do not reach that write, but nothing would have
+  failed on the day their shape changed. `/write/glyphs`,
+  `/write/glyphs/{glyph_key}` and `/write/word` now go through Starlette's
+  `JSONResponse`, the standard library's encoder: the same bytes, pinned by a
+  test. It is slower, 0.9 ms instead of 0.1 ms for `lesen` and 21 ms instead of
+  2 ms at 100,000 numbers, so rounding and encoding moved off the event loop.
+  A large batch now holds up other requests for 29 ms at a time where the same
+  work on the loop took 88. A `NaN` or an infinity in a payload is now a `500`
+  that nothing caches, where it used to go out as `null` and stay at the edge
+  for a day.
+- **The API bounds a request body before anything reads it.** FastAPI reads
+  and parses the body of a route with a body model before any dependency runs,
+  the admin gate included, so one anonymous 30 MB body to an admin route lifted
+  the process from 168 MB to 413 MB before the 401, on a service that runs as
+  one 512 MiB instance. `api/body_limit.py`, taken from anyplot, now stands in
+  front of the router, inside CORS, the security headers, the origin gate and
+  the rate limiter: every body takes 64 KiB, a declared `Content-Length` above
+  the bound is answered 413 unread (`private, no-store`, the bound named in
+  `detail`), and a body without a length is counted while it is read and cut
+  off at the bound. `GET`, `HEAD` and `OPTIONS` pass untouched. The routes in
+  `api/body_bounds.py` take more — the strip upload (an 8 MiB PNG as base64),
+  the dictionary load and the Laufform at their schema caps, and Cloud Run's
+  own 32 MiB cap for the routes whose schema leaves the size open, so no admin
+  tool loses a batch it could send before — but only from a request that
+  carries the admin credential, checked with the gate's own decision. That is
+  where this differs from anyplot, whose large routes are public: here every
+  such route is admin-gated, and JSON of the cheapest shape parses into about
+  24 times its size, so any megabyte bound granted anonymously would hand one
+  request the instance's whole headroom. The audit's memory probe now gets its
+  413 after the first chunk with flat memory. A test walks every non-GET route
+  and fails on one without an explicit body decision. The Laufform and pair
+  harvests and the own-hand sync measure their one-request batches against
+  that cap before their first write, so a batch that cannot land stops the
+  run instead of half-applying it.
+- **Eight dependency bumps that Dependabot left behind, landed in one lock
+  refresh.** aiohttp 3.14.5 (with yarl 1.25.1), certifi 2026.11.20,
+  dnspython 2.9.2, Mako 1.4.3, multidict 6.9.1 and pyasn1 0.6.5 in `uv.lock`;
+  cross-spawn 7.1.2 and undici 8.14.1 in `app/package-lock.json`. Their
+  Dependabot PRs had gone red on the since-retired Stand-block date check and
+  did not answer a rebase request; multidict stays on 6.x, the version its
+  PR asked for, rather than the 7.x major the resolver would pick.
+- **An IPv6 client is rate-limited by its /64, not by each address.** The bucket
+  key counted `cf-connecting-ip` by its full address, and one IPv6 subscriber
+  holds a whole /64: measured in-process, 400 requests from one /64, each from a
+  new address, met no 429 at all where one address was refused about 280 times,
+  and the narrow bucket in front of the CPU-bound word composition let 200
+  full-length requests through where one address got 20. The key now counts
+  that half, and the socket peer it falls back on, by network (`network_of`,
+  ported from anyplot): an IPv4 address itself, an IPv6 address its /64, an
+  IPv4-mapped address its IPv4 form. Rotation inside a /64 now meets the same
+  429s one address does. The forwarded hop, the unforgeable half that keeps a
+  forged header out of a victim's bucket, is unchanged; documented in
+  `docs/reference/write-api.md`, section "Ratenbegrenzung".
+- **A git worktree no longer reads the main checkout's `.env`.** The API, the
+  Alembic environment and four tools (`tools.dbsnapshot`, `tools.eigenhand` and
+  both `export_fixtures`) called `load_dotenv()` without a path, which walks up
+  the directory tree from the calling file. In a worktree nested in the main
+  checkout without a `.env` of its own, that walk reached the main checkout's
+  file and loaded its `DATABASE_URL` — the shared production database — and the
+  real `ADMIN_TOKEN` into a local server, a migration or a fixture export that
+  never asked for them. Every reader now names `<checkout root>/.env`, and
+  `core/config.py`'s `env_file` points at that same file instead of one relative
+  to the working directory. A missing file is still skipped, so Cloud Run and CI
+  are unchanged, and an exported variable still wins over the file. **Working
+  in a worktree against the shared database on purpose now needs an explicit
+  `export DATABASE_URL=…`** — and `ADMIN_TOKEN` / `KURRENTSCHRIFT_ARCHIVE` for
+  the snapshot and own-hand tools — or the main checkout. The new
+  `tests/test_dotenv_path.py` scans every tree a process starts from for a
+  reader that could reach another `.env`, and imports `api.main` from a
+  worktree-shaped copy below a decoy `.env` to prove it ends up with no
+  database. The same fix as anyplot#12105, which closed this trap after two
+  delegated sessions there reached production through it.
+- **The verify skills no longer answer a stale schema with a migration.**
+  `/verify-api` and `/verify-frontend` said „if the schema is stale: `uv run
+  alembic upgrade head`", behind a preflight that passed exactly when the
+  target WAS the shared database — DDL from a branch's unreviewed revision,
+  run against production. A stale schema now means the branch carries a
+  revision the deploy job has not run: do not migrate. Reads run against the
+  deployed schema, a flow that needs the new one runs on the throwaway stack
+  (`/verify-frontend` §1b), and the shared database gets DDL only from the
+  `kurrentschrift-migrate` job; the `/verify-api` preflight now reads
+  `user=kurrentschrift db=kurrentschrift` as a stop for any DDL.
+  `tests/test_agent_instructions.py` pins that no agent file outside
+  `/verify-migrations` and the throwaway recipe pairs a stale schema with
+  `alembic upgrade head`.
+- **The Content-Security-Policy is enforcing.** The header is
+  `Content-Security-Policy` instead of `Content-Security-Policy-Report-Only`;
+  the directive string is byte-identical, `report-uri` included, so a source
+  that is actually blocked still reports and `api/routers/csp.py` keeps
+  logging the `disposition` that separates an enforced block from a watched
+  one. The switch is five days earlier than the week the file planned, and it
+  rests on what the report channel said rather than on confidence: Report-Only
+  since 2026-09-02, about 30 hours of it on the nonce path, produced no report
+  from the site's own code — only the deliberate probe, and once two reports from a
+  single client whose injected Cloudflare JavaScript Detections script had not
+  been stamped, where every fetch since shows all five script tags including
+  Cloudflare's carrying the header's nonce. Under enforcement such a client
+  simply does not run Cloudflare's bot script, and the page is unaffected. What
+  a report channel cannot see was read out of the code instead: no Workers, no
+  WebAssembly, no `eval` and no `new Function`, and `createObjectURL` only for
+  downloads and images, which `blob:` in `img-src` already allows. The sister
+  site has run the same policy enforcing since 2026-09-04 without a report of
+  its own.
+- **The rollback is written down where the switch is.** `app/security-headers.conf`
+  now carries both halves: rename the header back and deploy, or — faster than
+  a build — put the traffic back on the previous Cloud Run revision with
+  `gcloud run services update-traffic`. `tests/test_csp_policy.py` gained the
+  check that pins which of the two names the repository is shipping, so the
+  file can never quietly disagree with what the edge serves.
+- **The site container has an origin gate too, and it ships switched off.**
+  `api/origin_gate.py` closed the API service's direct `*.run.app` door and
+  named the app service's as the one it could not close from its own side:
+  `kurrentschrift-app` stands with `ingress=all`, serves the whole site from
+  its raw Cloud Run URL with no bot challenge, no WAF and no rate limit, and
+  relays any crawler user agent through `@seo_proxy` to
+  `api.kurrentschrift.ink` — where the edge stamps the API's secret
+  legitimately, so the API gate cannot tell. `app/origin-gate.conf.template`
+  is the nginx half of the same mechanism: same secret, same five verdicts
+  (`off` · `off-seen` · `ok` · `missing` · `mismatch`), rendered at container
+  start by the base image's own `20-envsubst-on-templates.sh`. Nothing is
+  armed by merging it — the image defaults `ORIGIN_GATE=off`, the service
+  declares no environment variables, and `/_health` already reports
+  `X-Origin-Gate`, so every route into the container can be measured before
+  anything is switched on. The runbook is `infra/cloudflare/README.md`
+  § "The site's own origin".
+- **Both callers that legitimately skip the edge now stamp their own header.**
+  The pre-traffic smoke in `app/cloudbuild.yaml` reads `ORIGIN_SECRET` from
+  Secret Manager inside the step (not through `availableSecrets`, which
+  resolves at build start and would fail every build until the secret exists)
+  and asks `/_health` for the verdict before any content probe, so a
+  wired-up-wrong secret is reported as itself rather than as a mystifying 403
+  on the home page. `.github/workflows/bot-serving-check.yml` sends the header
+  from the `ORIGIN_SECRET` repository secret on all 32 probes and reads
+  `/_health` first: `missing` and `mismatch` are hard failures with a message
+  naming the secret, because an armed gate plus a missing secret would
+  otherwise open an incident saying every crawler page is broken.
+- **`script-src` trades its two sha256 hashes for a per-request nonce.** nginx
+  mints one from `$request_id` — 16 random bytes as 32 hex digits — sends it in
+  the policy and stamps the same value onto every `<script>` tag of the shell
+  with `sub_filter`, at server level so both routes to the shell carry it. The
+  reason is a script this repository does not write: Cloudflare JavaScript
+  Detections injects one into every HTML response at the edge, and its body
+  carries a per-response ray id, so no hash can ever cover it — while a
+  Free-plan zone with Bot Fight Mode on cannot turn the injection off. A nonce
+  can cover it, because Cloudflare reads the response header and stamps its own
+  script with what it finds; verified live on the sister site first, including
+  the two scripts Cloudflare creates inside its hidden iframe. **The policy
+  ships `Report-Only`** so that the report channel can measure whether the edge
+  honours the nonce here before anything is blocked on it.
+- **The report week can now name the script it is reporting.** `script-src`
+  asks for `'report-sample'` and `POST /csp-report` logs the sample beside the
+  rest, through the same sanitiser and deliberately outside the dedupe key.
+  Without it a browser sends an empty sample — measured on the live site — and
+  a nonce policy collapses every inline violation onto one
+  directive/blocked/document row, so the log could only say "an inline script
+  was reported", which is not an answer to the question the week exists to ask.
+
 ## [0.28.0] — 2026-09-04 — The Schreibtafel in detail, the site hardened on every route, the smooth running forms adopted
 
 ### Added
