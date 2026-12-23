@@ -10,8 +10,8 @@ public. This one fires while the path is still only a default in the code.
 
 Scope: a path written out in the `add_argument` call itself, as
 `default=Path("…")` or as a plain string beside `type=Path`, read from the repo
-root, which is where the tools are started. A default built from a module
-constant is not resolved here.
+root, which is where the tools are started. Other spellings, above all a default
+built from a module constant, are not resolved here.
 """
 
 from __future__ import annotations
@@ -94,8 +94,8 @@ def test_a_default_path_is_ignored(source: str, default: str) -> None:
     assert _ignored(default), (
         f"{source} uses {default} by default, and git would offer a file written there for a commit. "
         "An output belongs below temp/ or runs/, or its name in .gitignore "
-        "(docs/reference/quellen-und-rechte.md §5). An input that the repo commits is fine: "
-        "except it here by name."
+        "(docs/reference/quellen-und-rechte.md §5). If it is an input that the repo commits, "
+        "this test needs an exception for it."
     )
 
 

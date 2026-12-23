@@ -269,8 +269,9 @@ laufform_*.csv
 /tools/glyphbench/runs/
 
 # Word bench: same contract (regenerate via tools/wordbench/export_fixtures.py).
-# `fixtures` without a trailing slash: in a worktree it may be a symlink
-# (tools/routeg/README.md), and a rule for directories does not match one.
+# `fixtures` without a trailing slash: a rule for directories matches neither a
+# symlink, which it may be in a worktree (tools/routeg/README.md), nor a missing
+# path, which tests/test_tool_output_paths.py asks about in a fresh clone.
 /tools/wordbench/fixtures
 /tools/wordbench/runs/
 
