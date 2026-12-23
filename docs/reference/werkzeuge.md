@@ -309,7 +309,7 @@ gegen den Bestand gehört zum Teil dieser Bewegung und nicht dem gemessenen
 Arm.
 `--laufform` nimmt dieselbe Datei wie `wordbench.run --laufform`
 (Overlay, die eingefrorene Wurzel bleibt unberührt), `--expect-root`
-nennt und prüft die Basis wie jeder Bench — die Ernte ist das Werkzeug,
+nennt und prüft die Basis wie der Wordbench — die Ernte ist das Werkzeug,
 dessen Ausgabe ein Write in die Produktion stellt, also nennt sie ihre
 Wurzel. Die zweite stehende Vergleichsgröße bleibt die **Kontrollkarte**
 aus demselben Lauf mit `--chain-seed composed`: eine Karte gegen den
@@ -934,9 +934,10 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   `--archive`, nur lesend): liegt dort eine Ziehung, bricht der Lauf ab und
   nennt den Schnappschuss, aus dem die Kartei zurückzuholen ist. Seit
   2026-09-24 verweigert `--draw` die Erst-Ziehung auch, wenn es GAR kein
-  Archiv zum Nachsehen gibt: Die Werkzeuge lesen `.env` nicht, und „nicht
-  nachsehen können“ galt vorher als „nichts gezogen“. Damit wäre auf einem
-  veralteten Datenbestand beinahe eine zweite Ziehung entstanden. **Der Export** schneidet jeden Kasten mit
+  Archiv zum Nachsehen gibt — weder `--archive` noch die Variable, exportiert
+  oder in der `.env` des Checkouts. „Nicht nachsehen können“ galt vorher als
+  „nichts gezogen“; auf einem veralteten Datenbestand hätte das eine zweite
+  Ziehung zugelassen. **Der Export** schneidet jeden Kasten mit
   Handarbeit — gezeichnete Bahn ODER von Hand korrigierte Grenzen — genau so
   heraus, wie der Folger ihn liest (`path.json` + `crop.png` + `ink.png`),
   seit 2026-09-24 also mit gelöschten Druckbeschriftungen in `ink.png` wie
@@ -1170,7 +1171,7 @@ veröffentlichte Icon eines Buchstabens.
 
 ## Die Wurzel-Angabe jedes Messlaufs (`--expect-root`)
 
-Jeder Einstieg, der eine Fixture-Wurzel liest, nennt sie **vor** der ersten
+Wordbench und Spur-Werkzeuge nennen ihre Fixture-Wurzel **vor** der ersten
 Messung — `root: <name> exported_at=…` und `digest=<12 hex>` — und
 `--expect-root <präfix>[,<präfix>…]` macht die erwartete Grundlage zur
 Vorbedingung: passt eine Wurzel nicht, oder passt ein genanntes Präfix zu
@@ -1179,13 +1180,16 @@ gitignored, ein Neu-Export hinterlässt sonst keine Spur (Prüfung
 `sep02`). **Wer eine Zahl aus der Sitzung trägt, läuft mit
 `--expect-root`** — und eine Runde nimmt denselben Präfix in *jeden* ihrer
 Aufrufe, sonst ist nicht belegt, dass Abnahme, Folger und Wertungen
-dieselbe Grundlage gesehen haben. Eine Umsetzung für alle:
-`tools/wordbench/roots.py`, getragen seit `sep05` von **jedem** Einstieg,
-der eine Wurzel liest — `tools.wordbench.run`, `tools.tracebench.run` ·
-`.k0eval` · `.view` · `.excursions`, `tools.pairlab` selbst sowie
-`.follow` · `.spanmeas` · `.chainbench` · `.bindab` · `.gradlab` ·
-`.peaklab` · `.landmarklab` · `.harvest` sowie `tools.eigenhand.spans
---check`; volle Digests im `--json` unter `roots`. Der Kopf nagelt den **Lauf** fest; den **Vergleich** nageln
+dieselbe Grundlage gesehen haben. Eine Umsetzung:
+`tools/wordbench/roots.py`. Es tragen sie `tools.wordbench.run`, seit
+`sep05` jeder Einstieg in `tools/tracebench` und `tools/pairlab`, der eine
+Wurzel liest, dazu `tools.laufform.harvest` und `tools.eigenhand.spans
+--check`. **Nicht** tragen sie `glyphbench` und `glyphlab` (eigene,
+gemeinsame Wurzel), `humanbench`, `inkpilot`, `inksight`, `routeg`,
+`wordlab`, `fitview`, `tools.wordbench.fetch_fixtures --verify` und die
+übrigen Werkzeuge in `tools/laufform` und `tools/eigenhand` — berichtigt
+2026-12-23, hier stand „jeder Einstieg“. Volle Digests stehen im
+`--json` unter `roots`. Der Kopf nagelt den **Lauf** fest; den **Vergleich** nageln
 `--compare` (Wordbench, Tracebench), `--rows` (Duell-Seite) und `--base`
 (spanmeas) fest: sie lesen den `roots`-Block der gespeicherten Datei und
 verweigern eine Basis aus einem anderen Export, bevor gemessen wird — eine

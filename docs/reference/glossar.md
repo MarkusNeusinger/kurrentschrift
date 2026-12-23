@@ -1152,7 +1152,7 @@ Verletzung ist ein Befund, der vor dem Scharfschalten in die Policy gehört
 naheliegende Fassung deklariert daneben `report-to` (Reporting-API) — und
 genau das ließ Chromium im Durchgang vom 2026-09-02 `report-uri` ignorieren
 und dann gar nichts liefern. *Für diese Seite ist sie vorbei:* Sie lief vom
-2026-09-02 bis zum 2026-09-05 (davon 40 Stunden auf dem Nonce-Pfad), erzeugte
+2026-09-02 bis zum 2026-09-05 (davon rund 30 Stunden auf dem Nonce-Pfad), erzeugte
 keine Meldung aus dem eigenen Code, und die Policy ist seit dem 2026-09-05
 scharf — `report-uri` blieb stehen, das Feld `disposition` trennt seither
 `report` von `enforce`.
@@ -2878,17 +2878,17 @@ rekonstruieren konnte (die **undeklarierte Re-Baseline**). Hausregel:
 **jede genannte Headline nennt `exported_at` + die ersten 12 Hex daneben**;
 `--expect-root <Präfix>` macht die erwartete Grundlage zur Vorbedingung und
 bricht *vor* dem Messen ab.
-*Technisch:* `tools/wordbench/roots.py` — EINE Umsetzung für alle Bänke
-(`root_digest`, `check_expected_roots`, `announce_roots`, der Flag-Helfer
+*Technisch:* `tools/wordbench/roots.py` — EINE Umsetzung für alle, die ihn
+tragen (`root_digest`, `check_expected_roots`, `announce_roots`, der Flag-Helfer
 `add_expect_root_argument`), Kopfzeilen `root:` / `digest=`, volle Digests
 im `--json`-Report unter `roots`; im Wordbench prüft derselbe Vorspann
 zusätzlich das `page_sha256` des Manifests gegen die Tafel-Bytes.
-Seit `sep05` tragen den Sensor **alle** Messeinstiege, die eine
-Fixture-Wurzel lesen: `tools.wordbench.run`, `tools.tracebench.run` ·
-`.k0eval` · `.view` · `.excursions`, `tools.pairlab` selbst sowie
-`.follow` · `.spanmeas` · `.chainbench` · `.bindab` · `.gradlab` ·
-`.peaklab` · `.landmarklab` · `.harvest` — vorher maßen die
-Duell-Werkzeuge stumm gegen die Wurzel, die gerade auf der Platte lag.
+Neben `tools.wordbench.run` trägt den Sensor seit `sep05` jeder Einstieg
+in `tools/tracebench` und `tools/pairlab`, der eine Fixture-Wurzel liest —
+vorher maßen die Duell-Werkzeuge stumm gegen die Wurzel, die gerade auf
+der Platte lag —, dazu `tools.laufform.harvest` und
+`tools.eigenhand.spans --check`. Wer ihn **nicht** trägt, steht in
+werkzeuge.md, „Die Wurzel-Angabe“ (`--expect-root`).
 Dazu die zweite Hälfte, `check_compared_roots`: der Kopf nagelt den Lauf
 fest, nicht das, wogegen verglichen wird — `--compare`, `--rows` und
 `--base` lesen darum den `roots`-Block der gespeicherten Datei und

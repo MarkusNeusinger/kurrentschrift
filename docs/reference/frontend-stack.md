@@ -1250,9 +1250,9 @@ und weil Emotion (MUI) sein Stylesheet zur Laufzeit weiterschreibt.
 Die Policy ging zuerst als `Content-Security-Policy-Report-Only` live und
 blockierte damit nichts, sondern meldete nur — ein Fehler in ihr macht die
 Werkbank unbenutzbar, und die Werkbank ist genau die Fläche, die kein
-automatischer Durchgang öffnen kann. Diese Zeit — davon 40 Stunden auf dem
-Nonce-Pfad, also seit #532 am 2026-09-04 gegen 15:00Z — hat **keine einzige
-Meldung aus dem Code der Seite** erzeugt: Angekommen sind nur die absichtliche
+automatischer Durchgang öffnen kann. Diese Zeit — davon rund 30 Stunden auf dem
+Nonce-Pfad, also seit dem Merge von #532 am 2026-09-04 um 15:23Z — hat **keine
+einzige Meldung aus dem Code der Seite** erzeugt: Angekommen sind nur die absichtliche
 Sonde vom 2026-09-04T15:29Z (`CSP_PROBE_2026_09_04`) und, einmal, am
 2026-09-05T12:58Z zwei Meldungen eines einzelnen Clients, dessen
 eingespritztes Cloudflare-JavaScript-Detections-Skript

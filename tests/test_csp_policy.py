@@ -127,10 +127,10 @@ def test_the_policy_is_delivered_enforcing():
     """The header name, which is the whole difference between a log and an outage.
 
     Report-Only from 2026-09-02, enforcing since 2026-09-05 by the author's
-    decision: that time — 40 hours of it on the nonce path — produced no report
-    from the site's own code, only the deliberate probe and once two reports
-    from a single client whose injected Cloudflare script had not been stamped
-    (see the conf for the evidence and the rollback).
+    decision: that time — about 30 hours of it on the nonce path — produced no
+    report from the site's own code, only the deliberate probe and once two
+    reports from a single client whose injected Cloudflare script had not been
+    stamped (see the conf for the evidence and the rollback).
 
     This test is the record of that state, not a ban on ever going back. A
     deliberate return to Report-Only — a source turns up that nothing found —

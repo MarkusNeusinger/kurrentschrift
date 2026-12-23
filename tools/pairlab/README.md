@@ -76,8 +76,7 @@ uv run --extra viz python -m tools.pairlab re --expect-root 9f124f78,cf5aa308
 `gradlab`, `peaklab`, `landmarklab` and `harvest` — prints
 `root: <name> exported_at=…` and `digest=<12 hex>` before it measures, and takes
 `--expect-root <prefix>[,<prefix>…]`, which aborts the run on a base nobody
-asked for. One implementation for every bench: `tools/wordbench/roots.py`
-(#478 gave the word bench the sensor; `sep05` gave it to the trace tools). The
+asked for. One shared implementation: `tools/wordbench/roots.py` (#478 gave the word bench the sensor; `sep05` gave it to the trace tools). The
 roots are gitignored, so nothing else records a re-export.
 
 That pins the RUN. `spanmeas --base` also pins the COMPARISON: its `--json` run
