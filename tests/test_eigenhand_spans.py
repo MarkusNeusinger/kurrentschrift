@@ -222,8 +222,8 @@ class TestAssignReasons:
 
 class TestCheckCli:
     def test_the_round_carries_the_house_root_precondition(self, monkeypatch):
-        # Every entry point that reads a frozen root takes `--expect-root` and
-        # enforces it BEFORE the first measurement. The roots are gitignored, so
+        # Like the word bench and the trace tools, `--check` takes `--expect-root`
+        # and enforces it BEFORE the first measurement. The roots are gitignored, so
         # a re-export leaves no diff: without the precondition the command
         # quoted in a §14 entry would quietly answer with a different set of
         # numbers instead of aborting (`werkzeuge.md`, „Die Wurzel-Angabe jedes

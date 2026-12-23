@@ -1873,7 +1873,7 @@ def main() -> None:
 
     # WHICH BASE this run reads, stated (and checked) before a case is composed —
     # the harvest's output is what a Laufform write puts into production, so it
-    # owes its base's identity like every bench does.
+    # owes its base's identity like the word bench does.
     announce_roots([fixture_root_for(which, style=args.style) for which in sets], args.expect_root)
 
     drafts, occurrences, word_records, diag_rows = harvest(

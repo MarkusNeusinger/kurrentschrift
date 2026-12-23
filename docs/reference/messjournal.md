@@ -271,8 +271,9 @@ nennt das `exported_at` seiner Fixture-Wurzel und die ersten zwölf
 Stellen ihres `root_digest`. Die Wurzeln sind gitignored — ohne diese
 zwei Angaben hinterlässt ein Neu-Export keine Spur, und genau daran ist
 die `aug30`-Zeile unten gescheitert. Beides druckt jeder Lauf von
-`tools.wordbench.run` und `fetch_fixtures --verify` vor der ersten
-Komposition; `--expect-root <präfix>` macht die erwartete Basis zur
+`tools.wordbench.run` vor der ersten Komposition (berichtigt 2026-12-23:
+`fetch_fixtures --verify` druckt es nicht);
+`--expect-root <präfix>` macht die erwartete Basis zur
 Vorbedingung (Glossar „Wurzel-Digest“, `tools/wordbench/README.md`).
 
 | Datum | PR | Wurzel / Re-Baseline | Wörter | Paare | Beleg |
@@ -17815,6 +17816,12 @@ Verweigerung des zweiten Ziehens umgangen. Es wurde nicht aufgerufen, und es
 wird für diese Hand nie wieder aufgerufen. Welcher Streifen in welcher Menge
 liegt, steht bewusst in keinem Dokument und keinem Commit: der Autor bleibt
 dafür blind.
+
+**Berichtigt 2026-12-23.** Die Eigenhand-Werkzeuge laden `.env` doch, seit
+#411 (`tools/eigenhand/__init__.py`): ein dort eingetragenes
+`KURRENTSCHRIFT_ARCHIVE` sehen sie auch ohne `--archive`. Übersehen hätte ein
+lokales `--draw` die Ziehung also nur, wo das Archiv nirgends genannt ist.
+An der Ziehung und ihren Zahlen ändert das nichts.
 
 ### Tintentreue-Kalibrierung `sep20` — Vorregistrierung der blinden Runde je Hand
 
