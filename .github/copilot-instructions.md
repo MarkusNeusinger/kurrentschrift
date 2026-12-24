@@ -179,7 +179,12 @@ file is commentary, never a rule of its own.
   "kurrentschrift", owner directive 2026-08-07): an agent that identifies a
   step only the human can do (wizard re-trace, rendering-affecting DB apply,
   bulk re-derive decision) files it there when it has Todoist access —
-  otherwise it names the concrete step prominently in its summary.
+  otherwise it names the concrete step prominently in its summary. The
+  task list is private: issues, PRs, commits and docs describe the change
+  and never quote or link a task. An issue is only for work that may be
+  public and that a PR here closes; security, accounts, costs and owner
+  decisions never become one. The writing rules for tasks are in
+  `CLAUDE.md`, section "Tasks: Todoist and issues".
 - **The perfect result, not the fast one** (owner directive, 2026-08-05):
   when a cheap symptomatic fix and a correct structural fix compete, take
   the structural one — fix the model/objective/rule, never mute the alarm;

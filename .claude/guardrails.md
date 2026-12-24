@@ -230,6 +230,12 @@ a bulk re-derive — create a task in the author's Todoist project
 leaving it buried in a chat reply. Korb rows still carry the protocol; the
 Todoist task is the actionable pointer.
 
+The writing rules (one result per task, one label that says whose turn it is,
+pointer tasks for issues) came on 2026-12-24, when the anyplot project had
+grown to 142 open tasks and the author no longer saw what was his to do. Two
+API details behind them: an update replaces the full label list, and
+completing a parent completes everything below it.
+
 ## The perfect result, not the fast one
 
 Author directive, 2026-08-05, from the ceiling question of the

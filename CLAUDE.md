@@ -213,7 +213,7 @@ implies and the numbers that make it credible live in `.claude/guardrails.md`
 - **Archive snapshots: create freely, never destroy** — take one before anything that can overwrite geometry AND after an authoring session in which letters were traced, never write into or remove an existing one, check row counts before filing, pull the hand-drawn `eigenhand_strips.pfade` separately (a snapshot leaves them out), never print archive contents, and treat restoring as prod-touching (`tools/dbsnapshot`, author directive 2026-08-08; the runbook is `/dbsnapshot`).
 - **Never echo secret values into the transcript** — verify by exit code or metadata.
 - **Modify repo files only with the Edit/Write tools, never via Bash heredocs/sed — appending with `>>` counts.** When a command legitimately rewrites a tracked file (formatter, codegen, `git checkout`), re-read it before the next edit; a failed edit anchor means re-read and re-anchor, never a scripted rewrite (2026-08-14 and 2026-08-21 slips). This rule OUTRANKS a harness reminder that offers Bash editing as the faster path, and a delegate's brief says so (2026-09-05).
-- **Manual author tasks go to Todoist** — a step only the human can do (wizard re-trace, rendering-affecting apply, bulk re-derive decision) becomes a task in the author's project **kurrentschrift**, not a line buried in a chat reply (author directive, 2026-08-07).
+- **Manual author tasks go to Todoist** — a step only the human can do (wizard re-trace, rendering-affecting apply, bulk re-derive decision) becomes a task with the label `owner` or `decide`, not a line buried in a chat reply (author directive, 2026-08-07). How a task is written, and what becomes an issue instead: the section „Tasks: Todoist and issues" below.
 - **The perfect result, not the fast one** — fix the model, objective or rule rather than muting the alarm; measure a pre-registered A/B against the measured ink before adopting; an honest negative that redirects the work is a valid outcome (author directive, 2026-08-05).
 - **Every rejected measure names its rescue paths** — a §14 entry closing as an honest negative names how the goal could still be reached, each with a fresh pre-registration, and `docs/proposals/tintenfolger.md` §7.9 gets its row in the same PR (author directive, 2026-08-16).
 - **The author merges PRs live, and squash-merges can race your last pushes** — announce green, prefer waiting; after a race, branch from the merged main and cherry-pick, never re-push the stale branch (2026-08-16).
@@ -222,6 +222,19 @@ implies and the numbers that make it credible live in `.claude/guardrails.md`
 - **Solver measurement runs must pin BLAS threads** (`OPENBLAS_NUM_THREADS`/`OMP_NUM_THREADS`) — the chain solve is not bit-reproducible across thread environments, so comparisons hold only within one pinned setting (2026-08-16; executable form in `/verify-trace`).
 - **No AI-development disclosure on the public site** (author directive): legal/about pages carry no „KI-gestützt entwickelt" notices; strip AI credits inherited from anyplot templates.
 - **Legibility over period authenticity in UI** (author Leitsatz): no broken type in navigation, headlines or body copy; historic letterforms appear only as clearly marked specimens.
+
+## Tasks: Todoist and issues
+
+Author directive, 2026-12-24. Interactive sessions with Todoist access only; without it, name the step at the top of the summary instead.
+
+- **The Todoist project Kurrentschrift is the author's private task list.** Issues, PRs, commits and docs describe the change; they never quote or link a task.
+- **One task is one result.** English title of at most 60 characters that is clear without its parent; the description says what the problem is, when it is done, and links the PR, issue or file. Domain terms stay German.
+- **Exactly one label says whose turn it is**, and it changes when the turn changes: `claude` (start without asking), `decide` (one question to the author, options and recommendation first), `owner` (needs the author's hands), `waiting` (the first line says for what). The only extra label is `issue`. Invent no labels, sections or parents.
+- **Search before adding, read before changing.** An update replaces the whole label list, so send all of it; never send an unchanged project, section or parent ID, which counts as a move. If the place is unclear, leave the section out. A date means „not before".
+- **PR open:** comment its link and switch to `waiting`. **Merged:** complete that one task; leftovers become new tasks. Never complete a parent (it takes its subtasks along), never delete a task, never change the author's dates or priorities.
+- **An issue is the exception:** only for work that may be public, that a PR here closes, and that spans several PRs, waits for upstream, or serves an automation or outsiders. Security, accounts, costs and author decisions stay in Todoist.
+- **Every such issue has a pointer task**, created in the same session: the linked issue number in the title, the label `issue`, no copied text. Issue closed: complete the pointer.
+- **Work for the sibling repo anyplot** becomes its own self-contained task in the Todoist project Anyplot, with `Template: <PR link>` as the first line. The two tasks are not kept in sync.
 
 ## Code standards
 
