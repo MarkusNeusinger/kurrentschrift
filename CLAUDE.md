@@ -227,14 +227,15 @@ implies and the numbers that make it credible live in `.claude/guardrails.md`
 
 Author directive, 2026-12-24. Interactive sessions with Todoist access only; without it, name the step at the top of the summary instead.
 
-- **The Todoist project Kurrentschrift is the author's private task list.** Issues, PRs, commits and docs describe the change; they never quote or link a task.
+- **The Todoist project Kurrentschrift.ink is the author's private task list.** Issues, PRs, commits and docs describe the change; they never quote or link a task.
 - **One task is one result.** English title of at most 60 characters that is clear without its parent; the description says what the problem is, when it is done, and links the PR, issue or file. Domain terms stay German.
-- **Exactly one label says whose turn it is**, and it changes when the turn changes: `claude` (start without asking), `decide` (one question to the author, options and recommendation first), `owner` (needs the author's hands), `waiting` (the first line says for what). The only extra label is `issue`. Invent no labels, sections or parents.
-- **Search before adding, read before changing.** An update replaces the whole label list, so send all of it; never send an unchanged project, section or parent ID, which counts as a move. If the place is unclear, leave the section out. A date means „not before".
-- **PR open:** comment its link and switch to `waiting`. **Merged:** complete that one task; leftovers become new tasks. Never complete a parent (it takes its subtasks along), never delete a task, never change the author's dates or priorities.
+- **Exactly one label says whose turn it is**, and it changes when the turn changes: `claude` (start without asking), `decide` (one question to the author, options and recommendation first), `owner` (needs the author's hands), `waiting` (the description's first line says for what). The only extra label is `issue`. Invent no labels, sections or parents.
+- **Search before adding, read before changing.** A new task goes under the existing parent that fits; if none clearly does, leave parent and section out. An update replaces the whole label list, so send all of it; never send an unchanged project, section or parent ID, which counts as a move. A date means „not before".
+- **PR open:** comment its link, make „Waiting for: merge of #N" the first line of the description and switch to `waiting`; the merge gets no second task. **Merged, and what the description calls done is true:** complete that one task. If a second PR or a live check is still owed, say so in the first line and set the label of whoever acts next. A session that finds a `waiting` task whose PR has merged does the same.
+- **Never** complete a parent (it takes its subtasks along), delete a task, or change the author's dates or priorities.
 - **An issue is the exception:** only for work that may be public, that a PR here closes, and that spans several PRs, waits for upstream, or serves an automation or outsiders. Security, accounts, costs and author decisions stay in Todoist.
-- **Every such issue has a pointer task**, created in the same session: the linked issue number in the title, the label `issue`, no copied text. Issue closed: complete the pointer.
-- **Work for the sibling repo anyplot** becomes its own self-contained task in the Todoist project Anyplot, with `Template: <PR link>` as the first line. The two tasks are not kept in sync.
+- **Every open issue has a pointer task**, an outsider's too; whoever opens it, or first meets one without, creates it: the linked issue number in the title, the label `issue` beside the turn label, no copied text. Issue closed: complete the pointer. Issues that a workflow opens and closes itself get none.
+- **Work for the sibling repo anyplot ships in the same round** (guardrail above). What cannot becomes its own self-contained task in the Todoist project Anyplot.ai, with `Template: <PR link>` as the first line of the description. The two tasks are not kept in sync.
 
 ## Code standards
 
