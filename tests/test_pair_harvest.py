@@ -160,9 +160,11 @@ def test_occurrence_batch_hands_the_measurements_to_the_api() -> None:
 
 
 def _run_main(monkeypatch: pytest.MonkeyPatch, tmp_path, *flags: str) -> list[str]:
-    """`main` over one synthetic occurrence, with both writers replaced by a log."""
+    """`main` over one synthetic occurrence, with both writers replaced by a log
+    and the gitignored fixture roots, which CI does not have, never looked up."""
     written: list[str] = []
     occurrence = _occurrence()
+    monkeypatch.setattr(harvest, "_root_for", lambda *_: tmp_path)
     monkeypatch.setattr(harvest, "announce_roots", lambda *_: None)
     monkeypatch.setattr(harvest, "_load_dotenv", lambda: None)
     monkeypatch.setattr(harvest, "harvest_all", lambda *_: ({("n", "e"): occurrence}, [occurrence]))
