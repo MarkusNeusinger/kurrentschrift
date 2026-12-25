@@ -4881,7 +4881,7 @@ Trainingsmenge (nachgefahrene Bahnen)
 
 **Nachmessung** *(`pfad --messen`, V21)* — der Lauf, der einer von Hand
 gezeichneten → Bahn dieselben Sensoren gibt, die der Folger für seine eigene
-speichert, damit sie dieselbe → Tintentreue-Ampel trägt (gebaut 2026-09-25).
+speichert, damit sie dieselbe → Tintentreue-Ampel trägt (seit #662).
 Der Streifen-Editor speichert eine Zeichnung mit leerem `meta`; bis zur
 Nachmessung steht sie darum grau als „von Hand gezeichnet". Gemessen wird auf
 derselben Tinte, die der Folger bekäme (Vorgabe: → Eingabestufen mit
@@ -4894,12 +4894,14 @@ minus die Absetzer, die die Saat selbst erlaubt, nie unter null. Sprünge und
 Haken sind Dekoder-Ereignisse und bleiben `null`. Die Nachmessung bewegt
 nichts: Züge, Registrierung und Buchstabengrenzen gehen Byte für Byte zurück,
 `verfahren` bleibt `authored`; gesetzt werden nur `meta` (mit
-`meta.messung.gemessen_von: "messen"`) und `flecken_n`, die Maske, unter der
+`meta.measurement.measured_by: "messen"`) und `flecken_n`, die Maske, unter der
 die ZAHLEN entstanden. Geschrieben wird je Kasten per `PATCH` mit
 `If-Match`; ein schon gemessener Kasten bleibt ohne `--neu` stehen, außer die
-Maske hat sich seither geändert. Ob eine nachgemessene Zeichnung in die →
-Tintentreue-Kalibrierung gehört, ist offen (admin-redesign.md §15.7, Nr. 34).
-*Technisch:* `tools/eigenhand/messen.py`, Modus
+Maske hat sich seither geändert, und ein Kasten, an dem eine der vier
+bewerteten Zahlen fehlt, wird genannt statt halb gespeichert. In die →
+Tintentreue-Kalibrierung gehört auch eine nachgemessene Zeichnung nicht
+(Autor-Entscheid 2026-12-25, admin-redesign.md §15.7, Nr. 34).
+*Technisch:* `tools/eigenhand/measure.py`, Modus
 `tools/eigenhand/pfad.py --messen`.
 → Tintentreue; Streifen-Editor; Span-Zuordner
 

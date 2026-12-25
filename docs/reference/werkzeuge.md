@@ -860,7 +860,7 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   zurück"), und ein Lauf ohne neue Grenze schickt gar keinen Push — eine
   Voll-Ersetzung ist nie folgenlos, sie hebt die Inhaltsmarke und stempelt
   eine Format-1-Zeile auf 2.
-  **`--messen` ist der dritte Modus** (V21, seit 2026-09-25, → Nachmessung)
+  **`--messen` ist der dritte Modus** (V21, seit #662, → Nachmessung)
   und folgt ebenfalls NICHTS: er misst die Bahnen, die der Autor im
   Streifen-Editor GEZEICHNET hat — die speichert der Editor mit leerem
   `meta`, und ohne Sensoren steht der Kasten in der Ampel grau „von Hand
@@ -872,8 +872,11 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   Code des Folgers, „Tinte ohne Bahn" auf dessen Strängen (ein Strang gilt
   als befahren, wenn die Hälfte seiner Länge innerhalb 0,10 x-Höhen der
   Zeichnung liegt), die Absetzer als Züge − 1 − die Absetzer der Saat;
-  Sprünge und Haken bleiben `null` (`tools/eigenhand/messen.py`). Dazu
-  `meta.messung` (`gemessen_von: "messen"`, `herkunft: "authored"`, Datum,
+  Sprünge und Haken bleiben `null` (`tools/eigenhand/measure.py`). Ein
+  Kasten, an dem eine der vier bewerteten Zahlen nicht zu lesen ist, wird
+  genannt und nicht gespeichert — halb gemessen gälte er als gemessen und
+  bliebe trotzdem grau. Dazu
+  `meta.measurement` (`measured_by: "messen"`, `origin: "authored"`, Datum,
   Eingabestufen, Befahren-Regel) und `flecken_n` = die Maske, unter der die
   Zahlen entstanden — sonst könnte „Maske geändert" eine gemessene
   Zeichnung nie mehr grau stellen. **Züge, Registrierung und
@@ -889,12 +892,15 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   Voll-Ersetzung. Eine gemessene Zeichnung, die der Autor später neu
   speichert, verliert die Messung wieder (der Editor schreibt `meta: {}`)
   und wird erneut gemessen.
-  **Trockenlauf ist die Vorgabe** — ohne `--apply`
-  landet das Ergebnis nur als JSON unter der lokalen Hand; `--apply` schreibt
-  es über `PUT /eigenhand/strips/{hand}/{strip}/{fassung}/pfade` in die
-  GETEILTE DB, braucht `ADMIN_TOKEN` und gehört hinter einen
-  `tools.dbsnapshot.fetch`. `--fassung` und `--box` grenzen ein; weil der
-  Schreibweg eine VOLLE Ersetzung ist, mischt **jeder** Lauf die gefolgten
+  **Trockenlauf ist die Vorgabe**, in allen drei Modi — ohne `--apply`
+  landet das Ergebnis nur als JSON unter der lokalen Hand (`--out` nennt EINE
+  Datei und ist darum verweigert, solange der Streifen mehrere Fassungen hat
+  und `--fassung` keine davon nennt); `--apply` schreibt in die GETEILTE DB,
+  braucht `ADMIN_TOKEN` und gehört hinter einen `tools.dbsnapshot.fetch`.
+  `--fassung` und `--box` grenzen ein. **Folgen und `--spans` schreiben die
+  ganze Liste** über `PUT /eigenhand/strips/{hand}/{strip}/{fassung}/pfade`
+  (nur `--messen` geht je Kasten, siehe oben); weil dieser
+  Schreibweg eine VOLLE Ersetzung ist, mischt **jeder** Folger-Lauf die gefolgten
   Kästen über die gespeicherten — auch der Zeilenlauf, denn der überspringt
   einen Kasten ohne Rahmen, ohne autorierte Glyphen oder mit gescheitertem
   Folger, und nur das Gefolgte zu schicken löschte deren Pfade still. Der

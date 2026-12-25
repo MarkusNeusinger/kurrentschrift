@@ -61,11 +61,11 @@ the box („von Hand gezeichnet"). This mode computes the same sensor block the
 follower stores for its own Bahn, on the same ink the follower is handed (the
 label mask by default), and writes it into ``meta`` — the strokes, the
 registration and the letter boundaries go back exactly as they were read
-(``tools.eigenhand.messen`` says which readings are the follower's own code and
+(``tools.eigenhand.measure`` says which readings are the follower's own code and
 which are the drawing's reading of a decode count). It touches authored boxes
-only, skips a box that already carries a measurement unless ``--neu``, and
-writes through the per-box ``PATCH`` with ``If-Match``, never the full
-replacement: a measurement is one box's business.
+only, skips a box that already carries a measurement unless ``--neu``, stores no
+box it could read only by half, and writes through the per-box ``PATCH`` with
+``If-Match``, never the full replacement: a measurement is one box's business.
 
 WHAT IT READS. Everything over the admin API, nothing off a local scan: the
 strip listing (geometry, words, box rectangles), the Bogen layout (the printed
@@ -201,13 +201,7 @@ from core.eigenhand.pfad import (  # noqa: E402
     push_body,
 )
 from core.eigenhand.plan import load_plan, shaping_form_of  # noqa: E402
-from core.eigenhand.tintentreue import (  # noqa: E402
-    KEY_AIOU,
-    KEY_EXKURSION,
-    META_BLOCK,
-    VOLLSTAENDIG_AB_FORMAT,
-    rohzahlen,
-)
+from core.eigenhand.tintentreue import KEY_AIOU, KEY_EXKURSION, META_BLOCK, VOLLSTAENDIG_AB_FORMAT, rohzahlen  # noqa: E402
 from tools.eigenhand.apiclient import (  # noqa: E402
     StaleRead,
     admin_token,
@@ -217,7 +211,7 @@ from tools.eigenhand.apiclient import (  # noqa: E402
     request_json_with_etag,
 )
 from tools.eigenhand.kartei import archived_pfade, load_kartei  # noqa: E402
-from tools.eigenhand.messen import drawn_readings, ink_and_seed, messung  # noqa: E402
+from tools.eigenhand.measure import MEASUREMENT_BLOCK, drawn_readings, ink_and_seed, measurement_block, unread  # noqa: E402
 from tools.eigenhand.spans import DEFAULT_METHOD, METHODS, assign, flat_spans  # noqa: E402
 from tools.eigenhand.store import check_hand_id, hand_dir  # noqa: E402
 
@@ -1118,7 +1112,7 @@ UNTOUCHED_BY_MEASURING = (
 # The `meta` keys a measurement owns. A re-measurement (`--neu`) replaces all
 # three, so an `input` block left from an earlier run under other stages
 # cannot sit beside readings it did not produce.
-MEASUREMENT_META = (META_BLOCK, "messung", "input")
+MEASUREMENT_META = (META_BLOCK, MEASUREMENT_BLOCK, "input")
 
 
 def _untouched(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[str]:
@@ -1171,7 +1165,7 @@ def _mask_moved(entry: Mapping[str, Any], flecken_n: int | None) -> bool:
     return isinstance(under, int) and not isinstance(under, bool) and flecken_n is not None and under != flecken_n
 
 
-def _measure_reason(entry: Mapping[str, Any], *, neu: bool, flecken_n: int | None) -> str | None:
+def _measure_reason(entry: Mapping[str, Any], *, remeasure: bool, flecken_n: int | None) -> str | None:
     """Why this stored entry is NOT measured — None where it is waiting for it.
 
     A followed Bahn carries the follower's own measurement and is not this
@@ -1185,7 +1179,7 @@ def _measure_reason(entry: Mapping[str, Any], *, neu: bool, flecken_n: int | Non
         return "followed"
     if entry.get("status", STATUS_OK) not in (None, STATUS_OK) or not entry.get(FIELD_PATH):
         return "no Bahn"
-    if rohzahlen(entry).gemessen and not neu and not _mask_moved(entry, flecken_n):
+    if rohzahlen(entry).gemessen and not remeasure and not _mask_moved(entry, flecken_n):
         return "measured"
     return None
 
@@ -1200,7 +1194,7 @@ def measure_row(
     boxes: list[int] | None,
     stages: FollowerInput = STANDARD_INPUT,
     *,
-    neu: bool = False,
+    remeasure: bool = False,
 ) -> dict[int, dict]:
     """The sensors of the Bahnen the author drew in one Fassung — box index → the entry to store.
 
@@ -1209,7 +1203,7 @@ def measure_row(
     cannot do anything else. It reads the stored entry, cuts the box's ink
     exactly as a follow would (`_case_for_box`, then the input stages — the
     label mask by default), computes the follower's sensor block for the
-    DRAWN strokes (`tools.eigenhand.messen`, `_paper_sensors`) and hands the
+    DRAWN strokes (`tools.eigenhand.measure`, `_paper_sensors`) and hands the
     entry back with that block in `meta`, today's mask size in `flecken_n`
     (see `UNTOUCHED_BY_MEASURING` for why) and every other field as it was
     read (`_measured_entry`).
@@ -1230,7 +1224,7 @@ def measure_row(
         refused = sorted(
             index
             for index in boxes
-            if index not in by_box or _measure_reason(by_box[index], neu=True, flecken_n=None) is not None
+            if index not in by_box or _measure_reason(by_box[index], remeasure=True, flecken_n=None) is not None
         )
         if refused:
             raise SystemExit(
@@ -1240,7 +1234,9 @@ def measure_row(
             )
     flecken_n = len(row["flecken"]) if row.get("flecken") is not None else None
     in_scope = [entry for entry in stored if boxes is None or entry.get("box_index") in boxes]
-    reasons = {entry.get("box_index"): _measure_reason(entry, neu=neu, flecken_n=flecken_n) for entry in in_scope}
+    reasons = {
+        entry.get("box_index"): _measure_reason(entry, remeasure=remeasure, flecken_n=flecken_n) for entry in in_scope
+    }
     done = sorted(index for index, why in reasons.items() if why == "measured")
     if done:
         print(
@@ -1251,7 +1247,7 @@ def measure_row(
     stale = sorted(
         entry["box_index"] for entry in wanted if rohzahlen(entry).gemessen and _mask_moved(entry, flecken_n)
     )
-    if stale and not neu:
+    if stale and not remeasure:
         print(
             f"  measuring box {', '.join(str(i) for i in stale)} again — its numbers were taken under another "
             "Fleckenmaske than the Fassung carries today",
@@ -1311,13 +1307,20 @@ def measure_row(
         drawn_px = [_crop_px(stroke, reg, xh_px) for stroke in entry[FIELD_PATH]]
         info = {"strokes": entry[FIELD_PATH], "registration_px": reg, "xh_px": xh_px}
         readings = {**drawn_readings(strands, drawn_px, strand_xh, seed_lifts), **_paper_sensors(case.mask, info)}
-        extra: dict[str, Any] = {"messung": messung(today, stages.konfiguration())}
+        lacking = unread(readings)
+        if lacking:
+            # Skipped and named, for the reason the missing seed above is: half
+            # a block reads as measured to the skip rule and as „unvollständig
+            # gemessen" to the light, so nothing would come back for the box.
+            print(f"  {case_id:<18} none        no reading for {', '.join(lacking)} on this box's ink", flush=True)
+            continue
+        extra: dict[str, Any] = {MEASUREMENT_BLOCK: measurement_block(today, stages.konfiguration())}
         if adapted is not None and adapted.readings:
             extra["input"] = adapted.readings
         measured = _measured_entry(entry, {key: readings.get(key) for key in STORED_SENSORS}, extra, flecken_n)
         block = measured["meta"][META_BLOCK]
         print(
-            f"  {case_id:<18} gemessen    {frame['word']:<14} {block['runs']:2d} Züge · "
+            f"  {case_id:<18} measured    {frame['word']:<14} {block['runs']:2d} Züge · "
             f"{_reading(block['paper_lifts'], 0)} Absetzer · "
             f"unvisited {_reading(block['ink_unvisited_share'], 2)} · "
             f"Exkursion {_reading(block[KEY_EXKURSION])} xh · AIoU {_reading(block[KEY_AIOU])}",
@@ -1572,7 +1575,7 @@ def _measure_fassung(
         print("  no stored path in this Fassung — nothing drawn to measure", flush=True)
         return 0
     row_format = int((answer or {}).get("format") or PFAD_FORMAT)
-    measured = measure_row(base, token, hand, row, prior, stored, args.box, stages, neu=args.neu)
+    measured = measure_row(base, token, hand, row, prior, stored, args.box, stages, remeasure=args.remeasure)
     if not measured:
         return 0
     if row_format < VOLLSTAENDIG_AB_FORMAT:
@@ -1597,16 +1600,19 @@ def _measure_fassung(
         except StaleRead as exc:
             # The same sentence the full push hands back, for the same reason:
             # the server says what happened, only the terminal can say what to
-            # do. The boxes stored before the refusal are named — they are in,
-            # and a re-run skips them as measured.
+            # do. The boxes stored before the refusal are in, and the line must
+            # not store them twice: a whole-row re-run skips them as measured,
+            # but `--neu` lifts exactly that skip, so there — as wherever the
+            # run was narrowed by hand — the line names the boxes still owed.
+            left = [box for box in sorted(measured) if box not in done]
             narrowed = (
-                "".join(f" --box {box}" for box in args.box or [])
-                + (" --neu" if args.neu else "")
+                ("".join(f" --box {box}" for box in left) if args.box or args.remeasure else "")
+                + (" --neu" if args.remeasure else "")
                 + ("" if stages.mask_labels == STANDARD_INPUT.mask_labels else " --no-mask-labels")
             )
             stored_note = (
                 f"  Box {', '.join(str(box) for box in done)} of {row['strip']}/{row['fassung']} was stored before "
-                "that; a re-run leaves it alone as measured.\n"
+                "that; the line below does not store it again.\n"
                 if done
                 else ""
             )
@@ -1678,6 +1684,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument(
         "--messen",
+        dest="measure",
         action="store_true",
         help=(
             "measure the Bahnen the author DREW instead of following — the Tintentreue sensors into `meta`, "
@@ -1686,6 +1693,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument(
         "--neu",
+        dest="remeasure",
         action="store_true",
         help="with --messen: measure a drawn Bahn again although it already carries a measurement",
     )
@@ -1742,14 +1750,14 @@ def main(argv: list[str] | None = None) -> int:
         # Only a NAMED one, though: the default mask is part of every follow,
         # not something a `--spans` run was asked for.
         raise SystemExit("--spans follows nothing, so the input stages have no crop to adapt — drop them")
-    if args.neu and not args.messen:
+    if args.remeasure and not args.measure:
         raise SystemExit("--neu repeats a measurement, so it only means something beside --messen")
-    if args.messen and (args.spans or args.replace_authored):
+    if args.measure and (args.spans or args.replace_authored):
         # The measuring mode is the other one that must not be able to lose a
         # path: it writes INTO authored entries on purpose, so nothing that
         # gives one up or re-derives its boundaries may ride along.
         raise SystemExit("--messen only measures — it cannot be combined with --spans or --replace-authored")
-    if args.messen and (args.resample_plate or args.register_seed):
+    if args.measure and (args.resample_plate or args.register_seed is not None):
         # Both adapt what the FOLLOWER is shown — a scale to decode at, a place
         # to lay the seed. A drawing is not decoded; the one stage that says
         # something about the ink it is measured on is the label mask.
@@ -1782,12 +1790,21 @@ def main(argv: list[str] | None = None) -> int:
     # nothing about them would read the abort as „the strip is done except this
     # one" (found in review, this PR).
     rows = _strip_rows(base, token, hand, args.strip, args.fassung)
+    if args.out and not args.apply and len(rows) > 1:
+        # One file, several Fassungen: every dry run would overwrite the one
+        # before it and still report „written to", so the file an operator
+        # reviews would hold the last Fassung and name none of the others.
+        raise SystemExit(
+            f"--out names one file and {args.strip} has {len(rows)} stored Fassungen "
+            f"({', '.join(row['fassung'] for row in rows)}) — name one with --fassung, or leave --out off: "
+            "each Fassung then gets its own file"
+        )
 
     written = 0
     for position, row in enumerate(rows):
         print(f"{row['strip']}/{row['fassung']} ({row['sheet']} row {row['row_index']}):", flush=True)
         url = f"{base}/eigenhand/strips/{hand}/{row['strip']}/{row['fassung']}/pfade"
-        if args.messen:
+        if args.measure:
             written += _measure_fassung(base, token, hand, row, prior, url, args, stages, rows[position + 1 :])
             continue
         if args.spans:
@@ -1954,7 +1971,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.apply:
         print(
             f"{written} hand-drawn Bahn(en) measured in the shared database — the Nachfahr-Liste grades them now"
-            if args.messen
+            if args.measure
             else f"{written} box(es) with letter boundaries in the shared database — the workbench shows them in the editor"
             if args.spans
             else f'{written} path(s) in the shared database — the workbench shows them under "Pfad zeigen"'

@@ -1,11 +1,12 @@
-"""The readings of a hand-drawn Bahn (`tools.eigenhand.messen`, V21).
+"""The readings of a hand-drawn Bahn (`tools.eigenhand.measure`, V21).
 
-Two things are pinned here. The drawing's reading of the two decode counts —
+Three things are pinned here. The drawing's reading of the two decode counts —
 which strands a Bahn travels, and which of its lifts the composition does not
-sanction — on synthetic strands where the right answer is known. And that the
+sanction — on synthetic strands where the right answer is known. That the
 strands are the FOLLOWER's own, built by the same code on the same ink-evidence
-case, so a measured drawing and a followed Bahn are held against one ink. The
-wiring into `pfad --messen` is tested beside the other modes, in
+case, so a measured drawing and a followed Bahn are held against one ink. And
+that a measurement counts as whole exactly where the traffic light can grade
+it. The wiring into `pfad --messen` is tested beside the other modes, in
 `tests/test_eigenhand_pfad.py::TestMessen`.
 """
 
@@ -16,7 +17,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tools.eigenhand import messen
+from core.eigenhand import tintentreue
+from core.eigenhand.pfad import AUTHORED, FIELD_PATH, PFAD_FORMAT
+from tools.eigenhand import measure
 
 
 def _strand(points: list[list[float]]) -> SimpleNamespace:
@@ -33,43 +36,43 @@ RIGHT = _strand([[50.0, float(y)] for y in range(0, 101)])
 
 class TestDensify:
     def test_no_step_is_longer_than_asked_and_the_vertices_stay(self):
-        dense = messen.densify([[0.0, 0.0], [10.0, 0.0], [10.0, 3.0]], step_px=0.5)
+        dense = measure.densify([[0.0, 0.0], [10.0, 0.0], [10.0, 3.0]], step_px=0.5)
         assert np.hypot(*np.diff(dense, axis=0).T).max() <= 0.5 + 1e-9
         for vertex in ([0.0, 0.0], [10.0, 0.0], [10.0, 3.0]):
             assert np.hypot(*(dense - vertex).T).min() < 1e-9
 
     def test_a_single_point_comes_back_as_it_went_in(self):
-        assert messen.densify([[3.0, 4.0]]).tolist() == [[3.0, 4.0]]
+        assert measure.densify([[3.0, 4.0]]).tolist() == [[3.0, 4.0]]
 
 
 class TestUnvisitedShare:
     def test_a_bahn_along_one_of_two_equal_strokes_leaves_half_the_ink(self):
         drawn = [np.array([[11.0, 0.0], [11.0, 100.0]])]  # a pixel beside the skeleton, on the ink
-        assert messen.unvisited_share([LEFT, RIGHT], drawn, tol_px=4.0) == 0.5
+        assert measure.unvisited_share([LEFT, RIGHT], drawn, tol_px=4.0) == 0.5
 
     def test_a_bahn_along_both_leaves_nothing(self):
         drawn = [np.array([[10.0, 0.0], [10.0, 100.0]]), np.array([[50.0, 100.0], [50.0, 0.0]])]
-        assert messen.unvisited_share([LEFT, RIGHT], drawn, tol_px=4.0) == 0.0
+        assert measure.unvisited_share([LEFT, RIGHT], drawn, tol_px=4.0) == 0.0
 
     def test_crossing_a_strand_does_not_travel_it(self):
         # The case proximity alone gets wrong: a Bahn that passes over a stroke
         # for a moment comes within any tolerance of it.
         across = [np.array([[0.0, 50.0], [60.0, 50.0]])]
-        assert messen.unvisited_share([LEFT, RIGHT], across, tol_px=4.0) == 1.0
+        assert measure.unvisited_share([LEFT, RIGHT], across, tol_px=4.0) == 1.0
 
     def test_sparse_pointer_samples_still_ride_the_strand_between_them(self):
         # The editor stores pointer samples, not a pixel chain; the strand
         # pixels between two of them are ridden all the same.
         drawn = [np.array([[10.0, 0.0], [10.0, 50.0], [10.0, 100.0]])]
-        assert messen.unvisited_share([LEFT], drawn, tol_px=4.0) == 0.0
+        assert measure.unvisited_share([LEFT], drawn, tol_px=4.0) == 0.0
 
     def test_no_ink_skeleton_is_no_reading_rather_than_the_best_one(self):
         # 0 is the best share there is; „nothing to measure against" is not a
         # reading at all, and the follower gives up on such a box.
-        assert messen.unvisited_share([], [np.array([[0.0, 0.0], [1.0, 1.0]])], tol_px=4.0) is None
+        assert measure.unvisited_share([], [np.array([[0.0, 0.0], [1.0, 1.0]])], tol_px=4.0) is None
 
     def test_a_bahn_with_no_samples_travels_nothing(self):
-        assert messen.unvisited_share([LEFT], [], tol_px=4.0) == 1.0
+        assert measure.unvisited_share([LEFT], [], tol_px=4.0) == 1.0
 
 
 class TestLifts:
@@ -83,7 +86,7 @@ class TestLifts:
         ],
     )
     def test_only_the_lifts_the_composition_does_not_sanction_count(self, runs, seed_lifts, expected):
-        assert messen.lifts_beyond_seed(runs, seed_lifts) == expected
+        assert measure.lifts_beyond_seed(runs, seed_lifts) == expected
 
 
 class TestDrawnReadings:
@@ -92,14 +95,14 @@ class TestDrawnReadings:
         # here would reach the database as absent and read as never measured.
         from tools.eigenhand.pfad import FOLLOWER_SENSORS
 
-        readings = messen.drawn_readings([LEFT, RIGHT], [np.array([[10.0, 0.0], [10.0, 100.0]])], 40.0, 0)
+        readings = measure.drawn_readings([LEFT, RIGHT], [np.array([[10.0, 0.0], [10.0, 100.0]])], 40.0, 0)
         assert set(readings) == set(FOLLOWER_SENSORS)
 
     def test_the_decoder_events_are_null_not_zero(self):
         # A drawing has no decode, so it has no strand changes and no priced
         # retrace turns — „none happened" and „nothing counted them" must not
         # look alike (`core.eigenhand.tintentreue.Rohzahlen`).
-        readings = messen.drawn_readings([LEFT], [np.array([[10.0, 0.0], [10.0, 100.0]])], 40.0, 0)
+        readings = measure.drawn_readings([LEFT], [np.array([[10.0, 0.0], [10.0, 100.0]])], 40.0, 0)
         assert readings["jumps"] is None and readings["hairpins"] is None
         assert (readings["runs"], readings["strands"], readings["paper_lifts"]) == (1, 1, 0)
         assert readings["ink_unvisited_share"] == 0.0
@@ -128,11 +131,11 @@ class TestTheFollowersInk:
         )
         monkeypatch.setattr(follower, "seed_samples", lambda *_a: SimpleNamespace(stroke=np.array([0, 0, 1, 1])))
 
-        strands, seed_lifts, xh = messen.ink_and_seed(case, TintenpfadWeights())
+        strands, seed_lifts, xh = measure.ink_and_seed(case, TintenpfadWeights())
         assert (seed_lifts, xh) == (1, 40.0)
         assert len(strands) == 2
         left_stem = [np.array([[40.0, 20.0], [40.0, 100.0]])]
-        readings = messen.drawn_readings(strands, left_stem, xh, seed_lifts)
+        readings = measure.drawn_readings(strands, left_stem, xh, seed_lifts)
         assert readings["ink_unvisited_share"] == pytest.approx(0.5, abs=0.05)
         # One run against a seed that lifts once: nothing unsanctioned.
         assert readings["paper_lifts"] == 0
@@ -144,12 +147,60 @@ class TestTheFollowersInk:
         monkeypatch.setattr(
             derive, "derive_word", lambda _case: SimpleNamespace(report={"failed": True}, registration={}, xh_px=0.0)
         )
-        assert messen.ink_and_seed(SimpleNamespace(), TintenpfadWeights()) is None
+        assert measure.ink_and_seed(SimpleNamespace(), TintenpfadWeights()) is None
 
 
-def test_the_provenance_names_the_producer_and_the_herkunft():
-    block = messen.messung("2026-09-25", {"mask_labels": True})
-    assert block["gemessen_von"] == messen.MESS_VERFAHREN == "messen"
-    assert block["herkunft"] == "authored"
-    assert block["eingabe"] == {"mask_labels": True}
-    assert block["besucht"] == {"toleranz_xh": messen.VISIT_TOLERANCE_XH, "anteil": messen.TRAVELLED_SHARE}
+class TestAWholeMeasurement:
+    """`unread` against the light: what counts as whole here is what gets a colour there."""
+
+    WHOLE = {
+        "runs": 1,
+        "strands": 1,
+        "jumps": None,
+        "hairpins": None,
+        "paper_lifts": 0,
+        "ink_unvisited_share": 0.0,
+        "paper_excursion_xh": 0.0,
+        "aiou": 0.9,
+    }
+
+    @staticmethod
+    def _light(readings: dict) -> tintentreue.Tintentreue:
+        entry = {
+            "box_index": 0,
+            "word": "lesen",
+            "status": "ok",
+            FIELD_PATH: [[[0.0, 0.0], [1.0, 0.0]]],
+            "verfahren": AUTHORED,
+            "meta": {tintentreue.META_BLOCK: readings},
+            "flecken_n": 0,
+        }
+        return tintentreue.tintentreue(entry, hand="mn-suetterlin", pfade_format=PFAD_FORMAT, maske_n=0)
+
+    def test_the_decoder_events_are_not_owed(self):
+        # Null for good on a drawing, and no bound reads them today — were they
+        # required, no drawing could ever be measured.
+        assert measure.unread(self.WHOLE) == []
+        assert self._light(self.WHOLE).gemessen
+
+    @pytest.mark.parametrize("key", measure.REQUIRED_READINGS)
+    def test_each_required_reading_costs_the_colour_when_it_is_missing(self, key):
+        # Zero is a reading, null is none: the light goes grey for it, and the
+        # block would still count as „measured" to the skip rule.
+        half = {**self.WHOLE, key: None}
+        assert measure.unread(half) == [key]
+        light = self._light(half)
+        assert (light.stufe, light.grund) == (tintentreue.STUFE_UNGEMESSEN, tintentreue.GRUND_UNVOLLSTAENDIG)
+
+    def test_an_ink_without_a_strand_has_no_whole_measurement(self):
+        readings = measure.drawn_readings([], [np.array([[10.0, 0.0], [10.0, 100.0]])], 40.0, 0)
+        assert measure.unread({**self.WHOLE, **readings}) == [tintentreue.KEY_UNBESUCHT]
+
+
+def test_the_provenance_names_the_producer_and_the_origin():
+    block = measure.measurement_block("2026-09-25", {"mask_labels": True})
+    assert block["measured_by"] == measure.MEASURED_BY == "messen"
+    assert block["measured_at"] == "2026-09-25"
+    assert block["origin"] == "authored"
+    assert block["input"] == {"mask_labels": True}
+    assert block["travelled"] == {"tolerance_xh": measure.VISIT_TOLERANCE_XH, "share": measure.TRAVELLED_SHARE}

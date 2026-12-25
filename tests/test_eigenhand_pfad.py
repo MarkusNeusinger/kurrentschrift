@@ -2142,12 +2142,15 @@ class TestMessen:
         plane[baseline - 2 : baseline + 2, x0 + 50 : x0 + 243] = 0.1
         return plane
 
-    def _measure(self, monkeypatch, stored: list[dict], *, boxes=None, neu=False, row=None) -> dict[int, dict]:
+    def _measure(
+        self, monkeypatch, stored: list[dict], *, boxes=None, remeasure=False, row=None, plane=None
+    ) -> dict[int, dict]:
         """`measure_row` over the synthetic strip — the network and the plate stubbed, the ink real."""
         from tools.eigenhand import pfad as tool
         from tools.pairlab.tintenpfad import strands_of
 
-        monkeypatch.setattr(tool, "_row_context", lambda *_a: ({"rows": [ROW]}, ROW, self._plane()))
+        strip = self._plane() if plane is None else plane
+        monkeypatch.setattr(tool, "_row_context", lambda *_a: ({"rows": [ROW]}, ROW, strip))
         monkeypatch.setattr(tool, "label_zones_px", lambda *_a: [])
         monkeypatch.setattr(tool, "load_plan", lambda: {})
         monkeypatch.setattr(tool, "shaping_form_of", lambda _plan, word: word)
@@ -2165,7 +2168,14 @@ class TestMessen:
             "source_id": "suetterlin-1922",
         }
         return tool.measure_row(
-            "https://example.invalid", "t", "mn-suetterlin", row or dict(self.LAYOUT_ROW), prior, stored, boxes, neu=neu
+            "https://example.invalid",
+            "t",
+            "mn-suetterlin",
+            row or dict(self.LAYOUT_ROW),
+            prior,
+            stored,
+            boxes,
+            remeasure=remeasure,
         )
 
     def test_a_drawing_is_measured_and_not_moved(self, monkeypatch):
@@ -2188,10 +2198,10 @@ class TestMessen:
         assert (block["runs"], block["paper_lifts"], block["ink_unvisited_share"]) == (1, 0, 0.0)
         assert block[tintentreue.KEY_EXKURSION] < 0.05 and block[tintentreue.KEY_AIOU] > 0.5
         assert block["jumps"] is None and block["hairpins"] is None
-        assert measured["meta"]["messung"]["gemessen_von"] == "messen"
-        assert measured["meta"]["messung"]["herkunft"] == AUTHORED
+        assert measured["meta"]["measurement"]["measured_by"] == "messen"
+        assert measured["meta"]["measurement"]["origin"] == AUTHORED
         # The default stage ran, as it does for a follow.
-        assert measured["meta"]["messung"]["eingabe"] == tool.STANDARD_INPUT.konfiguration()
+        assert measured["meta"]["measurement"]["input"] == tool.STANDARD_INPUT.konfiguration()
         assert measured["meta"]["input"] == {"label_zones": 0}
 
     def test_the_traffic_light_grades_a_measured_drawing(self, monkeypatch):
@@ -2229,8 +2239,15 @@ class TestMessen:
         once = self._measure(monkeypatch, [self._drawing()])[0]
         assert self._measure(monkeypatch, [once]) == {}
         assert "already measured, --neu measures again" in capsys.readouterr().out
-        again = self._measure(monkeypatch, [once], neu=True)[0]
+        again = self._measure(monkeypatch, [once], remeasure=True)[0]
         assert again["meta"][tintentreue.META_BLOCK] == once["meta"][tintentreue.META_BLOCK]
+
+    def test_a_box_whose_ink_leaves_no_strand_is_named_and_not_stored(self, monkeypatch, capsys):
+        # Three of the four graded readings would still come out, and stored
+        # that half would read as measured to every later run while the light
+        # stays grey — the box nothing ever comes back for (review of PR #662).
+        assert self._measure(monkeypatch, [self._drawing()], plane=np.ones((HEIGHT_PX, WIDTH_PX))) == {}
+        assert f"no reading for {tintentreue.KEY_UNBESUCHT}" in capsys.readouterr().out
 
     def test_a_measurement_under_an_older_mask_is_taken_again(self, monkeypatch, capsys):
         # The numbers describe ink the author has since brushed; the light
@@ -2283,9 +2300,9 @@ class TestMessen:
         from tools.eigenhand import pfad as tool
 
         drawing, followed = self._drawing(), _path(box_index=1, word="das")
-        measured = {0: {**drawing, "meta": {"messung": {"gemessen_von": "messen"}}}}
+        measured = {0: {**drawing, "meta": {"measurement": {"measured_by": "messen"}}}}
         calls = self._main(monkeypatch, stored=[drawing, followed], measured=measured)
-        out = tmp_path / "gemessen.json"
+        out = tmp_path / "measured.json"
         assert tool.main(["--hand", "mn-suetterlin", "--strip", "S0001", "--messen", "--out", str(out)]) == 0
         assert [call["method"] for call in calls] == ["GET"]
         body = json.loads(out.read_text())
@@ -2296,7 +2313,7 @@ class TestMessen:
         from tools.eigenhand import pfad as tool
 
         first, second = self._drawing(), self._drawing(box_index=1, word="das")
-        measured = {index: {**entry, "meta": {"messung": {}}} for index, entry in ((0, first), (1, second))}
+        measured = {index: {**entry, "meta": {"measurement": {}}} for index, entry in ((0, first), (1, second))}
         calls = self._main(monkeypatch, stored=[first, second], measured=measured, fmt=1)
         assert tool.main(["--hand", "mn-suetterlin", "--strip", "S0001", "--messen", "--apply"]) == 0
         patches = [call for call in calls if call["method"] == "PATCH"]
@@ -2338,12 +2355,56 @@ class TestMessen:
         assert calls == []
 
     @pytest.mark.parametrize(
+        ("flags", "line"),
+        [
+            # A whole-row run is repeated whole: the skip rule leaves box 0
+            # alone, and a box drawn in between is measured with the rest.
+            ([], "--fassung F01 --messen --apply"),
+            # `--neu` lifts that skip rule, so the line may name only what is owed.
+            (["--neu"], "--fassung F01 --messen --box 1 --neu --apply"),
+            (["--box", "0", "--box", "1"], "--fassung F01 --messen --box 1 --apply"),
+            (["--box", "1", "--box", "0", "--neu"], "--fassung F01 --messen --box 1 --neu --apply"),
+        ],
+    )
+    def test_the_line_after_a_part_stored_row_does_not_store_a_box_twice(self, monkeypatch, flags, line):
+        # Two drawings, the first stored, the second refused (review of PR #662).
+        from tools.eigenhand import pfad as tool
+
+        first, second = self._drawing(), self._drawing(box_index=1, word="das")
+
+        def _second_is_stale(body):
+            if body["pfad"]["box_index"] == 1:
+                raise StaleRead("PATCH … → 412: the stored paths have moved on since this was read")
+            return body["pfad"]
+
+        self._main(monkeypatch, stored=[first, second], measured={0: first, 1: second}, patch=_second_is_stale)
+        with pytest.raises(SystemExit) as refused:
+            tool.main(["--hand", "mn-suetterlin", "--strip", "S0001", "--messen", *flags, "--apply"])
+        assert line in str(refused.value)
+        assert "Box 0 of S0001/F01 was stored before that" in str(refused.value)
+
+    @pytest.mark.parametrize("mode", [[], ["--spans"], ["--messen"]])
+    def test_one_out_file_does_not_take_several_fassungen(self, tmp_path, monkeypatch, mode):
+        # Each dry run would overwrite the one before it and still report
+        # „written to" (review of PR #662). Refused before anything is read.
+        from tools.eigenhand import pfad as tool
+
+        calls = self._main(monkeypatch, stored=[self._drawing()], measured={0: self._drawing()})
+        rows = [{**self.LAYOUT_ROW, "strip": "S0001", "fassung": name} for name in ("F01", "F02")]
+        monkeypatch.setattr(tool, "_strip_rows", lambda *_a: rows)
+        out = tmp_path / "one.json"
+        with pytest.raises(SystemExit, match=r"F01, F02.*--fassung"):
+            tool.main(["--hand", "mn-suetterlin", "--strip", "S0001", *mode, "--out", str(out)])
+        assert calls == [] and not out.exists()
+
+    @pytest.mark.parametrize(
         ("flags", "match"),
         [
             (["--neu"], "only means something beside --messen"),
             (["--messen", "--spans"], "only measures"),
             (["--messen", "--replace-authored"], "only measures"),
-            (["--messen", "--register-seed"], "adapt the decode"),
+            (["--messen", "--register-seed", "k"], "adapt the decode"),
+            (["--messen", "--register-seed", "ky"], "adapt the decode"),
             (["--messen", "--resample-plate"], "adapt the decode"),
         ],
     )

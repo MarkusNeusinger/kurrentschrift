@@ -1967,14 +1967,14 @@ class TestPfadBoxes:
 
         before = (await TestStreifenPfadKasten._read(api)).json()["pfade"][0]
         sensors = {**self.GREEN, "runs": 1, "strands": 1, "jumps": None, "hairpins": None}
-        measured = _measured_entry(before, sensors, {"messung": {"gemessen_von": "messen"}}, 0)
+        measured = _measured_entry(before, sensors, {"measurement": {"measured_by": "messen"}}, 0)
         written = await TestStreifenPfadKasten._patch(api, measured, saved.headers["etag"], format=2)
         assert written.status == 200, written.body
 
         after = (await TestStreifenPfadKasten._read(api)).json()["pfade"][0]
         for key in UNTOUCHED_BY_MEASURING:
             assert json.dumps(after[key], sort_keys=True) == json.dumps(before[key], sort_keys=True), key
-        assert after["meta"]["messung"]["gemessen_von"] == "messen" and after["flecken_n"] == 0
+        assert after["meta"]["measurement"]["measured_by"] == "messen" and after["flecken_n"] == 0
         box = (await self._stand(api)).json()["fassungen"][0]["kaesten"][0]
         assert box["verfahren"] == "authored"
         assert (box["tintentreue"]["stufe"], box["tintentreue"]["gemessen"]) == ("folgt", True)

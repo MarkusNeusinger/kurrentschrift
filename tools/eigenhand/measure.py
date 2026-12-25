@@ -54,13 +54,21 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from core.eigenhand.pfad import AUTHORED
+from core.eigenhand.tintentreue import KEY_ABSETZER, KEY_AIOU, KEY_EXKURSION, KEY_UNBESUCHT
 
 
-# The Verfahren a measured drawn Bahn names in `meta.messung.gemessen_von`. The
-# entry's own `verfahren` stays `authored` for good — `displaced_authored` and
-# every Herkunft chip depend on it — so the measurement names its producer in
-# a block of its own instead.
-MESS_VERFAHREN = "messen"
+# Where the provenance of a measured drawing lives inside the entry's `meta`,
+# and the producer it names there. The entry's own `verfahren` stays `authored`
+# for good — `displaced_authored` and every Herkunft chip depend on it — so the
+# measurement names its producer in a block of its own instead.
+MEASUREMENT_BLOCK = "measurement"
+MEASURED_BY = "messen"
+
+# The readings a measurement must have, all four: the sensors the traffic light
+# has a bound for. `Rohzahlen.gemessen` is „did a tool leave a block behind at
+# all", so an entry stored with one of these null would count as measured, be
+# skipped by every later run and still stand grey as „unvollständig gemessen".
+REQUIRED_READINGS = (KEY_ABSETZER, KEY_UNBESUCHT, KEY_EXKURSION, KEY_AIOU)
 
 # How near the drawn line has to run to a strand pixel for that pixel to count
 # as travelled, in x-heights. A tenth of a letter body: wider than a pen line's
@@ -183,8 +191,9 @@ def ink_and_seed(case: Any, weights: Any) -> tuple[list[Any], int, float] | None
     seed's stroke boundaries are read here.
 
     None where the composition itself failed, which the caller names rather
-    than measuring half a Bahn. The heavy imports sit inside, like the
-    follower's own.
+    than measuring half a Bahn. An ink that leaves no strand comes back as an
+    empty list and is the caller's to refuse (`unread`). The heavy imports sit
+    inside, like the follower's own.
     """
     from tools.pairlab.ink_evidence import INK_EVIDENCE_PAPER_FRACTION, InkEvidenceOptions, ink_evidence_case
     from tools.pairlab.tintenpfad import refine_strands, seed_samples, strands_of
@@ -203,20 +212,30 @@ def ink_and_seed(case: Any, weights: Any) -> tuple[list[Any], int, float] | None
     return strands, int(stroke.max()) if len(stroke) else 0, xh
 
 
-def messung(today: str, stages: Mapping[str, Any]) -> dict[str, Any]:
-    """The provenance block a measured drawn Bahn carries in `meta.messung`.
+def unread(readings: Mapping[str, Any]) -> list[str]:
+    """The required readings this measurement does not have — empty where it is whole.
 
-    Who measured (`gemessen_von`), when, that the Bahn itself is the author's
-    (`herkunft`), the input stages the ink was cut with, and the two constants
-    of the travelled-strand rule — so a later change to either reads as a
-    different measurement, not as a better hand. The Fleckenmaske it was
-    measured under is not repeated here: it goes into the entry's own
-    `flecken_n`, where the light reads it.
+    Null is a reading nobody took, never a zero. A box whose ink leaves no
+    strand is the case that gets here: the follower gives up on it, and the
+    three numbers that do come out would be stored as half a measurement.
+    """
+    return [key for key in REQUIRED_READINGS if readings.get(key) is None]
+
+
+def measurement_block(today: str, stages: Mapping[str, Any]) -> dict[str, Any]:
+    """The provenance a measured drawn Bahn carries in `meta.measurement`.
+
+    Who measured, when, that the Bahn itself is the author's (`origin`), the
+    input stages the ink was cut with, and the two constants of the
+    travelled-strand rule — so a later change to either reads as a different
+    measurement, not as a better hand. The Fleckenmaske it was measured under
+    is not repeated here: it goes into the entry's own `flecken_n`, where the
+    light reads it.
     """
     return {
-        "gemessen_von": MESS_VERFAHREN,
-        "gemessen_am": today,
-        "herkunft": AUTHORED,
-        "eingabe": dict(stages),
-        "besucht": {"toleranz_xh": VISIT_TOLERANCE_XH, "anteil": TRAVELLED_SHARE},
+        "measured_by": MEASURED_BY,
+        "measured_at": today,
+        "origin": AUTHORED,
+        "input": dict(stages),
+        "travelled": {"tolerance_xh": VISIT_TOLERANCE_XH, "share": TRAVELLED_SHARE},
     }
