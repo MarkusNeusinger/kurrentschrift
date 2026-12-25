@@ -25,6 +25,7 @@ import { Box, Chip, Typography } from '@mui/material';
 import { InfoHint } from '@/components/InfoHint';
 
 import { de, fmt, specimenKindLabel } from '@/locales/admin';
+import { couplingLines } from '@/sections/admin/shell/couplingLines';
 import { pairKeyOf } from '@/sections/admin/shell/model';
 
 import { countForHand, pairFitUncertain, type AggregateLayerState, type PairMeasurements } from './pairMeasurement';
@@ -114,6 +115,7 @@ export function PairMeasuredChips({
         : fmt(w.statsOffsetNoMad, { x: num(offset[0], 2), y: num(offset[1], 2) }),
     );
   }
+  if (aggregate) lines.push(...couplingLines(meanStats, aggregate.n_instances));
   if (meanStats.gap_ink_share !== undefined) lines.push(fmt(w.statsGapInk, { value: num(meanStats.gap_ink_share, 2) }));
   if (kinds.length > 0) {
     lines.push(`${w.statsKindsLabel}: ${kinds.map(([kind, n]) => `${specimenKindLabel(kind)} ${n}`).join(' · ')}`);

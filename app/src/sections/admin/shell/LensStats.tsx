@@ -26,6 +26,7 @@ import { TOUCH_TARGET } from '@/styles/hitArea';
 import { layerAlpha, paper } from '@/styles/paper';
 
 import { AggregateSketch } from './AggregateSketch';
+import { couplingLines } from './couplingLines';
 import { WERKBANK_COLORS } from './model';
 import {
   boundsOf,
@@ -427,6 +428,7 @@ export function PairStats({
         : fmt(t.statsOffsetNoMad, { x: num(offset[0], 2), y: num(offset[1], 2) }),
     );
   }
+  if (aggregate) numbers.push(...couplingLines(meanStats, aggregate.n_instances));
 
   return (
     <Box>

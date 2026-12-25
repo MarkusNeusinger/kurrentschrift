@@ -100,6 +100,37 @@ async def test_rebuild_stores_medians_and_hull(api: Harness):
     assert row["mean_stats"]["n_specimens"] == 2
 
 
+async def test_coupling_measurements_survive_the_write_and_the_rebuild(api: Harness):
+    """Issue #274 end to end: what the harvest PUTs comes back per occurrence
+    unchanged, and pooled — with its own count — per pair."""
+    _, source_id = await api.seed_style_and_source()
+    ink = {"tail_adapt": 0.0, "head_adapt": 0.3, "real_depart_y": 0.4, "real_arrive_y": 0.6}
+    fit = {"target_exit_y": 0.5, "a_trace_converged": True, "target_entry_y": 0.9, "b_trace_converged": False}
+    touching = {"tail_adapt": 0.2, "head_adapt": 0.1}  # no ink between the letters, so no height
+    items = [
+        _pair_item([0.4, 0.0], measurements={"fit_ok": True, **ink, **fit}),
+        _pair_item([0.6, 0.0], slot=2, measurements={"fit_ok": True, **touching}),
+    ]
+    await _seed_pairs(api, source_id, items)
+
+    res = await api.client.request("GET", f"/sources/{source_id}/pair-instances", headers=api.admin_headers())
+    assert res.status == 200, res.body
+    assert [row["measurements"] for row in res.json()] == [item["measurements"] for item in items]
+
+    res = await api.client.request("POST", "/hands/test-hand/pair-aggregates/rebuild", headers=api.admin_headers())
+    assert res.status == 200, res.body
+    res = await api.client.request("GET", "/hands/test-hand/pair-aggregates", headers=api.admin_headers())
+    row = res.json()[0]
+    assert row["n_instances"] == 2
+    stats = row["mean_stats"]
+    assert stats["tail_adapt"] == {"median": 0.1, "mad": 0.1, "n": 2}
+    assert stats["head_adapt"] == {"median": 0.2, "mad": 0.1, "n": 2}
+    assert stats["real_depart_y"] == {"median": 0.4, "mad": 0.0, "n": 1}
+    assert stats["real_arrive_y"] == {"median": 0.6, "mad": 0.0, "n": 1}
+    assert stats["target_exit_y"] == {"median": 0.5, "mad": 0.0, "n": 1}
+    assert "target_entry_y" not in stats
+
+
 async def test_pair_listing_narrows_by_left_and_right_key(api: Harness):
     """The report consumers ask for ONE transition's statistics, not the hand's
     whole matrix — the repository filters are reachable from the endpoint."""
