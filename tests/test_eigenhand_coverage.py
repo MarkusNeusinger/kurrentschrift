@@ -11,6 +11,7 @@ import pytest
 from core.eigenhand import coverage
 from core.eigenhand import plan as plan_mod
 from core.eigenhand.plan import STREIFEN_JSON
+from core.shaping import FUGE, strip_fugen
 from tools.eigenhand import pool, progression, universe
 from tools.eigenhand.corpus import (
     EVERYDAY_WORDS,
@@ -32,6 +33,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # to catch (proposal §12 Prüfstein 4).
 FROZEN_PREFIX_STRIPS = 181
 FROZEN_PREFIX_SHA256 = "be4aacf5f910e372d9541d457b03b3962c53f8205f23658d695b23caf9a3971e"
+# The shaping form of every word on those strips, under the same rule (§4). The
+# plan is the only place that still knows the form of a word that has left the
+# curation, so nothing else can notice when it is lost.
+FROZEN_PREFIX_FORMS_SHA256 = "744efd77e62a20e0e71b855549860e3d34cb96371518eb6a0a8f6e2315661696"
 
 # The wave the reference words were pinned in, and the words the plan pins in
 # total. RECORDED, not derived: deriving the expectation from the plan makes
@@ -43,11 +48,20 @@ FROZEN_PREFIX_SHA256 = "be4aacf5f910e372d9541d457b03b3962c53f8205f23658d695b23ca
 REFERENCE_PIN_WAVE = 4
 PINNED_WORDS = ["Kurrentschrift", "lesen", "denen", "Wer", "die", "laden", "unter", "will"]
 
+# Planned words whose Fuge the curation has corrected since. The plan has to keep
+# the form it froze (append-never, proposal §4), so the two differ on purpose
+# and the word is named here. Any other difference is a wave that was committed
+# without its `forms`.
+RESHAPED_SINCE_PLANNED: set[str] = set()
 
-def _prefix_digest(plan: dict, count: int) -> str:
+
+def _digest(payload: dict) -> str:
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _prefix(plan: dict, count: int) -> dict[str, dict]:
     ids = sorted(plan["strips"], key=lambda sid: int(sid[1:]))[:count]
-    payload = json.dumps({sid: plan["strips"][sid] for sid in ids}, ensure_ascii=False, sort_keys=True)
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return {sid: plan["strips"][sid] for sid in ids}
 
 
 class TestShapedJoins:
@@ -189,7 +203,10 @@ class TestStripPlan:
     def test_the_frozen_prefix_of_the_committed_plan_is_byte_identical(self):
         plan = plan_mod.load_plan()
         assert len(plan["strips"]) >= FROZEN_PREFIX_STRIPS
-        assert _prefix_digest(plan, FROZEN_PREFIX_STRIPS) == FROZEN_PREFIX_SHA256
+        prefix = _prefix(plan, FROZEN_PREFIX_STRIPS)
+        assert _digest(prefix) == FROZEN_PREFIX_SHA256
+        forms = {word: plan_mod.shaping_form_of(plan, word) for strip in prefix.values() for word in strip["words"]}
+        assert _digest(forms) == FROZEN_PREFIX_FORMS_SHA256, "a word on a frozen strip has lost or changed its form"
 
     def test_the_reference_pin_wave_only_appended(self):
         # Q17 (owner, 2026-09-18): one appended strip per reference word the
@@ -261,12 +278,20 @@ class TestStripPlan:
 
     def test_the_plan_carries_every_shaping_form_it_needs(self):
         # The plan is the API's ONLY word source: a reader without the
-        # curation module must still shape `Amtszeit` as `Amts|zeit`.
+        # curation module must still shape `Amtszeit` as `Amts|zeit`. The
+        # curation may move on and the plan may not (proposal §4), so a word
+        # that has left the pool only has to keep a form of itself.
         plan = plan_mod.load_plan()
-        curated = {entry["word"]: shaping_form(entry) for entry in pool_entries()}
-        for sid, strip in plan["strips"].items():
-            for word in strip["words"]:
-                assert plan_mod.shaping_form_of(plan, word) == curated[word], f"{sid}: {word} shapes differently"
+        planned = {word for strip in plan["strips"].values() for word in strip["words"]}
+        frozen = {word: plan_mod.shaping_form_of(plan, word) for word in planned}
+        assert not [word for word, form in frozen.items() if strip_fugen(form) != word]
+
+        curated = {entry["word"]: shaping_form(entry) for entry in pool_entries() if entry["word"] in planned}
+        assert any(FUGE in form for form in curated.values()), "no curated Fugen word is planned: nothing to compare"
+        reshaped = {word for word, form in curated.items() if frozen[word] != form}
+        named = RESHAPED_SINCE_PLANNED & set(curated)
+        assert not reshaped - named, "a wave without its `forms`, or a corrected Fuge to name in RESHAPED_SINCE_PLANNED"
+        assert not named - reshaped, "the plan took over a corrected Fuge: a planned strip was reshaped"
 
 
 class TestDetachedGlyphs:
@@ -566,12 +591,11 @@ class TestGrundwortschatz:
         assert average < 6.0, f"the first sheets still average {average:.1f} letters per word"
 
     def test_the_everyday_wave_only_appended_to_the_committed_plan(self):
-        # Selected by WAVE, not by strip number: further waves append beyond
-        # these ids and say nothing about this one.
+        # `pool everyday` appends one wave per run that finds a new word, so the
+        # block is all everyday waves in plan order, however many there are.
         plan = plan_mod.load_plan()
-        waves = [wave for wave in plan["waves"] if wave.get("everyday")]
-        assert len(waves) == 1
-        assert plan["everyday"] == waves[0]["strips"]
+        waves = [wave["strips"] for wave in plan["waves"] if wave.get("everyday")]
+        assert waves and plan["everyday"] == [sid for strips in waves for sid in strips]
         assert min(int(sid[1:]) for sid in plan["everyday"]) > FROZEN_PREFIX_STRIPS
 
 
