@@ -63,9 +63,11 @@ label mask by default), and writes it into ``meta`` — the strokes, the
 registration and the letter boundaries go back exactly as they were read
 (``tools.eigenhand.measure`` says which readings are the follower's own code and
 which are the drawing's reading of a decode count). It touches authored boxes
-only, skips a box that already carries a measurement unless ``--neu``, stores no
-box it could read only by half, and writes through the per-box ``PATCH`` with
-``If-Match``, never the full replacement: a measurement is one box's business.
+only, skips a box that already carries a measurement unless ``--neu`` or a mask
+edited since asks for a new one, stores no box it could read only by half and
+none in a row still stored as format 1, and writes through the per-box ``PATCH``
+with ``If-Match``, never the full replacement: a measurement is one box's
+business.
 
 WHAT IT READS. Everything over the admin API, nothing off a local scan: the
 strip listing (geometry, words, box rectangles), the Bogen layout (the printed
@@ -1094,7 +1096,9 @@ def assign_row_spans(
 # geändert"). The editor stores a drawing with `null` there because a drawing
 # carries no numbers; once it does, leaving it `null` would switch that grey
 # state off for good and keep a colour measured on ink the author has since
-# brushed over — the one wrong green `tintentreue` warns about.
+# brushed over — the one wrong green `tintentreue` warns about. A SIZE, like
+# everywhere else: an edit that ends on the same number of Flecken is not
+# noticed, and `--neu` is the way to measure after one.
 UNTOUCHED_BY_MEASURING = (
     "box_index",
     "word",
@@ -1232,7 +1236,9 @@ def measure_row(
                 "hand-drawn Bahn — --messen measures the author's drawings only (a followed Bahn brings its own "
                 "measurement); refusing to measure nothing and call it done"
             )
-    flecken_n = len(row["flecken"]) if row.get("flecken") is not None else None
+    # A Fassung without any mask counts as one of size 0 HERE, not as unknown:
+    # stored as null, the number could never disagree with a mask brushed later.
+    flecken_n = len(row.get("flecken") or [])
     in_scope = [entry for entry in stored if boxes is None or entry.get("box_index") in boxes]
     reasons = {
         entry.get("box_index"): _measure_reason(entry, remeasure=remeasure, flecken_n=flecken_n) for entry in in_scope
@@ -1290,7 +1296,11 @@ def measure_row(
                 case, stages, xh_px=float(frame["xh_px"]), zones=zones_in_crop(label_zones, frame["rect_px"])
             )
             case = adapted.case
-        built = ink_and_seed(case, weights)
+        try:
+            built = ink_and_seed(case, weights)
+        except Exception as exc:  # noqa: BLE001 — one bad word is not a bad row, as `follow_case` has it
+            print(f"  {case_id:<18} none        {type(exc).__name__}: {exc}", flush=True)
+            continue
         if built is None:
             print(f"  {case_id:<18} none        the composition could not be registered on this box's ink", flush=True)
             continue
@@ -1571,19 +1581,27 @@ def _measure_fassung(
     """
     answer, etag = request_json_with_etag("GET", url, token)
     stored = (answer or {}).get("pfade") or []
-    if not stored:
+    if not stored and args.box is None:
+        # Only a whole-row run may shrug here: a NAMED box goes on to
+        # `measure_row`, which refuses one that holds no drawing.
         print("  no stored path in this Fassung — nothing drawn to measure", flush=True)
         return 0
     row_format = int((answer or {}).get("format") or PFAD_FORMAT)
+    if row_format < VOLLSTAENDIG_AB_FORMAT and any(is_authored(entry) for entry in stored):
+        # The light colours no box of such a row, whatever is measured. All a
+        # measurement would do is take the drawing from „von Hand gezeichnet",
+        # which counts as done, to „Format 1 — unvollständig gemessen", which
+        # is listed as Nachfahr-work the author does not have.
+        print(
+            f"  not measured: this Fassung's paths are stored as format {row_format}, which the light never "
+            f"colours. Follow the row first — `--fassung {row['fassung']} --apply` without --messen keeps the "
+            f"drawings and stores format {PFAD_FORMAT} — then measure",
+            flush=True,
+        )
+        return 0
     measured = measure_row(base, token, hand, row, prior, stored, args.box, stages, remeasure=args.remeasure)
     if not measured:
         return 0
-    if row_format < VOLLSTAENDIG_AB_FORMAT:
-        print(
-            f"  this Fassung's paths are stored as format {row_format} — the measurement is stored, and the light "
-            f"stays grey („Format {row_format}“) until the row is followed again under format {PFAD_FORMAT}",
-            flush=True,
-        )
     if not args.apply:
         out = args.out or _local_path(hand, row["strip"], row["fassung"], ".messen")
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -1799,6 +1817,15 @@ def main(argv: list[str] | None = None) -> int:
             f"({', '.join(row['fassung'] for row in rows)}) — name one with --fassung, or leave --out off: "
             "each Fassung then gets its own file"
         )
+    if args.measure and args.box and len(rows) > 1:
+        # Whether a box holds a drawing differs from Fassung to Fassung, so
+        # `measure_row` could refuse one in the middle of the strip — after an
+        # earlier Fassung was already written. A `--box` refusal falls before
+        # the first write, in this mode as in the others.
+        raise SystemExit(
+            f"--messen --box names a drawing, and {args.strip} has {len(rows)} stored Fassungen "
+            f"({', '.join(row['fassung'] for row in rows)}) — name the one it is in with --fassung"
+        )
 
     written = 0
     for position, row in enumerate(rows):
@@ -1970,7 +1997,11 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.apply:
         print(
-            f"{written} hand-drawn Bahn(en) measured in the shared database — the Nachfahr-Liste grades them now"
+            (
+                f"{written} hand-drawn Bahn(en) measured in the shared database — the Nachfahr-Liste grades them now"
+                if written
+                else "no hand-drawn Bahn was measured — nothing stored"
+            )
             if args.measure
             else f"{written} box(es) with letter boundaries in the shared database — the workbench shows them in the editor"
             if args.spans

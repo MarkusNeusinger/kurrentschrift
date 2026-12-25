@@ -30,9 +30,18 @@ question:
   its OWN, beyond the stroke boundaries the composed seed sanctions (the
   i-dot, the umlaut dots, the u-breve). The drawn reading is the same
   difference taken on counts: the drawing's runs, minus one, minus the seed's
-  own lifts (`seed_samples(...).stroke`), never below zero. A hand that joins
-  where the seed lifts reads as zero, not as a negative that would pay for a
-  lift somewhere else.
+  own lifts (`seed_samples(...).stroke`), never below zero. A count knows how
+  many lifts there are and not WHERE, which is its blind spot: a forgotten
+  i-dot, or a hand that joins where the seed lifts, pays for one unsanctioned
+  lift somewhere else, and the box can read green with the body cut once.
+
+WHAT A HAND'S LINE IS ALSO GRADED FOR. The follower's Bahn is the ink's own
+centre rail, a drawing is wherever the pen went inside the ink. The AIoU lays
+an even-width stroke over the Bahn, so it reads that offset as well: on ink of
+the strips' own scale (about 7 px pen, 71 px x-height) a line 1 px beside the
+centre still reads 0.75, one 2 px beside it 0.61 — red under today's
+provisional bounds, with every sample on the ink and an excursion of 0. The
+numbers come from synthetic strokes, not from the author's drawings.
 
 `jumps` and `hairpins` are decoder EVENTS — a strand change inside the chain,
 a retrace turn the decode priced — and a drawing has neither. They are stored
@@ -80,8 +89,9 @@ REQUIRED_READINGS = (KEY_ABSETZER, KEY_UNBESUCHT, KEY_EXKURSION, KEY_AIOU)
 VISIT_TOLERANCE_XH = 0.10
 # How much of a strand's arc the drawn line must ride before the strand counts
 # as travelled. A half: a crossing passes within the tolerance over roughly
-# twice the tolerance of arc, which a strand of any length that matters
-# exceeds; a strand the drawing rides along is covered nearly whole.
+# twice the tolerance of arc, so it cannot travel a strand longer than about
+# four times the tolerance (0.4 x-heights) — a shorter stub it does; a strand
+# the drawing rides along is covered nearly whole.
 TRAVELLED_SHARE = 0.5
 # Where the drawn polyline is sampled for the nearness test, in pixels. The
 # stored strokes are the editor's pointer samples and can be several pixels
@@ -157,7 +167,11 @@ def unvisited_share(strands: Sequence[Any], drawn_px: Sequence[np.ndarray], tol_
 
 
 def lifts_beyond_seed(runs: int, seed_lifts: int) -> int:
-    """The drawing's pen lifts the composition does not sanction — never below zero."""
+    """The drawing's pen lifts beyond the NUMBER the composition sanctions — never below zero.
+
+    A net count: a seed lift the hand did not make offsets one it made
+    elsewhere (the module docstring names what that costs).
+    """
     return max(0, int(runs) - 1 - int(seed_lifts))
 
 

@@ -12,20 +12,78 @@ it. The wiring into `pfad --messen` is tested beside the other modes, in
 
 from __future__ import annotations
 
+import gzip
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from PIL import Image, ImageDraw
 
 from core.eigenhand import tintentreue
 from core.eigenhand.pfad import AUTHORED, FIELD_PATH, PFAD_FORMAT
 from tools.eigenhand import measure
+from tools.wordlab.cases import WordCase
 
 
 def _strand(points: list[list[float]]) -> SimpleNamespace:
     """A strand as far as the readings look at one: its points and its length."""
     pts = np.asarray(points, dtype=float)
     return SimpleNamespace(points=pts, length=float(np.hypot(*np.diff(pts, axis=0).T).sum()))
+
+
+def _golden_word(text: str) -> tuple[WordCase, dict]:
+    """A word box written in the composer's own hand, and the payloads it was composed from.
+
+    The ink is the golden parity fixture's composition drawn with a round pen,
+    so it needs no plate, no fixture root and no scan — plus one faint smear
+    above the word, the kind of foreign ink the evidence case exists to drop.
+    """
+    from core.compose import compose_word
+    from core.extract import binarize_adaptive, skeleton_and_width
+    from core.shaping import shape_text
+    from core.word_metric import despeckle
+
+    golden = json.load(gzip.open(Path(__file__).parent / "fixtures" / "compose_golden.json.gz"))["words"]
+    payloads = next(word["payloads"] for word in golden if word["text"] == text)
+    slots = shape_text(text)
+    items = compose_word(slots, payloads, provenance=True)["items"]
+    lines = [np.asarray(item["centerline"], dtype=float) for item in items if len(item.get("centerline") or []) >= 2]
+    xh, margin, baseline, oversample, radius = 48, 40, 144, 4, 3
+    x0 = min(line[:, 0].min() for line in lines)
+    width = int((max(line[:, 0].max() for line in lines) - x0) * xh) + 2 * margin
+    height = 5 * xh
+    page = Image.new("L", (width * oversample, height * oversample), 255)
+    pen = ImageDraw.Draw(page)
+    for line in lines:
+        points = [(((x - x0) * xh + margin) * oversample, (baseline - y * xh) * oversample) for x, y in line]
+        pen.line(points, fill=25, width=2 * radius * oversample, joint="curve")
+        for x, y in points:
+            r = radius * oversample
+            pen.ellipse((x - r, y - r, x + r, y + r), fill=25)
+    crop = np.asarray(page.resize((width, height), Image.Resampling.LANCZOS), dtype=float) / 255.0
+    crop[20:26, 60:120] = 0.85
+    mask = despeckle(binarize_adaptive(crop))
+    skel, width_map = skeleton_and_width(mask)
+    case = WordCase(
+        id=text,
+        word=text,
+        kind="word",
+        slots=slots,
+        templates={key: {} for key in payloads},
+        style_ratio=[1, 1, 1],
+        width_resolver="constant",
+        nib_units=0.07,
+        rect=[0, 0, width, height],
+        baseline_y=baseline,
+        midband_y=baseline - xh,
+        crop=crop,
+        skel=skel,
+        width_map=width_map,
+        mask=mask,
+    )
+    return case, payloads
 
 
 # Two parallel strokes 40 px apart, each 100 px long — at xh = 40 px the
@@ -139,6 +197,47 @@ class TestTheFollowersInk:
         assert readings["ink_unvisited_share"] == pytest.approx(0.5, abs=0.05)
         # One run against a seed that lifts once: nothing unsanctioned.
         assert readings["paper_lifts"] == 0
+
+    def test_a_followed_bahn_measures_as_the_follower_measured_it(self, monkeypatch):
+        # The claim the whole mode stands on, without a stub in the arithmetic:
+        # the real follower walks real ink, its own strokes are then measured
+        # as if the author had drawn them, and the readings agree. `üben`
+        # because its composition lifts twice (the umlaut dots) — a word in one
+        # run would agree on the Absetzer whatever became of the seed's lifts.
+        import tools.pairlab.tintenpfad as follower
+        import tools.wordlab.derive as derive
+        from tools.eigenhand import pfad as tool
+
+        case, payloads = _golden_word("üben")
+        monkeypatch.setattr(derive, "payloads_for", lambda _case: payloads)
+        monkeypatch.setattr(derive, "laufform_payloads_for", lambda _case: {})
+        railed: list[list] = []
+        rail = follower.refine_strands
+
+        def _recorded(strands, *args, **kwargs):
+            answer = rail(strands, *args, **kwargs)
+            railed.append([np.array(strand.points) for strand in strands])
+            return answer
+
+        monkeypatch.setattr(follower, "refine_strands", _recorded)
+        weights = follower.TintenpfadWeights(**tool.KONFIGURATION)
+        info = follower.follow_case(case, weights)
+        assert info["status"] == "ok", info["detail"]
+        strands, seed_lifts, strand_xh = measure.ink_and_seed(case, weights)
+
+        # The same strands, point for point: evidence case and sub-pixel rail
+        # both. The crop carries a faint smear the evidence case drops, so
+        # strands taken from the plain skeleton would be one too many.
+        followed, measured = railed
+        assert len(followed) == len(measured) == len(strands)
+        assert all(np.array_equal(a, b) for a, b in zip(followed, measured, strict=True))
+
+        drawn = [tool._crop_px(stroke, info["registration_px"], info["xh_px"]) for stroke in info["strokes"]]
+        readings = measure.drawn_readings(strands, drawn, strand_xh, seed_lifts)
+        own = info["meta"]["tintenpfad"]
+        assert seed_lifts == own["seed_lifts"] == 2
+        for key in ("runs", "strands", "paper_lifts", "ink_unvisited_share"):
+            assert readings[key] == own[key], key
 
     def test_a_failed_composition_is_no_measurement(self, monkeypatch):
         import tools.wordlab.derive as derive

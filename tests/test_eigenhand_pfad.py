@@ -2143,7 +2143,18 @@ class TestMessen:
         return plane
 
     def _measure(
-        self, monkeypatch, stored: list[dict], *, boxes=None, remeasure=False, row=None, plane=None
+        self,
+        monkeypatch,
+        stored: list[dict],
+        *,
+        boxes=None,
+        remeasure=False,
+        row=None,
+        plane=None,
+        zones=(),
+        seed_lifts=0,
+        stages=None,
+        unreadable=None,
     ) -> dict[int, dict]:
         """`measure_row` over the synthetic strip — the network and the plate stubbed, the ink real."""
         from tools.eigenhand import pfad as tool
@@ -2151,15 +2162,17 @@ class TestMessen:
 
         strip = self._plane() if plane is None else plane
         monkeypatch.setattr(tool, "_row_context", lambda *_a: ({"rows": [ROW]}, ROW, strip))
-        monkeypatch.setattr(tool, "label_zones_px", lambda *_a: [])
+        monkeypatch.setattr(tool, "label_zones_px", lambda *_a: list(zones))
         monkeypatch.setattr(tool, "load_plan", lambda: {})
         monkeypatch.setattr(tool, "shaping_form_of", lambda _plan, word: word)
 
         # The follower's strands on the case's real ink; only the composition
         # (a synthetic strip has no plate behind it) is replaced by its answer.
         def _ink(case, weights):
+            if case.id.endswith(f"#{unreadable}"):
+                raise ValueError("nothing to register")
             xh = float(_frame(0)["xh_px"])
-            return strands_of(np.asarray(case.skel, dtype=bool), xh, weights, {}), 0, xh
+            return strands_of(np.asarray(case.skel, dtype=bool), xh, weights, {}), seed_lifts, xh
 
         monkeypatch.setattr(tool, "ink_and_seed", _ink)
         prior = {
@@ -2175,6 +2188,7 @@ class TestMessen:
             prior,
             stored,
             boxes,
+            stages or tool.STANDARD_INPUT,
             remeasure=remeasure,
         )
 
@@ -2263,6 +2277,70 @@ class TestMessen:
         light = tintentreue.tintentreue(again, hand="mn-suetterlin", pfade_format=PFAD_FORMAT, maske_n=1)
         assert light.gemessen
 
+    def test_a_fassung_without_a_mask_is_measured_under_one_of_size_zero(self, monkeypatch):
+        # The strip listing answers `null` where nothing was ever brushed.
+        # Stored like that, the numbers could never be told from ones taken
+        # under a mask brushed the day after.
+        measured = self._measure(monkeypatch, [self._drawing()], row={**self.LAYOUT_ROW, "flecken": None})[0]
+        assert measured["flecken_n"] == 0
+        brushed = tintentreue.tintentreue(measured, hand="mn-suetterlin", pfade_format=PFAD_FORMAT, maske_n=1)
+        assert brushed.grund == tintentreue.GRUND_MASKE
+
+    def test_the_printed_label_is_not_ink_the_drawing_owes(self, monkeypatch):
+        # The default stage on ink that differs under it: a printed label far
+        # from the drawing reads as ink nobody travelled unless it is masked.
+        from tools.eigenhand import pfad as tool
+
+        frame = _frame(0)
+        x0, baseline = frame["rect_px"][0], int(round(frame["baseline_row"]))
+        plane = self._plane()
+        label = (x0 + 60, baseline + 30, x0 + 120, baseline + 34)
+        plane[label[1] : label[3], label[0] : label[2]] = 0.1
+        zone = (label[0] - 4, label[1] - 4, label[2] + 4, label[3] + 4)
+
+        masked = self._measure(monkeypatch, [self._drawing()], plane=plane, zones=[zone])[0]
+        assert masked["meta"][tintentreue.META_BLOCK][tintentreue.KEY_UNBESUCHT] == 0.0
+        assert masked["meta"]["input"]["label_zones"] == 1
+        off = tool.FollowerInput(mask_labels=False)
+        raw = self._measure(monkeypatch, [self._drawing()], plane=plane, zones=[zone], stages=off)[0]
+        assert raw["meta"][tintentreue.META_BLOCK][tintentreue.KEY_UNBESUCHT] > 0.1
+
+    def test_measuring_again_leaves_no_block_of_the_run_before(self, monkeypatch):
+        # `input` describes the stages a measurement ran under. Without a stage
+        # there is nothing to write, and the old one must not stay beside
+        # readings it did not produce.
+        from tools.eigenhand import pfad as tool
+
+        once = self._measure(monkeypatch, [self._drawing(meta={"note": "kept"})])[0]
+        assert "input" in once["meta"]
+        off = tool.FollowerInput(mask_labels=False)
+        again = self._measure(monkeypatch, [once], remeasure=True, stages=off)[0]
+        assert "input" not in again["meta"]
+        assert again["meta"]["measurement"]["input"] == off.konfiguration()
+        assert again["meta"]["note"] == "kept"
+
+    @pytest.mark.parametrize(("seed_lifts", "expected"), [(0, 1), (1, 0)])
+    def test_the_lifts_are_counted_against_the_compositions(self, monkeypatch, seed_lifts, expected):
+        # Two runs, one lift: owed to the hand on a word the script joins,
+        # sanctioned where the composition lifts as well.
+        drawing = self._drawing(strokes=[[[0.0, 0.0], [0.8, 0.0]], [[0.8, 0.0], [1.6, 0.0]]])
+        measured = self._measure(monkeypatch, [drawing], seed_lifts=seed_lifts)[0]
+        assert measured["meta"][tintentreue.META_BLOCK][tintentreue.KEY_ABSETZER] == expected
+
+    def test_one_box_that_cannot_be_read_does_not_cost_the_row(self, monkeypatch, capsys):
+        # As a follow has it: the box is named with its reason, the next one is
+        # measured. A row broken off here would take the boxes before it along,
+        # because nothing is written until the whole row is measured.
+        frame = _frame(1)
+        x1, baseline = frame["rect_px"][0], int(round(frame["baseline_row"]))
+        registration = {"tx": float(x1 + 50), "ty": 0.0, "baseline_row": float(frame["baseline_row"])}
+        second = self._drawing(box_index=1, word="das", registration_px=registration)
+        plane = self._plane()
+        plane[baseline - 2 : baseline + 2, x1 + 50 : x1 + 180] = 0.1
+        assert list(self._measure(monkeypatch, [self._drawing(), second], plane=plane, unreadable=0)) == [1]
+        named = [line for line in capsys.readouterr().out.splitlines() if "ValueError: nothing to register" in line]
+        assert len(named) == 1 and "#0" in named[0]
+
     def test_the_guard_refuses_a_measurement_that_moved_the_drawing(self):
         from tools.eigenhand import pfad as tool
 
@@ -2314,15 +2392,79 @@ class TestMessen:
 
         first, second = self._drawing(), self._drawing(box_index=1, word="das")
         measured = {index: {**entry, "meta": {"measurement": {}}} for index, entry in ((0, first), (1, second))}
-        calls = self._main(monkeypatch, stored=[first, second], measured=measured, fmt=1)
+        # A format this image does not write, so the two cannot be mixed up below.
+        assert PFAD_FORMAT != 3
+        calls = self._main(monkeypatch, stored=[first, second], measured=measured, fmt=3)
         assert tool.main(["--hand", "mn-suetterlin", "--strip", "S0001", "--messen", "--apply"]) == 0
         patches = [call for call in calls if call["method"] == "PATCH"]
         assert [call["url"].rsplit("/", 2)[-2:] for call in patches] == [["pfade", "0"], ["pfade", "1"]]
         # The first on the read's token, the second on the first PATCH's answer.
         assert [call["if_match"] for call in patches] == [STUB_TAG, '"after-2"']
         # The ROW's format, whatever this image writes.
-        assert {call["body"]["format"] for call in patches} == {1}
+        assert {call["body"]["format"] for call in patches} == {3}
         assert patches[0]["body"]["pfad"] == measured[0]
+
+    @pytest.mark.parametrize("apply", [[], ["--apply"]])
+    def test_a_row_stored_as_format_1_is_not_measured_yet(self, monkeypatch, capsys, apply):
+        # The light colours no box of such a row, and a measurement would only
+        # take the drawing from „von Hand gezeichnet" (done) to „Format 1"
+        # (listed as work). The line names the way out instead.
+        from tools.eigenhand import pfad as tool
+
+        drawing = self._drawing()
+        calls = self._main(monkeypatch, stored=[drawing], measured={0: drawing}, fmt=1)
+        monkeypatch.setattr(tool, "measure_row", lambda *_a, **_k: pytest.fail("nothing to measure here yet"))
+        assert tool.main(["--hand", "mn-suetterlin", "--strip", "S0001", "--messen", *apply]) == 0
+        assert [call["method"] for call in calls] == ["GET"]
+        said = capsys.readouterr().out
+        assert "stored as format 1" in said and "`--fassung F01 --apply` without --messen" in said
+        assert "in the shared database" not in said
+        assert ("nothing stored" in said) == bool(apply)
+
+    def test_what_the_operator_asked_for_reaches_the_measurement(self, monkeypatch):
+        from tools.eigenhand import pfad as tool
+
+        self._main(monkeypatch, stored=[self._drawing()], measured={})
+        asked: list[tuple] = []
+
+        def _record(*args, remeasure):
+            asked.append((args[6], args[7], remeasure))
+            return {}
+
+        monkeypatch.setattr(tool, "measure_row", _record)
+        line = ["--hand", "mn-suetterlin", "--strip", "S0001", "--messen", "--apply"]
+        assert tool.main(line) == 0
+        assert tool.main([*line, "--box", "0", "--neu", "--no-mask-labels"]) == 0
+        assert asked == [(None, tool.STANDARD_INPUT, False), ([0], tool.FollowerInput(mask_labels=False), True)]
+
+    def test_a_named_box_of_an_empty_fassung_is_refused(self, monkeypatch):
+        # A whole-row run has nothing to do there; a named box is a request,
+        # and „nothing drawn to measure" with exit 0 would read as done.
+        from tools.eigenhand import pfad as tool
+
+        real = tool.measure_row
+        calls = self._main(monkeypatch, stored=[], measured={})
+        monkeypatch.setattr(tool, "measure_row", real)
+        monkeypatch.setattr(tool, "_strip_rows", lambda *_a: [dict(self.LAYOUT_ROW, strip="S0001", fassung="F01")])
+        line = ["--hand", "mn-suetterlin", "--strip", "S0001", "--messen", "--apply"]
+        assert tool.main(line) == 0
+        with pytest.raises(SystemExit, match="box 0 carries no hand-drawn Bahn"):
+            tool.main([*line, "--box", "0"])
+        assert {call["method"] for call in calls} == {"GET"}
+
+    def test_a_named_box_needs_its_fassung_where_the_strip_has_several(self, monkeypatch):
+        # Box 0 may be drawn in one Fassung and followed in the next; refusing
+        # the second would come after the first was written.
+        from tools.eigenhand import pfad as tool
+
+        calls = self._main(monkeypatch, stored=[self._drawing()], measured={0: self._drawing()})
+        rows = [{**self.LAYOUT_ROW, "strip": "S0001", "fassung": name} for name in ("F01", "F02")]
+        monkeypatch.setattr(tool, "_strip_rows", lambda *_a: rows)
+        line = ["--hand", "mn-suetterlin", "--strip", "S0001", "--messen", "--apply"]
+        with pytest.raises(SystemExit, match=r"F01, F02.*--fassung"):
+            tool.main([*line, "--box", "0"])
+        assert calls == []
+        assert tool.main(line) == 0  # the whole strip stays one command
 
     def test_a_drawing_that_came_back_moved_stops_the_run(self, monkeypatch):
         from tools.eigenhand import pfad as tool
@@ -2364,6 +2506,8 @@ class TestMessen:
             (["--neu"], "--fassung F01 --messen --box 1 --neu --apply"),
             (["--box", "0", "--box", "1"], "--fassung F01 --messen --box 1 --apply"),
             (["--box", "1", "--box", "0", "--neu"], "--fassung F01 --messen --box 1 --neu --apply"),
+            # The stage a run was asked for belongs to the run that repeats it.
+            (["--neu", "--no-mask-labels"], "--fassung F01 --messen --box 1 --neu --no-mask-labels --apply"),
         ],
     )
     def test_the_line_after_a_part_stored_row_does_not_store_a_box_twice(self, monkeypatch, flags, line):
@@ -2381,6 +2525,8 @@ class TestMessen:
         with pytest.raises(SystemExit) as refused:
             tool.main(["--hand", "mn-suetterlin", "--strip", "S0001", "--messen", *flags, "--apply"])
         assert line in str(refused.value)
+        # Against the server this run wrote to, not the default one.
+        assert "--api https://example.invalid --hand mn-suetterlin --strip S0001 --fassung F01" in str(refused.value)
         assert "Box 0 of S0001/F01 was stored before that" in str(refused.value)
 
     @pytest.mark.parametrize("mode", [[], ["--spans"], ["--messen"]])

@@ -14,7 +14,9 @@
   the drawing's runs minus one minus the lifts the composed seed sanctions,
   never below zero. Jumps and hairpins are decoder events and stay null. A box
   where one of the four graded numbers cannot be read is named and not stored:
-  half a measurement would count as measured and still stand grey.
+  half a measurement would count as measured and still stand grey. For the same
+  reason a Fassung still stored as format 1 is named and left alone until a
+  plain `pfad --apply` has followed it again.
 - **Measure-only, and checked twice.** Strokes, registration and letter
   boundaries go back byte for byte and `verfahren` stays `authored`; the
   entry gains `meta.tintenpfad`, `meta.measurement` (`measured_by: "messen"`,
@@ -24,13 +26,13 @@
   strip. The tool refuses to send an entry whose other fields moved, and
   stops the run if the server's answer comes back with one moved.
 - **Authored boxes only, one box at a time.** A `--box` naming a followed
-  Bahn, a skip or an empty box is refused; a drawing that already carries a
-  measurement is left alone unless `--neu`, or unless its numbers were taken
+  Bahn, a skip or an empty box is refused, and with several Fassungen it needs
+  `--fassung`; a drawing that already carries a measurement is left alone unless `--neu`, or unless its numbers were taken
   under an older Fleckenmaske. Dry run by default (the list is filed as
   `pfade/<strip>-<fassung>.messen.json`); `--apply` writes through the per-box
   `PATCH …/pfade/{box}` with `If-Match`, the token chained from answer to
   answer and the ROW's own format declared — never the full replacement. A
-  refusal in mid-row hands back a line that does not store a box twice.
+  412 in mid-row hands back a line that does not store a box twice.
   `--spans`, `--replace-authored`, `--resample-plate` and `--register-seed`
   are refused beside it.
 

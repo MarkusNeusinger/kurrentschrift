@@ -875,7 +875,9 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   Sprünge und Haken bleiben `null` (`tools/eigenhand/measure.py`). Ein
   Kasten, an dem eine der vier bewerteten Zahlen nicht zu lesen ist, wird
   genannt und nicht gespeichert — halb gemessen gälte er als gemessen und
-  bliebe trotzdem grau. Dazu
+  bliebe trotzdem grau. Aus demselben Grund misst der Lauf keine Fassung, die
+  noch als Format 1 abgelegt ist: erst ein gewöhnliches `pfad --apply` (es
+  behält die Zeichnungen und stempelt Format 2), dann `--messen`. Dazu
   `meta.measurement` (`measured_by: "messen"`, `origin: "authored"`, Datum,
   Eingabestufen, Befahren-Regel) und `flecken_n` = die Maske, unter der die
   Zahlen entstanden — sonst könnte „Maske geändert" eine gemessene
@@ -883,7 +885,8 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   Buchstabengrenzen gehen Byte für Byte zurück**, das Werkzeug prüft es vor
   dem Senden und an der Antwort des Servers und bricht sonst ab. Nur
   `authored`-Kästen: ein `--box`, der eine gefolgte Bahn, einen Skip oder
-  nichts nennt, wird verweigert; ein schon gemessener Kasten bleibt ohne
+  nichts nennt, wird verweigert, und bei mehreren Fassungen verlangt `--box`
+  ein `--fassung`; ein schon gemessener Kasten bleibt ohne
   `--neu` stehen, außer seine Zahlen stammen unter einer älteren
   Fleckenmaske. Trockenlauf legt die Liste als
   `pfade/<Streifen>-<Fassung>.messen.json` ab; `--apply` schreibt **je
@@ -897,6 +900,10 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   Datei und ist darum verweigert, solange der Streifen mehrere Fassungen hat
   und `--fassung` keine davon nennt); `--apply` schreibt in die GETEILTE DB,
   braucht `ADMIN_TOKEN` und gehört hinter einen `tools.dbsnapshot.fetch`.
+  Der lässt `eigenhand_strips.pfade` aber aus: vor `--messen --apply` und
+  `--spans --apply` gehören darum auch `tools.eigenhand.pull --pfade` und
+  `tools.eigenhand.snapshot`, und danach noch einmal, weil die Archivkopie
+  sonst die Fassung ohne Messung und ohne Grenzen ist.
   `--fassung` und `--box` grenzen ein. **Folgen und `--spans` schreiben die
   ganze Liste** über `PUT /eigenhand/strips/{hand}/{strip}/{fassung}/pfade`
   (nur `--messen` geht je Kasten, siehe oben); weil dieser
