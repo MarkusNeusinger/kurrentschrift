@@ -150,8 +150,10 @@ class JoinDissection:
     real_px: np.ndarray  # ordered skeleton polyline in the inter-letter gap (may be empty)
     real_exit_deg: float | None  # specimen tangent leaving A / entering B (units frame)
     real_entry_deg: float | None
-    real_depart_y: float | None  # y (units) where the real stroke leaves A's ink column
-    real_arrive_y: float | None  # y (units) where it reaches B's ink column
+    # Coupling heights in the REGISTERED word frame (composed units, y up), the
+    # frame `DuctusTrace.exit_xy`/`entry_xy` use — so the two read side by side.
+    real_depart_y: float | None  # where the real stroke leaves A's ink column
+    real_arrive_y: float | None  # where it reaches B's ink column
     # --- adaptation profiles: does the GLYPH's own end reshape for the join? ---
     tail_profile: np.ndarray  # (n, 2): arc from A's exit (units) → deviation (units)
     head_profile: np.ndarray  # (n, 2): arc from B's entry (units) → deviation (units)
@@ -200,6 +202,16 @@ def _to_px(pts: list | np.ndarray, xh: float, tx: float, ty: float, baseline_row
     out[:, 0] = a[:, 0] * xh + tx
     out[:, 1] = baseline_row - a[:, 1] * xh + ty
     return out
+
+
+def _row_to_units_y(row: float, xh: float, ty: float, baseline_row: float) -> float:
+    """Crop pixel row → height above the baseline (y up) — `_to_px` inverted.
+
+    ``ty`` belongs in it: it is the word's own vertical registration (up to
+    0.125 xh on the 1922 plates). Until 2026-12-25 the specimen's coupling
+    heights left it out, which put them in another frame than the fitted ones
+    they are printed beside and offset every specimen by its own amount."""
+    return float((baseline_row + ty - row) / xh)
 
 
 def _edt_at(edt: np.ndarray, pts: np.ndarray) -> np.ndarray:
@@ -608,9 +620,8 @@ def dissect_occurrence(
     real_px = _real_join(case.skel, a_max_x, b_min_x, exit_row, baseline_row, xh)
     real_exit_deg = _polyline_tangent_deg(real_px, xh, at_end=False)
     real_entry_deg = _polyline_tangent_deg(real_px, xh, at_end=True)
-    to_units_y = lambda row: (baseline_row - row) / xh  # noqa: E731
-    real_depart_y = to_units_y(real_px[0, 1]) if len(real_px) else None
-    real_arrive_y = to_units_y(real_px[-1, 1]) if len(real_px) else None
+    real_depart_y = _row_to_units_y(real_px[0, 1], xh, ty, baseline_row) if len(real_px) else None
+    real_arrive_y = _row_to_units_y(real_px[-1, 1], xh, ty, baseline_row) if len(real_px) else None
 
     # --- adaptation profiles along A's tail and B's head ---
     tail_profile = _deviation_profile(edt, a.body_px[-1], xh, from_end=True)

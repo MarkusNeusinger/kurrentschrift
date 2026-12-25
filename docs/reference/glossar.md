@@ -73,7 +73,7 @@ Die Ziffer nennt den Themenblock unten: **§1** Schrift & Paläografie ·
 - **D** — dconn §4 · Deckung §3 · Deckungslücke §3 · Doppel-X-Duplikat §4 · Doppelstrich-Evidenz (→ Strang-Dekodierung) §3 · Drei Rollen (Tafel · Platte · Eigenhand) §2 · Duell-Ansicht §4 · Duell-Namen §4 · degenerierte Solves §3 · Degeneriewächter §3 · d_end (verworfen) §4 · Dice §4 · Dissektion §2 · doff §4 · dspan §4 · DTW §6 · dtw_xh §4 · Duktus §1 · Duktus-Prior §1 · Durchstoß-Kriterium §4
 - **E** — Ebenen-Token §5 · Echtheitsfrage §4 · Ecke statt Bogen (→ Strang-Dekodierung) §3 · EDT §3 · Eigenhand-Buchführung §5 · Eigenhand-Erfassung §5 · Eigner-Regel (→ Apply-Guard) §2 · Eingabestufen (Streifen-Folger) §5 · Einrichtungs-Wizard §5 · Endblende (Laufform) §2 · Engagierter Besuch §2 · Entdrillung §4 · Entwurfsnetz des Wizards §5 · Ernte §2 · Ernte-Fixpunkt §4 · Erstbeleg-Quote (→ Bestandsbericht) §5 · extrapoliertes Landmark-Ziel §3
 - **F** — Fassung (Eigenhand) §5 · Fleckenmaske §5 · Feder-Entfaltung §3 · Formglätte §3 · Federprobe §7 · Federtypen §1 · Federwinkel §1 · Fehler-Taxonomie §4 · Fehlerschicht (`apiErrorText`) §5 · Feinschliff §4 · Fenster-Versatz §4 · FID §6 · Fokusring (`focusRing`) §5 · Fixture-Wurzel §4 · Folger-Schalter der Ernte (`--follower`) §4 · Form-Abstand (Laufform) §2 · Frame-Gate (`frame_stale`) §4 · Freigabe-Maschine (geplant) §5 · Fremdtinte §3 · Frozen-Reference-Regel §4 · Fuge §1 · Fußwende §2 · Fußzeilen-Lift (`useFooterLift`) §5
-- **G** — Gate-Status (geplant) §5 · Gauß-Verschiebung §3 · G1-/G2-Stetigkeit §6 · gefüllte Ringe §4 · Geteilter Link §2 · gen_chamfer §4 · grid_step_crop_px §4 · Gewackel §4 · Girlande §2 · Glätte-Sensor §2 · Gleichzug §1 · Gleichzug-Audit §4 · glyph_key §2 · Gradientenzerlegung §4 · Grauwert-Stopp (→ Strang-Dekodierung) §3 · Grundstrich/Haarstrich §1 · Grundtafel §7 · Grundwortschatz (Eigenhand) §5 · gut (`G`) §4 · Gute-Fortsetzung §4
+- **G** — Gate-Status (geplant) §5 · Gauß-Verschiebung §3 · G1-/G2-Stetigkeit §6 · gefüllte Ringe §4 · gemessene Kopplungshöhe §3 · Geteilter Link §2 · gen_chamfer §4 · grid_step_crop_px §4 · Gewackel §4 · Girlande §2 · Glätte-Sensor §2 · Gleichzug §1 · Gleichzug-Audit §4 · glyph_key §2 · Gradientenzerlegung §4 · Grauwert-Stopp (→ Strang-Dekodierung) §3 · Grundstrich/Haarstrich §1 · Grundtafel §7 · Grundwortschatz (Eigenhand) §5 · gut (`G`) §4 · Gute-Fortsetzung §4
 - **H** — H0–H5 §5 · Haken-Spitze (→ Strang-Dekodierung) §3 · Hand §2 · Hand-Stil-Kopplung §5 · Hand-Überschuss §4 · HTG §6 · HTR §6 · Huber-Kappung §3 · humanbench §4 · HWD §6
 - **I** — IndexNow §2 · Ink gap §3 · Instance §2 · Isochronie §6 · Iterationsdeckel §3
 - **J** — Junction-Pinch §4 · Junction-Verschiebung §3
@@ -2183,7 +2183,24 @@ baut ein „Shelf“ ins Wortbild. Gemessene Ersatzlänge 0,2–0,4 xh je Seite.
 für den Übergang umschreibt: die Bogenlänge (in xh) ab der Verbindung, über
 die der letzte Strich von A bzw. der erste Strich von B von der
 Template-Form abweicht (Schwelle 0,12 xh). Die Zahl beantwortet die Frage
-„ist der Fehler im Verbinder oder schon im Buchstabenende?“.
+„ist der Fehler im Verbinder oder schon im Buchstabenende?“. 0 heißt: Die
+Feder hat die Form behalten — das ist ein Messwert, keine Lücke. Seit
+2026-12-25 je Vorkommen gespeichert (`pair_instances.measurements`) und je
+Paar als Median gepoolt; der Admin schreibt „Für den Übergang umgeformt“.
+
+**Gemessene Kopplungshöhe** *(`real_depart_y` · `real_arrive_y` ·
+`target_exit_y` · `target_entry_y`)* — auf welcher Höhe über der Grundlinie
+die *echte* Feder den linken Buchstaben verlässt (Abgang) und den rechten
+erreicht (Ankunft), in xh. Das Gegenstück zur Kopplungshöhe der Klassenregel
+(§1): dort steht, was der Generator schreibt, hier, was die Hand tat. Es gibt
+sie zweimal, weil jede Messung ihre eigene Schwäche hat.
+`real_*` liest die Tinte im Spalt zwischen den Buchstaben und fehlt, wo sie
+sich berühren; `target_*` ist das Ende des Duktus-Fits und zählt nur, wenn
+der Fit DIESES Buchstabens konvergiert ist. Klaffen die beiden auseinander,
+liegt der Fit neben der Tinte, oder die Säulengrenze schneidet den Strich
+nicht dort, wo der Buchstabe endet.
+*Technisch:* `tools/pairlab/harvest.py::COUPLING_KEYS`, gepoolt von
+`core/aggregate.py::_coupling_stats` als Median, MAD und eigene Fallzahl.
 
 **tail_stub_delta** — die Kennzahl des zugehörigen Kill-Kriteriums: wächst
 dieser Wert unter einem neuen Verfahren systematisch, zieht das Verfahren

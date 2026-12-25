@@ -21,12 +21,17 @@ report to inspect.
 Usage:
     uv run python -m tools.pairlab.harvest [--style suetterlin] [--sets pairs]
         [--ids Bi,Du] [--out temp/pair_harvest.json]
-        [--apply] [--store-occurrences] [--api http://127.0.0.1:8000]
+        [--apply] [--store-occurrences] [--no-drafts] [--api http://127.0.0.1:8000]
         [--source suetterlin-1922] [--approve B:i,D:u]
 
 ``--store-occurrences`` (with ``--apply``) additionally persists EVERY
 dissected join occurrence as a `pair_instances` row (handmodell plan H2 —
 occurrences, not just the best override draft; never affects rendering).
+
+``--no-drafts`` leaves `glyph_pairs` alone, so the run writes the occurrences
+and nothing else — the way to refresh the statistics. Without it the drafts go
+up too, and a draft is an UPSERT: it replaces a stored override of the same pair
+and takes its approval away.
 
 ``--approve`` marks the named left:right pairs approved in the SAME upsert —
 use only after eyeballing the draft (pair editor or wordlab): approved rows
@@ -46,7 +51,7 @@ from scipy.ndimage import distance_transform_edt
 
 from core.compose import _key_base
 from core.shaping import is_registry_glyph_key
-from tools.pairlab.analyze import JoinDissection, _edt_at, dissect_occurrence
+from tools.pairlab.analyze import JoinDissection, _edt_at, dissect_occurrence, summary_row
 from tools.wordbench.roots import add_expect_root_argument, announce_roots
 from tools.wordlab.cases import DEFAULT_FIXTURES_DIR, WordCase, _load_dotenv, _root_for, iter_fixture_word_cases
 
@@ -57,6 +62,12 @@ MAX_CONNECTOR_POINTS = 60
 # Residual (xh) above which an independent letter fit is too poor to trust the
 # derived placement — the occurrence is reported but flagged.
 MAX_FIT_RESID_UNITS = 0.14
+# What the join does to the LETTERS (issue #274), stored beside the QC under the
+# names `summary_row` prints them: how much of A's tail and B's head the pen
+# re-shapes (arc length, xh), and the coupling heights above the baseline — read
+# off the ink between the letters (`real_*`) and off the two ductus traces
+# (`target_*`). The aggregation pools them (`core.aggregate`).
+COUPLING_KEYS = ("tail_adapt", "head_adapt", "real_depart_y", "real_arrive_y", "target_exit_y", "target_entry_y")
 
 
 def _smooth_open(points: np.ndarray) -> np.ndarray:
@@ -105,6 +116,16 @@ def connector_points(
 
 def _px_to_units(pt: tuple[float, float], xh: float, tx: float, ty: float, baseline_row: float) -> tuple[float, float]:
     return ((pt[0] - tx) / xh, (baseline_row + ty - pt[1]) / xh)
+
+
+def coupling_measurements(d: JoinDissection) -> dict[str, float]:
+    """The `COUPLING_KEYS` this occurrence actually measured.
+
+    A key is LEFT OUT where there was nothing to read — no ink between touching
+    letters (`real_*`), no trace (`target_*`) — because an absent measurement is
+    not a measured zero."""
+    row = summary_row(d)
+    return {key: row[key] for key in COUPLING_KEYS if row[key] is not None}
 
 
 def harvest_geometry(d: JoinDissection) -> dict:
@@ -163,6 +184,11 @@ def harvest_geometry(d: JoinDissection) -> dict:
             "gen_chamfer": round(d.gen_chamfer, 3),
             "harvest_chamfer": round(harvest_chamfer, 3),
             "trace_converged": bool(d.a_trace and d.b_trace and d.a_trace.converged and d.b_trace.converged),
+            # Per letter as well: each `target_*` height hangs on ONE trace, and
+            # a failed neighbour must not cost a pair its only measurement.
+            "a_trace_converged": bool(d.a_trace and d.a_trace.converged),
+            "b_trace_converged": bool(d.b_trace and d.b_trace.converged),
+            **coupling_measurements(d),
         },
     }
 
@@ -298,6 +324,11 @@ def main() -> None:
         action="store_true",
         help="with --apply: additionally persist EVERY dissected occurrence as a pair_instances row",
     )
+    parser.add_argument(
+        "--no-drafts",
+        action="store_true",
+        help="with --apply --store-occurrences: write the occurrences only, never glyph_pairs",
+    )
     parser.add_argument("--api", default="http://127.0.0.1:8000")
     parser.add_argument("--source", default="suetterlin-1922")
     parser.add_argument("--hand-id", default="suetterlin-1922-norm")
@@ -305,6 +336,10 @@ def main() -> None:
     parser.add_argument("--approve", help="left:right pairs to approve in the same write (e.g. B:i,D:u)")
     add_expect_root_argument(parser)
     args = parser.parse_args()
+    if args.no_drafts and not args.store_occurrences:
+        parser.error("--no-drafts without --store-occurrences leaves nothing to write")
+    if args.no_drafts and args.approve:
+        parser.error("--approve approves a draft, and --no-drafts writes none")
 
     sets = tuple(s.strip() for s in args.sets.split(",") if s.strip())
     only_ids = {s.strip() for s in args.ids.split(",")} if args.ids else None
@@ -362,7 +397,8 @@ def main() -> None:
             from tools.laufform.harvest import refuse_oversized_batches  # noqa: PLC0415
 
             refuse_oversized_batches({"pair-instances": body})
-        apply_drafts(harvested, args.api.rstrip("/"), args.source, token, approve)
+        if not args.no_drafts:
+            apply_drafts(harvested, args.api.rstrip("/"), args.source, token, approve)
         if body is not None:
             apply_occurrences(body, args.api.rstrip("/"), args.source, token)
 

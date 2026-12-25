@@ -1093,6 +1093,19 @@ export const admin = {
     // („± 0,00" would claim a measurement nobody made).
     statsOffset: 'Versatz {{x}} / {{y}} ± {{madX}} / {{madY}}',
     statsOffsetNoMad: 'Versatz {{x}} / {{y}}',
+    // What the join does to the two letters (couplingLines.ts). The heights
+    // come twice, off the ink and off the ductus fit, because a gap between the
+    // two is the finding; 0 is the baseline, 1 the midband. „Abgang" leaves the
+    // left letter, „Ankunft" reaches the right one.
+    statsCouplingInk: 'Kopplungshöhe in der Tinte (x-Höhen): {{sides}}',
+    statsCouplingFit: 'Kopplungshöhe im Duktus-Fit (x-Höhen): {{sides}}',
+    statsCouplingDepart: 'Abgang {{value}}',
+    statsCouplingArrive: 'Ankunft {{value}}',
+    statsAdapt: 'Für den Übergang umgeformt (x-Höhen): {{sides}}',
+    statsAdaptLeft: 'links {{value}}',
+    statsAdaptRight: 'rechts {{value}}',
+    // Appended where fewer occurrences than the row counts carry this number.
+    statsCoverage: '({{count}} von {{total}})',
     // Rebuild (admin POST, per layer). Non-rendering maintenance, deliberately
     // quiet — the Laufform-Übernahme is NOT offered here.
     statsRebuild: 'Neu aufbauen',

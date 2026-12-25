@@ -1,6 +1,6 @@
 # Vom Scan zum Schreibsystem — der Datenfluss im Überblick
 
-> **Status (2026-08-03): lebend.** Die Überblicks-Erzählung des Datenflusses;
+> **Status (2026-12-25): lebend.** Die Überblicks-Erzählung des Datenflusses;
 > jede neue Stufe, neue Admin-Fläche oder geschlossene Lücke zieht sie nach —
 > insbesondere die Lücken-Liste am Ende, wenn eines der dort verlinkten
 > Issues (#270–#274) schließt.
@@ -417,8 +417,10 @@ kontextabhängig modelliert — er sitzt nur nicht im Buchstaben.
 je nach Nachfolger umformt (den Auslauf früher hochzieht, den Bogen strafft).
 Das schluckt der Buchstaben-Median heute — sichtbar als fette MAD-Kreise an den
 auslaufseitigen Ankern der Werkbank-Linse und als erhöhte `gen_chamfer`/`doff`
-in der Paar-Schicht. Das Ausmaß dieser Umformung *misst* `tools/pairlab`
-bereits (`tail_adapt`/`head_adapt`, Koppelhöhe), gespeichert wird es nicht.
+in der Paar-Schicht. Das Ausmaß dieser Umformung misst `tools/pairlab`
+(`tail_adapt`/`head_adapt`, Kopplungshöhe), und die Paar-Ernte legt es seit
+2026-12-25 je Vorkommen mit ab: Die Paar-Linse zeigt es als Median je Paar,
+sobald eine Ernte es geschrieben hat (Lücken-Liste unten).
 
 **Eskalationsleiter, wenn eine Regel ein Paar nicht trägt:** zuerst die
 Klassenregel in `core/compose.py` schärfen (hebt alle Paare derselben Klasse);
@@ -490,9 +492,11 @@ Prüfung.
   `?min_occurrences=`; Großbuchstaben, die auf den Platten seltener vorkommen,
   bleiben darum weiter ohne Laufform, bis jemand sie bewusst übernimmt
   ([#273](https://github.com/MarkusNeusinger/kurrentschrift/issues/273)).
-- **Koppelhöhe und `tail_adapt` werden nicht persistiert** — `tools/pairlab`
-  misst, wie stark die Hand den Buchstabenkörper für den Übergang umformt, aber
-  keine Tabelle hält das Ergebnis
+- **Kopplungshöhe und `tail_adapt` haben einen Platz, aber noch keine Zahlen** —
+  seit 2026-12-25 schreibt die Paar-Ernte beides in `pair_instances`, der
+  Rebuild poolt es, und Paar-Linse und Vergleich zeigen es. Die gespeicherten
+  Vorkommen stammen aus einer älteren Ernte und tragen die Werte nicht; sie
+  kommen mit dem nächsten Lauf `--store-occurrences --no-drafts`
   ([#274](https://github.com/MarkusNeusinger/kurrentschrift/issues/274)).
 - **Veraltung ist nur für die Laufform sichtbar** — dort sagt es der
   Frische-Chip je Buchstabe (2026-08,
