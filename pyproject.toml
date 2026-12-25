@@ -34,9 +34,10 @@ classifiers = [
     "Typing :: Typed",
 ]
 # No extras in here (`uvicorn[standard]` and the like): Dependabot takes
-# `pkg[extra]` for a package of its own, finds no locked version for it and never
-# updates it, while its runs stay green. So what an extra would install is listed
-# by name (pinned by tests/test_dependencies.py). Upstream:
+# `pkg[extra]` for a package of its own and finds no locked version for it. A `>=`
+# floor then gives it nothing to change, so it skips the package while its runs
+# stay green. What an extra would install is therefore listed by name (pinned by
+# tests/test_dependencies.py). Upstream:
 # https://github.com/dependabot/dependabot-core/issues/16431 — once that is fixed
 # the extras may come back. The complete list of what is behind, bot or no bot:
 # `uv tree --frozen --outdated --depth 1`.

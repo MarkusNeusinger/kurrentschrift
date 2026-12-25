@@ -56,21 +56,30 @@ itself, every time:
 uv tree --frozen --outdated --depth 1 | grep latest
 ```
 
-Every line it prints is in an open PR, held back on purpose, or missed:
+Sort every line it prints:
 
+- **In an open PR.** Look in the PR list, not in the bot's log: the `uv` run of
+  2026-12-21 logged two Python PRs as `created` that never appeared on GitHub
+  (cause unknown).
+- **Newer than the bot's last run**, which is Monday's: leave it to the next
+  one.
 - **Held back on purpose:** SQLAlchemy 2.1. The cap in `pyproject.toml` and the
-  `ignore` in `.github/dependabot.yml` belong together and go together.
+  `ignore` in `.github/dependabot.yml` belong together and go together. The line
+  names 2.1.x even while a 2.0.x patch is missing, so ask for that one with
+  `uv lock --dry-run --upgrade-package sqlalchemy`: it prints
+  `Update sqlalchemy …` if there is one.
 - **Missed:** first look for an extra. Dependabot names `pkg[extra]` a package
   of its own, finds no locked version for it and skips it. uvicorn, SQLAlchemy
   and the Cloud SQL connector stood still that way from August to December
   2026. Direct requirements therefore carry no extras;
   `tests/test_dependencies.py` pins that, and the comment in `pyproject.toml`
-  names the upstream issue. A miss without an extra is a new finding: read the
-  log of the last run under Actions → „Dependabot Updates", then bump the
-  package by hand with `uv lock --upgrade-package <name>`.
+  names the upstream issue. A miss without an extra is a new finding: compare
+  the log of the last run (Actions → „Dependabot Updates") with the PR list,
+  then bump the package by hand with `uv lock --upgrade-package <name>`.
 
-`--depth 1` lists direct requirements only. What they pull in moves with them
-or with a security update; drop the flag to see it.
+`--depth 1` lists direct requirements only, and the bot's weekly updates cover no
+others. What those pull in moves when a parent asks for a newer version or a
+security update names it; otherwise it stays where it is. Drop the flag to see it.
 
 ## 2 · Per PR, judge — never bulk-anything
 
