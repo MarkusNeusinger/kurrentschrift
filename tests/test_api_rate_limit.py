@@ -260,6 +260,7 @@ async def test_health_and_the_prerendered_pages_stay_exempt(api: Harness, monkey
     assert limiters_for("/seo-proxy/schriftkunde") == ()
     assert limiters_for("/seo-proxy") == ()  # the redirect to /seo-proxy/
     assert limiters_for("/seo-proxy-admin") != ()
+    assert limiters_for("/health/ready") != ()  # a database round trip, metered like one
 
 
 async def test_the_narrow_bucket_answers_before_the_wide_one(api: Harness, monkeypatch):

@@ -336,6 +336,10 @@ API_ROUTES: tuple[tuple[re.Pattern[str], Surface, Route], ...] = (
 )
 """Every other public path the API answers; anything unlisted (the admin routes, `/health`) is `other`."""
 
+READY_PATH = "/health/ready"
+"""Asked every few minutes from several regions by this site's own uptime check (infra/monitoring/), whose monitor
+Cloudflare may well verify as a bot. A line for each would be the site counting itself."""
+
 OG_ROUTE = re.compile(rf"^/og/(?P<page>{_SEG})\.png$")
 """The preview images. Named by their page key when it is one of `SHARE_PAGES` (the route answers 404 for any
 other, so a made-up key is `other`), never by the segment as sent."""
@@ -449,13 +453,13 @@ def _build(*, line_id: str | None = None, **fields: Any) -> MachineRead | None:
 def classify(request: Request, status: int) -> MachineRead | None:
     """The line for one HTTP request the API answered, or None when it is not written.
 
-    None for a request without any of the three signs (a person's browser) and for a HEAD probe. A proven hop is
-    written too, under nginx's id: nginx writes every hop it makes as well, and the base view keeps nginx's row,
-    the status the crawler got (`hop_line_id`).
+    None for a request without any of the three signs (a person's browser), for a HEAD probe and for the uptime
+    check's own path (`READY_PATH`). A proven hop is written too, under nginx's id: nginx writes every hop it makes
+    as well, and the base view keeps nginx's row, the status the crawler got (`hop_line_id`).
     """
-    if request.method == "HEAD":
-        return None
     path = request.url.path
+    if request.method == "HEAD" or path == READY_PATH:
+        return None
     headers = request.headers
     agent = detect_ai_agent(headers.get("user-agent", ""))
     category = verified_category(headers, path)

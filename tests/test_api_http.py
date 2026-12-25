@@ -10,8 +10,8 @@ Covered:
 - admin gate: 401 for every write endpoint on a missing/wrong X-Admin-Token
   (incl. the compute-heavy GET /fit + /quality), fail-closed 503 when no
   ADMIN_TOKEN is configured;
-- public reads: /health, /styles + /sources (empty DB → empty list, with
-  Cache-Control), /quiz-words;
+- public reads: /health and /health/ready (with the database gone, too),
+  /styles + /sources (empty DB → empty list, with Cache-Control), /quiz-words;
 - the write path: /write/glyphs batching + `missing` + the `variant` selector
   (chart ductus vs. Laufform row), /write/word happy path from seeded synthetic
   templates, 404/422 error paths.
@@ -19,13 +19,17 @@ Covered:
 
 from __future__ import annotations
 
+import asyncio
 import re
 
 import pytest
 from fastapi import HTTPException
 
+from api.http import NO_STORE
+from api.main import app
+from api.routers import health as health_router
 from core.config import settings
-from core.database import LAUFFORM_VARIANT
+from core.database import LAUFFORM_VARIANT, get_db
 from core.shaping import glyph_keys_of, shape_text
 from tests.api_harness import Harness
 
@@ -170,6 +174,43 @@ async def test_health_names_the_running_version(api: Harness):
 
     assert (await api.client.request("GET", "/health")).json()["version"] == expected
     assert (await api.client.request("GET", "/")).json()["version"] == expected
+
+
+async def test_ready_asks_the_database(api: Harness):
+    """The path the uptime check watches. `no-store`, because the edge caches
+    this host by rule and a cached "ready" would hide the outage."""
+    res = await api.client.request("GET", "/health/ready")
+    assert (res.status, res.json()) == (200, {"status": "ready"})
+    assert res.headers["cache-control"] == NO_STORE
+
+
+class _DeadSession:
+    """A session whose database is gone, in one of the two ways one can be."""
+
+    def __init__(self, *, hangs: bool) -> None:
+        self.hangs = hangs
+
+    async def execute(self, _statement: object) -> None:
+        if self.hangs:
+            await asyncio.sleep(60)
+        raise ConnectionRefusedError("db.internal refused user kurrentschrift")
+
+
+@pytest.mark.parametrize("session", [None, _DeadSession(hangs=False), _DeadSession(hangs=True)])
+async def test_not_ready_without_a_database(api: Harness, monkeypatch, caplog, session):
+    """No session, a refused connection and a database that never answers are
+    the same 503 — while `/health` stays 200, which is why it cannot be the
+    path an uptime check asks. The driver's message reaches neither the caller
+    nor the log: it can carry the host and the user."""
+    monkeypatch.setattr(health_router, "READY_TIMEOUT_S", 0.05)
+    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: session)
+
+    res = await api.client.request("GET", "/health/ready")
+    assert (res.status, res.json()) == (503, {"detail": "the database does not answer"})
+    assert res.headers["cache-control"] == NO_STORE
+    assert "db.internal" not in caplog.text
+
+    assert (await api.client.request("GET", "/health")).status == 200
 
 
 async def test_head_answers_like_get_with_an_empty_body(api: Harness):
