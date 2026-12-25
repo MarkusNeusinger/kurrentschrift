@@ -48,6 +48,30 @@ SHA (`/open-pr` §3e).
 asynchronously — a fresh `UNKNOWN` means "ask again in a few seconds", not
 "blocked". Let it settle before judging.
 
+**The open PRs are not the whole list.** Dependabot can pass over a Python
+package without a word: its run is green and no PR appears. So ask the lock
+itself, every time:
+
+```bash
+uv tree --frozen --outdated --depth 1 | grep latest
+```
+
+Every line it prints is in an open PR, held back on purpose, or missed:
+
+- **Held back on purpose:** SQLAlchemy 2.1. The cap in `pyproject.toml` and the
+  `ignore` in `.github/dependabot.yml` belong together and go together.
+- **Missed:** first look for an extra. Dependabot names `pkg[extra]` a package
+  of its own, finds no locked version for it and skips it. uvicorn, SQLAlchemy
+  and the Cloud SQL connector stood still that way from August to December
+  2026. Direct requirements therefore carry no extras;
+  `tests/test_dependencies.py` pins that, and the comment in `pyproject.toml`
+  names the upstream issue. A miss without an extra is a new finding: read the
+  log of the last run under Actions → „Dependabot Updates", then bump the
+  package by hand with `uv lock --upgrade-package <name>`.
+
+`--depth 1` lists direct requirements only. What they pull in moves with them
+or with a security update; drop the flag to see it.
+
 ## 2 · Per PR, judge — never bulk-anything
 
 - **Checks green** → report it as ready. Whether it merges, and whether

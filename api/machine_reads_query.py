@@ -32,8 +32,8 @@ that arrives; the process cache bounds how often a query runs. Each window start
 cover the same days.
 
 The BigQuery client is anyplot's small REST path (`api/agent_usage.py` there): `jobs.query` through google-auth's
-`AuthorizedSession`, `decode_rows` types the answer by its schema. No BigQuery client library and no gRPC in the
-image. Ported from anyplot (`api/machine_reads_query.py`), adapted to this site's line: no MCP, the surfaces
+`AuthorizedSession`, `decode_rows` types the answer by its schema. No BigQuery client library and no gRPC on this
+path. Ported from anyplot (`api/machine_reads_query.py`), adapted to this site's line: no MCP, the surfaces
 `asset`/`machine_file`/`api`, the ids `source_id`/`glyph_key`, nginx-first deduplication.
 """
 
@@ -412,7 +412,7 @@ class BigQueryRest:
     """`RowsQuery` on BigQuery's REST API (`jobs.query`), billed to the dataset's project.
 
     It runs through google-auth's `AuthorizedSession` (the runtime service account's credentials on Cloud Run), so
-    the API image carries no BigQuery client library and no gRPC. One synchronous call: the query is small, and an
+    the reader needs no BigQuery client library and no gRPC. One synchronous call: the query is small, and an
     answer that is not complete within `QUERY_TIMEOUT_S` counts as a failure (`QueryIncomplete`), never a poll.
     One session per thread of the request pool: `requests` does not promise that a session is safe across threads,
     and one shared session behind a lock would make a slow owner's detail hold up a cold public tile. The
