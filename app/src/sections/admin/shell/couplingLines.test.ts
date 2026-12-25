@@ -30,7 +30,7 @@ describe('couplingLines', () => {
       ),
     ).toEqual([
       'Kopplungshöhe in der Tinte (x-Höhen): Abgang 0.41 ± 0.03 · Ankunft 0.60 ± 0.02',
-      'Kopplungshöhe im Duktus-Fit (x-Höhen): Abgang 0.44 ± 0.01 · Ankunft 0.72 ± 0.04',
+      'Duktus-Fit (x-Höhen): Strichende links 0.44 ± 0.01 · Strichanfang rechts 0.72 ± 0.04',
       'Für den Übergang umgeformt (x-Höhen): links 0.00 ± 0.00 · rechts 0.20 ± 0.05',
     ]);
   });

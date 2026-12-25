@@ -384,19 +384,23 @@ Entwurf ist ein **Upsert**: Ohne den Schalter legt jeder `--apply`-Lauf auch
 `glyph_pairs`-Zeilen an und ersetzt dabei einen gespeicherten Override
 desselben Paars samt seiner Freigabe. Mit ihm schreibt der Lauf allein die
 `pair_instances`; er verlangt `--store-occurrences` und verträgt sich nicht
-mit `--approve`. Voll wird der Lauf mit `--sets words,pairs`, danach folgt
+mit `--approve`. Voll wird der Lauf erst mit
+`--sets words,pairs --apply --store-occurrences --no-drafts`; danach folgt
 `POST /hands/{hand_id}/pair-aggregates/rebuild`.
 
 **Was eine Vorkommens-Zeile seither zusätzlich trägt** (Issue #274):
-`tail_adapt`/`head_adapt` und die gemessenen Kopplungshöhen
-([`glossar.md`](glossar.md) §3), dazu `a_trace_converged`/`b_trace_converged`,
-weil jede `target_*`-Höhe an genau einem Duktus-Fit hängt und das Aggregat
-einen nicht konvergierten nicht mitzählt. **Eine Zahl verschiebt sich:** Die
-Tintenhöhen `real_depart_y`/`real_arrive_y` ließen bis dahin die vertikale
-Registrierung des Worts weg (bis 0,125 xh) und standen damit in einem anderen
-Rahmen als die Fit-Höhen daneben; das betrifft die Zeile `real y` der
-pairlab-Karte und die JSON-Ausgabe der Dissektion. Geometrie, `gen_chamfer`
-und alle übrigen Messwerte sind über alle 248 Vorkommen unverändert.
+`tail_adapt`/`head_adapt`, die gemessenen Kopplungshöhen und die Strichenden
+im Duktus-Fit ([`glossar.md`](glossar.md) §3), dazu
+`a_trace_converged`/`b_trace_converged`, weil jedes Strichende an genau einem
+Fit hängt und das Aggregat einen nicht konvergierten nicht mitzählt. **Eine
+Zahl verschiebt sich:** Die Tintenhöhen `real_depart_y`/`real_arrive_y` ließen
+bis dahin die vertikale Registrierung des Worts weg (bis 0,125 xh) und standen
+damit in einem anderen Rahmen als die Fit-Höhen daneben. Das betrifft die
+Zeile `real y` der pairlab-Karte, die JSON-Ausgabe der Dissektion und eine
+früher daraus gelesene Größe: Die Abgangshöhe des d hinter `STEM_DEPART_Y`
+(Band 0,824–1,118, Median 0,961) liest sich heute als 0,851–1,137, Median
+0,968; die Konstante bleibt. Geometrie, `gen_chamfer` und alle übrigen
+Messwerte sind über alle 248 Vorkommen unverändert.
 
 ## Der Urteils-Durchgang (was keine Kennzahl sieht)
 

@@ -363,9 +363,10 @@ class PairInstanceItem(BaseModel):
     `geometry` shares PairGeometry's frame (connector relative to the left
     exit + placement offset) so occurrences compare directly with `glyph_pairs`
     overrides; `measurements` carries the dissection QC, how much of the two
-    letters the join re-shapes (`tail_adapt`, `head_adapt`) and the coupling
-    heights (`real_*` off the ink, `target_*` off the ductus fits). A key the
-    dissection could not measure is absent, never 0 — the write contract is
+    letters the join re-shapes (`tail_adapt`, `head_adapt`), the coupling
+    heights off the ink (`real_*`) and the letters' own stroke ends in the
+    ductus fits (`target_*`). A key the dissection could not measure is absent,
+    never 0 — the write contract is
     `tools/pairlab/harvest.py::harvest_geometry`."""
 
     left_key: str = Field(min_length=1, max_length=32)
@@ -594,8 +595,9 @@ class PairAggregateOut(BaseModel):
     `hull` their per-axis spread (`offset_mad`, `connector_mad`). `mean_stats`
     pools the dissection QC (generated + harvested chamfer, ink-gap share, the
     word-plate/pair-drill histogram, distinct specimens) and, as
-    `{median, mad, n}` each, the coupling heights and the letters' adaptation
-    lengths — their `n` is the count behind that ONE number."""
+    `{median, mad, n}` each, the coupling heights, the fitted stroke ends and
+    the letters' adaptation lengths — their `n` is the count behind that ONE
+    number."""
 
     left_key: str
     right_key: str

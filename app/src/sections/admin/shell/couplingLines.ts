@@ -1,8 +1,8 @@
 // What a join does to the two LETTERS, as text (issue #274): the coupling
-// heights off the ink and off the ductus fit, and how much of either letter the
-// pen re-shapes. One function because two surfaces print the same aggregate —
-// the Werkbank's pair lens and the compare tab's „Gemessen" sheet — and a second
-// phrasing would drift.
+// heights off the ink, where the two fitted letters' own strokes end and begin,
+// and how much of either letter the pen re-shapes. One function because two
+// surfaces print the same aggregate — the Werkbank's pair lens and the compare
+// tab's „Gemessen" sheet — and a second phrasing would drift.
 //
 // Same honesty rules as the lines around it: an absent measurement prints
 // nothing at all, a single value gets no ± (`hasSpread`), and a number that
@@ -41,9 +41,9 @@ export function couplingLines(meanStats: PairAggregateMeanStats, nInstances: num
       [t.statsCouplingDepart, meanStats.real_depart_y],
       [t.statsCouplingArrive, meanStats.real_arrive_y],
     ]),
-    ...line(t.statsCouplingFit, [
-      [t.statsCouplingDepart, meanStats.target_exit_y],
-      [t.statsCouplingArrive, meanStats.target_entry_y],
+    ...line(t.statsStrokeEnds, [
+      [t.statsStrokeEndsLeft, meanStats.target_exit_y],
+      [t.statsStrokeEndsRight, meanStats.target_entry_y],
     ]),
     ...line(t.statsAdapt, [
       [t.statsAdaptLeft, meanStats.tail_adapt],

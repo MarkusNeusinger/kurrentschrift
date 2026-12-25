@@ -273,10 +273,10 @@ bogenlängen-nachgesampelter Median-Connector, MAD-Hüllen und gepoolte
 Dissektions-QC, `min_n` 1 wegen der dünnen Beleglage. **Koppelhöhe
 und Dehnung des Nachbar-Auslaufs kamen erst am 2026-12-25 dazu**
 (Issue #274): Die Dissektion maß beides von Anfang an, die Ernte legte
-es nicht ab. Seither trägt jede Zeile `tail_adapt`/`head_adapt` und
-die Kopplungshöhen (`real_*` aus der Tinte, `target_*` aus dem
-Duktus-Fit), das Aggregat ihren Median mit MAD und eigener Fallzahl;
-gefüllt werden sie mit der nächsten Ernte.
+es nicht ab. Seither trägt jede Zeile `tail_adapt`/`head_adapt`, die
+Kopplungshöhen aus der Tinte (`real_*`) und die Strichenden im
+Duktus-Fit (`target_*`), das Aggregat ihren Median mit MAD und eigener
+Fallzahl; gefüllt werden sie mit der nächsten Ernte.
 `glyph_pairs.geometry` bleibt unangetastet
 (verbatim-Override, R3). Erste Nutzung rein **lesend — umgesetzt**: die
 Werkbank-Paar-Linse zeigt die Median-Verbindung über ihren Vorkommen

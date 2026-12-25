@@ -496,7 +496,8 @@ Prüfung.
   seit 2026-12-25 schreibt die Paar-Ernte beides in `pair_instances`, der
   Rebuild poolt es, und Paar-Linse und Vergleich zeigen es. Die gespeicherten
   Vorkommen stammen aus einer älteren Ernte und tragen die Werte nicht; sie
-  kommen mit dem nächsten Lauf `--store-occurrences --no-drafts`
+  kommen mit der nächsten vollen Ernte und dem Rebuild danach (Aufruf:
+  [`werkzeuge.md`](../reference/werkzeuge.md#die-zwei-ernte-werkzeuge-vorlage--db-über-die-admin-api))
   ([#274](https://github.com/MarkusNeusinger/kurrentschrift/issues/274)).
 - **Veraltung ist nur für die Laufform sichtbar** — dort sagt es der
   Frische-Chip je Buchstabe (2026-08,

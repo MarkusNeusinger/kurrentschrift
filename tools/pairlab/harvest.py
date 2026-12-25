@@ -64,9 +64,11 @@ MAX_CONNECTOR_POINTS = 60
 MAX_FIT_RESID_UNITS = 0.14
 # What the join does to the LETTERS (issue #274), stored beside the QC under the
 # names `summary_row` prints them: how much of A's tail and B's head the pen
-# re-shapes (arc length, xh), and the coupling heights above the baseline — read
-# off the ink between the letters (`real_*`) and off the two ductus traces
-# (`target_*`). The aggregation pools them (`core.aggregate`).
+# re-shapes (arc length, xh), the coupling heights read off the ink between the
+# letters (`real_*`), and where A's last and B's first body stroke end in the two
+# ductus traces (`target_*`). The latter two agree only where the join attaches
+# at the stroke end — not on a long s, not on a capital with a final ornament.
+# The aggregation pools all six (`core.aggregate`).
 COUPLING_KEYS = ("tail_adapt", "head_adapt", "real_depart_y", "real_arrive_y", "target_exit_y", "target_entry_y")
 
 

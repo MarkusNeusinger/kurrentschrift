@@ -1,7 +1,7 @@
 # Kurzglossar — die Begriffe, die im Code stehen
 
 > **Status (2026-12-10): lebend.** Die Kurzfassung von
-> [`glossar.md`](glossar.md) für den Einstieg in eine Sitzung: **123
+> [`glossar.md`](glossar.md) für den Einstieg in eine Sitzung: **124
 > Einträge**, gedacht als je ein bis zwei Sätze, jeder mit dem Sprung in
 > seinen Themenblock des vollen Glossars. Zwischen dem letzten Commit vom
 > 2026-09-25 und dem Nachlesen am 2026-12-10 haben sich im Repo nur zwei
@@ -24,8 +24,8 @@
 > Gestrichen oder aufgenommen wurde dabei nichts — offen ist ein neuer
 > Lauf beider Schritte. Über 10 000 Token, ab denen die Datei diesen Block
 > schuldet, liegt sie seit 2026-09-19: am Vortag waren es 97 Einträge und
-> rund 9 500 Token, am 2026-12-10 waren es 122 (seither kam
-> „Fußzeilen-Lift“ dazu) und rund 14 000 — kein Eintrag ging,
+> rund 9 500 Token, am 2026-12-10 waren es 122 (seither kamen
+> „Fußzeilen-Lift“ und „tail_adapt“ dazu) und rund 14 000 — kein Eintrag ging,
 > und die 25 neuen sind im Median doppelt so lang wie die älteren (164
 > gegen 82 Token). Der nächste Zuwachs lebt weiter davon, dass auch wieder
 > ein Begriff unter die Schwelle fällt.
@@ -380,6 +380,12 @@ sich ein Fit auf einen Teilstrich zurück und sitzt dort perfekt.
 **Stub · Kopplungs-Stub** — die kurzen An- und Absatzstriche an einer
 isolierten Tafelzelle. Im verbundenen Wort existieren sie **nicht**; wer
 über sie hinweg verbindet, baut ein „Shelf“ ins Wortbild.
+→ [§3](glossar.md#3-mess--und-fit-vokabular)
+
+**tail_adapt · head_adapt · gemessene Kopplungshöhe** — was ein Übergang mit
+den Buchstaben macht: wie viel Bogenlänge die echte Feder am Ende von A und
+am Anfang von B umformt, und auf welcher Höhe sie A verlässt und B erreicht
+(`real_*`). `target_*` ist das Strichende im Fit, nicht immer die Kopplung.
 → [§3](glossar.md#3-mess--und-fit-vokabular)
 
 **Bézier-Handle-Floor** — die Untergrenze 0,05 xh der Bézier-Griffe im

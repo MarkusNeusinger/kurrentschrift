@@ -250,10 +250,12 @@ export interface InstanceOut {
 // lower better), `fit_ok` whether both letters fitted cleanly enough for the
 // dissection to be trusted. The coupling keys (issue #274) say what the join
 // does to the two letters: how much of the left tail / right head the pen
-// re-shapes (arc length), and at which height it leaves the one and reaches the
-// other — read off the ink (`real_*`) and off the ductus fits (`target_*`, only
-// as good as the trace of that letter). All in x-height units; a key nobody
-// could measure is absent, never 0.
+// re-shapes (arc length), at which height it leaves the one and reaches the
+// other (`real_*`, read off the ink), and where the fitted left letter's last
+// stroke ends and the right one's first begins (`target_*`, only as good as the
+// trace of that letter; not the coupling height where the join attaches
+// elsewhere, as on a long ſ). All in x-height units; a key nobody could measure
+// is absent, never 0.
 export interface PairInstanceMeasurements {
   fit_ok?: boolean;
   gen_chamfer?: number;

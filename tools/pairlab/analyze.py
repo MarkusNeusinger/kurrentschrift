@@ -204,14 +204,21 @@ def _to_px(pts: list | np.ndarray, xh: float, tx: float, ty: float, baseline_row
     return out
 
 
-def _row_to_units_y(row: float, xh: float, ty: float, baseline_row: float) -> float:
-    """Crop pixel row → height above the baseline (y up) — `_to_px` inverted.
+def _coupling_heights(
+    real_px: np.ndarray, xh: float, ty: float, baseline_row: float
+) -> tuple[float | None, float | None]:
+    """Heights above the baseline (y up) where the specimen's connecting stroke
+    leaves A and reaches B — `_to_px` inverted for its first and last row, or
+    `(None, None)` where the letters touch and there is no stroke to read.
 
     ``ty`` belongs in it: it is the word's own vertical registration (up to
-    0.125 xh on the 1922 plates). Until 2026-12-25 the specimen's coupling
-    heights left it out, which put them in another frame than the fitted ones
-    they are printed beside and offset every specimen by its own amount."""
-    return float((baseline_row + ty - row) / xh)
+    0.125 xh on the 1922 plates). Until 2026-12-25 these heights left it out,
+    which put them in another frame than the fitted ones they are printed
+    beside and offset every specimen by its own amount."""
+    if not len(real_px):
+        return None, None
+    depart_row, arrive_row = real_px[0, 1], real_px[-1, 1]
+    return float((baseline_row + ty - depart_row) / xh), float((baseline_row + ty - arrive_row) / xh)
 
 
 def _edt_at(edt: np.ndarray, pts: np.ndarray) -> np.ndarray:
@@ -620,8 +627,7 @@ def dissect_occurrence(
     real_px = _real_join(case.skel, a_max_x, b_min_x, exit_row, baseline_row, xh)
     real_exit_deg = _polyline_tangent_deg(real_px, xh, at_end=False)
     real_entry_deg = _polyline_tangent_deg(real_px, xh, at_end=True)
-    real_depart_y = _row_to_units_y(real_px[0, 1], xh, ty, baseline_row) if len(real_px) else None
-    real_arrive_y = _row_to_units_y(real_px[-1, 1], xh, ty, baseline_row) if len(real_px) else None
+    real_depart_y, real_arrive_y = _coupling_heights(real_px, xh, ty, baseline_row)
 
     # --- adaptation profiles along A's tail and B's head ---
     tail_profile = _deviation_profile(edt, a.body_px[-1], xh, from_end=True)

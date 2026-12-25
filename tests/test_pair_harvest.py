@@ -16,7 +16,7 @@ import pytest
 from api.schemas import GlyphPairIn, PairInstanceItem
 from core.shaping import GlyphSlot
 from tools.pairlab import harvest
-from tools.pairlab.analyze import _row_to_units_y, _to_px
+from tools.pairlab.analyze import _coupling_heights, _to_px
 from tools.pairlab.harvest import (
     COUPLING_KEYS,
     MAX_CONNECTOR_POINTS,
@@ -116,11 +116,16 @@ def _dissection(**overrides) -> SimpleNamespace:
     return SimpleNamespace(**{**fields, **overrides})
 
 
-def test_row_to_units_y_inverts_the_metric_mapping() -> None:
-    """The specimen's heights must land in the frame the fitted ones are in: the
-    word's vertical registration belongs in the conversion, both ways."""
-    row = _to_px([[0.0, 0.62]], xh=20.0, tx=3.0, ty=2.5, baseline_row=40.0)[0, 1]
-    assert _row_to_units_y(row, xh=20.0, ty=2.5, baseline_row=40.0) == pytest.approx(0.62)
+def test_coupling_heights_read_both_ends_in_the_registered_frame() -> None:
+    """A stroke that leaves A at 0.20 and climbs to B at 0.62, drawn into the
+    crop by the metric's own mapping: both heights must come back, in that
+    order, with the word's vertical registration undone."""
+    stroke = _to_px([[0.0, 0.2], [0.3, 0.35], [0.6, 0.62]], xh=20.0, tx=3.0, ty=2.5, baseline_row=40.0)
+    assert _coupling_heights(stroke, xh=20.0, ty=2.5, baseline_row=40.0) == pytest.approx((0.2, 0.62))
+
+
+def test_touching_letters_have_no_coupling_height() -> None:
+    assert _coupling_heights(np.zeros((0, 2)), xh=20.0, ty=2.5, baseline_row=40.0) == (None, None)
 
 
 def test_an_occurrence_row_carries_the_coupling_measurements() -> None:
