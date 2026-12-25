@@ -1,5 +1,7 @@
 """Health + root endpoints."""
 
+import os
+
 from fastapi import APIRouter, Request
 
 from api.origin_gate import header_verdict
@@ -25,6 +27,13 @@ async def health(request: Request) -> dict:
     version in the build's own checkout: without it a smoke passes happily
     against an image that is not the one this build produced.
 
+    `revision` is the name Cloud Run gave the running revision, null anywhere
+    else. The version moves only with a release, so between two releases it
+    cannot say whether a merge is live. The name of a revision that the
+    pipeline deployed ends in the id of its Cloud Build, and that id is on the
+    commit's `deploy-api` check. A revision made by hand (arming the origin
+    gate, say) carries no build id, so its name does not say which code it runs.
+
     `origin_gate` reports what `api/origin_gate.py` makes of THIS request —
     `off` · `off-seen` · `ok` · `missing` · `mismatch`. `/health` is exempt from
     the gate, so the answer comes back on every route into the service: the
@@ -41,5 +50,6 @@ async def health(request: Request) -> dict:
         "status": "healthy",
         "database_configured": is_db_configured(),
         "version": APP_VERSION,
+        "revision": os.environ.get("K_REVISION"),
         "origin_gate": header_verdict(request),
     }

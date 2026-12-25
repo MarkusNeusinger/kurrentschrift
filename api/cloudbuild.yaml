@@ -79,6 +79,10 @@ substitutions:
   # `not_configured` instead.
   _MACHINE_READS_DATASET: "kurrentschrift.machine_reads"
 
+# Every step but `wait-turn` has its own `timeout`. The build's limit at the
+# bottom also covers the waiting, so a hung step would hold the queue for an
+# hour, longer than the build behind it waits. Together these limits stay below
+# `--max-wait`. They are generous: a whole build takes about three minutes.
 steps:
   - name: "gcr.io/cloud-builders/docker"
     args:
@@ -91,13 +95,34 @@ steps:
       - "api/Dockerfile"
       - "."
     id: "build-image"
+    timeout: "600s"
 
   - name: "gcr.io/cloud-builders/docker"
     args:
       - "push"
       - "europe-west4-docker.pkg.dev/$PROJECT_ID/kurrentschrift/${_SERVICE_NAME}:$BUILD_ID"
     id: "push-image"
+    timeout: "180s"
     waitFor: ["build-image"]
+
+  # One deploy of this service at a time, oldest first. Without it two quick
+  # merges raced for the migrate job, the `candidate` tag and the last promote,
+  # so the older commit could end up live. Everything above may overlap, nothing
+  # below may. The script fails rather than going on without an answer; why, and
+  # which role the build account needs: its docstring.
+  #
+  # `_REGION` (the triggers build in it too), not `$LOCATION`: a `gcloud builds
+  # submit` without `--region` runs in `global`, and there it would find an empty
+  # queue and go on beside the trigger's build. This way it stops.
+  - name: "gcr.io/cloud-builders/gcloud"
+    entrypoint: "python3"
+    args:
+      - "infra/cloudbuild/wait_turn.py"
+      - "--build=$BUILD_ID"
+      - "--region=${_REGION}"
+      - "--max-wait=2400"
+    id: "wait-turn"
+    waitFor: ["push-image"]
 
   # Apply DB migrations BEFORE the new code serves traffic. Runs as a Cloud Run
   # Job under the runtime SA, so it reaches Cloud SQL as the kurrentschrift role
@@ -124,7 +149,9 @@ steps:
       - "--execute-now"
       - "--wait"
     id: "migrate"
-    waitFor: ["push-image"]
+    # Well above --task-timeout: ending this step does not end the job it started.
+    timeout: "480s"
+    waitFor: ["wait-turn"]
 
   - name: "gcr.io/cloud-builders/gcloud"
     args:
@@ -197,6 +224,7 @@ steps:
       - "--tag=candidate"
       - "--revision-suffix=b$BUILD_ID"
     id: "deploy"
+    timeout: "300s"
     waitFor: ["migrate"]
 
   # Pre-traffic smoke against the CANDIDATE revision (tag URL, serving no
@@ -245,6 +273,9 @@ steps:
         test -n "$$VERSION" || { echo "could not read project.version from pyproject.toml"; exit 1; }
         served=$$(curl -fsS $$RETRY "$$URL/health")
         echo "$$served" | grep -q "\"version\":\"$$VERSION\"" || { echo "candidate serves $$served, expected version $$VERSION"; exit 1; }
+        # The version moves only with a release, the revision with every build:
+        # it is what tells from outside whether THIS deploy is the live one.
+        echo "$$served" | grep -q "\"revision\":\"$$REV\"" || { echo "candidate serves $$served, expected revision $$REV"; exit 1; }
         # …and that the secret this BUILD can read is the one the SERVICE was
         # given. /health reports the verdict for the request it was asked with
         # (never the value), so a rotation applied to only one of the two shows
@@ -271,6 +302,7 @@ steps:
         test "$$code" = "401" || { echo "admin gate expected 401, got $$code"; exit 1; }
         echo "smoke OK"
     id: "smoke"
+    timeout: "420s"
     waitFor: ["deploy"]
 
   # Smoke passed — route 100% of traffic to EXACTLY the revision this build
@@ -286,6 +318,7 @@ steps:
       - "--platform=managed"
       - "--to-revisions=${_SERVICE_NAME}-b$BUILD_ID=100"
     id: "promote"
+    timeout: "180s"
     waitFor: ["smoke"]
 
   # `:latest` means "the image currently serving", so it moves only after the
@@ -298,6 +331,7 @@ steps:
       - "push"
       - "europe-west4-docker.pkg.dev/$PROJECT_ID/kurrentschrift/${_SERVICE_NAME}:latest"
     id: "push-latest"
+    timeout: "120s"
     waitFor: ["promote"]
 
 images:
@@ -307,4 +341,6 @@ images:
 options:
   logging: CLOUD_LOGGING_ONLY
 
-timeout: "1200s"
+# 40 minutes at most in `wait-turn` (its --max-wait) plus the 20 the build itself
+# always had: the clock starts with the build and runs on while it queues.
+timeout: "3600s"
