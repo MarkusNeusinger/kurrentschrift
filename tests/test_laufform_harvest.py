@@ -21,8 +21,11 @@ Two halves:
 from __future__ import annotations
 
 import json
+import urllib.request
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -1517,3 +1520,17 @@ def test_a_batch_no_request_could_carry_stops_the_apply_before_its_first_write(m
     harvest_mod.refuse_oversized_batches({"instances": small})
     with pytest.raises(SystemExit, match="nothing written: word-instances"):
         harvest_mod.refuse_oversized_batches({"instances": small, "word-instances": small + b" "})
+
+
+def test_every_write_names_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The edge refuses urllib's default agent before the API sees the call."""
+    agents: list[str | None] = []
+
+    def _urlopen(request: urllib.request.Request, **_: object):
+        agents.append(request.get_header("User-agent"))
+        return nullcontext(SimpleNamespace(status=200, read=lambda: b"{}"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", _urlopen)
+    harvest_mod.apply_batch("instances", b"{}", "https://api.example", "source", "token")
+    harvest_mod.apply_drafts({"a": {}}, "https://api.example", "source", "token")
+    assert agents == [harvest_mod.USER_AGENT] * 2

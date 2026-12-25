@@ -376,7 +376,7 @@ Gewinner frei, `--store-occurrences` schreibt zusätzlich die
 ```bash
 uv run python -m tools.pairlab.harvest [--style suetterlin] [--sets pairs]
     [--ids Bi,Du] [--apply] [--store-occurrences] [--no-drafts]
-    [--approve B:i,D:u]
+    [--approve B:i,D:u] [--api http://127.0.0.1:8000]
 ```
 
 **Nur die Statistik auffrischen: `--no-drafts`** (seit 2026-12-25). Ein

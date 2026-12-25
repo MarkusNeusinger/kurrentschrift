@@ -419,8 +419,7 @@ Das schluckt der Buchstaben-Median heute — sichtbar als fette MAD-Kreise an de
 auslaufseitigen Ankern der Werkbank-Linse und als erhöhte `gen_chamfer`/`doff`
 in der Paar-Schicht. Das Ausmaß dieser Umformung misst `tools/pairlab`
 (`tail_adapt`/`head_adapt`, Kopplungshöhe), und die Paar-Ernte legt es seit
-2026-12-25 je Vorkommen mit ab: Die Paar-Linse zeigt es als Median je Paar,
-sobald eine Ernte es geschrieben hat (Lücken-Liste unten).
+2026-12-25 je Vorkommen mit ab: Die Paar-Linse zeigt es als Median je Paar.
 
 **Eskalationsleiter, wenn eine Regel ein Paar nicht trägt:** zuerst die
 Klassenregel in `core/compose.py` schärfen (hebt alle Paare derselben Klasse);
@@ -492,12 +491,10 @@ Prüfung.
   `?min_occurrences=`; Großbuchstaben, die auf den Platten seltener vorkommen,
   bleiben darum weiter ohne Laufform, bis jemand sie bewusst übernimmt
   ([#273](https://github.com/MarkusNeusinger/kurrentschrift/issues/273)).
-- **Kopplungshöhe und `tail_adapt` haben einen Platz, aber noch keine Zahlen** —
-  seit 2026-12-25 schreibt die Paar-Ernte beides in `pair_instances`, der
-  Rebuild poolt es, und Paar-Linse und Vergleich zeigen es. Die gespeicherten
-  Vorkommen stammen aus einer älteren Ernte und tragen die Werte nicht; sie
-  kommen mit der nächsten vollen Ernte und dem Rebuild danach (Aufruf:
-  [`werkzeuge.md`](../reference/werkzeuge.md#die-zwei-ernte-werkzeuge-vorlage--db-über-die-admin-api))
+- ~~**Kopplungshöhe und `tail_adapt` werden gemessen, aber nicht abgelegt**~~ —
+  **geschlossen (2026-12-25)**: Die Paar-Ernte schreibt beides in
+  `pair_instances`, der Rebuild poolt es, Paar-Linse und Vergleich zeigen es,
+  und die Platten von 1922 sind seither neu geerntet
   ([#274](https://github.com/MarkusNeusinger/kurrentschrift/issues/274)).
 - **Veraltung ist nur für die Laufform sichtbar** — dort sagt es der
   Frische-Chip je Buchstabe (2026-08,
