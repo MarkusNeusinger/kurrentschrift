@@ -39,6 +39,19 @@ steps:
     id: "push-image"
     waitFor: ["build-image"]
 
+  # One deploy of this service at a time, oldest first: the same step as in
+  # api/cloudbuild.yaml, and the reasons are there. The two services queue
+  # separately.
+  - name: "gcr.io/cloud-builders/gcloud"
+    entrypoint: "python3"
+    args:
+      - "infra/cloudbuild/wait_turn.py"
+      - "--build=$BUILD_ID"
+      - "--region=$LOCATION"
+      - "--max-wait=2400"
+    id: "wait-turn"
+    waitFor: ["push-image"]
+
   - name: "gcr.io/google.com/cloudsdktool/cloud-sdk"
     entrypoint: gcloud
     args:
@@ -104,7 +117,7 @@ steps:
       - "--tag=candidate"
       - "--revision-suffix=b$BUILD_ID"
     id: "deploy"
-    waitFor: ["push-image"]
+    waitFor: ["wait-turn"]
 
   # Pre-traffic smoke against the CANDIDATE revision (tag URL, serving no
   # traffic yet). Both halves of the split matter and only one of them is
@@ -243,6 +256,7 @@ images:
 options:
   logging: CLOUD_LOGGING_ONLY
 
-# The chain is now deploy -> smoke (cold start + a first upstream call) ->
-# promote; the default 10 min left no room for a retrying probe.
-timeout: "1200s"
+# 40 minutes at most in `wait-turn` (its --max-wait) plus 20 for the build
+# itself. Those 20 are for deploy -> smoke (cold start + a first upstream call)
+# -> promote, where 10 left no room for a retrying probe.
+timeout: "3600s"

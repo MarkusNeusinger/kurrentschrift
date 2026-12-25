@@ -675,6 +675,22 @@ Admin-Zugang — Anmeldung bzw. Token prüfen."
   nginx-unprivileged (`app/Dockerfile` + `app/cloudbuild.yaml`).
 - **CI/CD:** Cloud Build, je ein Trigger pro Service (deploy-api /
   deploy-app), deployt aus `main`.
+- **Reihenfolge (seit 2026-12-25):** Je Dienst läuft immer nur ein Deploy,
+  der älteste zuerst. Cloud Build startet je Push einen Build und hat keinen
+  Schalter dafür; zwei schnelle Merges liefen deshalb nebeneinander, und live
+  blieb der zuletzt fertige Stand statt des neuesten. Gebaut wird weiter
+  gleichzeitig. Danach wartet der Schritt `wait-turn`
+  (`infra/cloudbuild/wait_turn.py`), bis kein älterer Build desselben Dienstes
+  mehr läuft; sein Log nennt den Build davor. Er bricht ab, ohne zu deployen,
+  wenn das 40 Minuten dauert oder wenn er die Build-Liste nicht lesen kann. Das
+  Build-Konto braucht dafür `roles/cloudbuild.builds.viewer`. Wer einen alten
+  Build von Hand neu startet, stellt ihn hinten an und bringt damit den alten
+  Stand live.
+- **Was live ist:** `https://api.kurrentschrift.ink/health` nennt unter
+  `revision` die laufende Revision der API. Ihr Name endet auf die ID des
+  Cloud Builds, der sie deployt hat; dieselbe ID steht am Check `deploy-api`
+  des Commits. `version` taugt dafür nicht, sie ändert sich nur mit einem
+  Release.
 - **Region:** europe-west4 — niedrige Latenz für deutschsprachige
   Hauptzielgruppe.
 - **Min instances (Stand 2026-08-30):** API **1**, App **0**. Die frühere

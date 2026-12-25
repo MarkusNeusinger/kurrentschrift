@@ -370,6 +370,14 @@ gcloud builds log --region=europe-west4 <id>      # only when one is red
 region, which here holds only months-old builds — it reads exactly like
 "nothing was triggered" and has been misread that way before.
 
+A build that stands in its step `wait-turn` is not hung: it waits for the older
+deploy of the same service (`infra/cloudbuild/wait_turn.py`), and its log names
+that build.
+
+Whether an API merge is live needs no Google access:
+`https://api.kurrentschrift.ink/health` names the running `revision`, which ends
+in the id of the Cloud Build on the commit's `deploy-api` check.
+
 These are reads against the production project, which CLAUDE.md's
 prod-touching rule covers: **name the command and ask in-session before
 running it**, or simply hand the author the two lines to run. Never

@@ -99,6 +99,21 @@ steps:
     id: "push-image"
     waitFor: ["build-image"]
 
+  # One deploy of this service at a time, oldest first. Without it two quick
+  # merges raced for the migrate job, the `candidate` tag and the last promote,
+  # so the older commit could end up live. Everything above may overlap, nothing
+  # below may. The script fails rather than going on without an answer; why, and
+  # which role the build account needs: its docstring.
+  - name: "gcr.io/cloud-builders/gcloud"
+    entrypoint: "python3"
+    args:
+      - "infra/cloudbuild/wait_turn.py"
+      - "--build=$BUILD_ID"
+      - "--region=$LOCATION"
+      - "--max-wait=2400"
+    id: "wait-turn"
+    waitFor: ["push-image"]
+
   # Apply DB migrations BEFORE the new code serves traffic. Runs as a Cloud Run
   # Job under the runtime SA, so it reaches Cloud SQL as the kurrentschrift role
   # (which owns its tables). The job
@@ -124,7 +139,7 @@ steps:
       - "--execute-now"
       - "--wait"
     id: "migrate"
-    waitFor: ["push-image"]
+    waitFor: ["wait-turn"]
 
   - name: "gcr.io/cloud-builders/gcloud"
     args:
@@ -245,6 +260,9 @@ steps:
         test -n "$$VERSION" || { echo "could not read project.version from pyproject.toml"; exit 1; }
         served=$$(curl -fsS $$RETRY "$$URL/health")
         echo "$$served" | grep -q "\"version\":\"$$VERSION\"" || { echo "candidate serves $$served, expected version $$VERSION"; exit 1; }
+        # The version moves only with a release, the revision with every build:
+        # it is what tells from outside whether THIS deploy is the live one.
+        echo "$$served" | grep -q "\"revision\":\"$$REV\"" || { echo "candidate serves $$served, expected revision $$REV"; exit 1; }
         # …and that the secret this BUILD can read is the one the SERVICE was
         # given. /health reports the verdict for the request it was asked with
         # (never the value), so a rotation applied to only one of the two shows
@@ -307,4 +325,6 @@ images:
 options:
   logging: CLOUD_LOGGING_ONLY
 
-timeout: "1200s"
+# 40 minutes at most in `wait-turn` (its --max-wait) plus the 20 the build itself
+# always had: the clock starts with the build and runs on while it queues.
+timeout: "3600s"
