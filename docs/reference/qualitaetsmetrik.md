@@ -1637,6 +1637,23 @@ schlechtesten Verbindungen sind seither die echten Platzierungsfehler
 (`Za` 0,78 in *Zaum*, `re` 0,71 in *regieren*, `an` 0,65) statt der
 Kapitalanschlüsse.
 
+**Re-Baseline dieser Spalten `dez25`:** Am 2026-12-25 ist die Paar-Schicht der
+1922er-Platten neu geerntet (Issue #274). Die Zeilen davor stammten aus einer
+früheren Ernte mit älterem Stand von Code und Vorlagen, darum bewegt sich fast
+jede. Derselbe Composer auf einer Wurzel von vor und einer von nach der Ernte:
+
+| Spalte | vorher | nachher |
+|---|---|---|
+| Wörter: zugeordnet · `fit_ok`-Ausschlüsse | 188/214 · 11 | 207/214 · 7 |
+| Wörter: doff-Median · dconn-Median | 0,167 · 0,157 | 0,111 · 0,090 |
+| Paare: zugeordnet · `fit_ok`-Ausschlüsse | 30/34 · 3 | 31/34 · 3 |
+| Paare: doff-Median · dconn-Median | 0,172 · 0,198 | 0,150 · 0,158 |
+
+Auch dieser Rückgang ist **kein Fortschritt am Composer**, sondern eine
+frischere Referenz; `bench_loss` 0,108339 und `pair_loss` 0,148236 stehen
+unverändert. Wer eine Mess-Spalte mit einem älteren Bericht vergleicht,
+vergleicht sonst zwei Ernten.
+
 ### Re-Baseline `aug04` — Nib-Präzision + erster Stufe-B-Kettenschrieb
 
 Zwei Effekte, die zufällig zusammenfallen und deshalb wie bei der

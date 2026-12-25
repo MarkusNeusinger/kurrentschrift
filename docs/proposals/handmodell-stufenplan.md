@@ -276,7 +276,7 @@ und Dehnung des Nachbar-Auslaufs kamen erst am 2026-12-25 dazu**
 es nicht ab. Seither trägt jede Zeile `tail_adapt`/`head_adapt`, die
 Kopplungshöhen aus der Tinte (`real_*`) und die Strichenden im
 Duktus-Fit (`target_*`), das Aggregat ihren Median mit MAD und eigener
-Fallzahl; gefüllt werden sie mit der nächsten Ernte.
+Fallzahl. Die Platten von 1922 sind am selben Tag neu geerntet.
 `glyph_pairs.geometry` bleibt unangetastet
 (verbatim-Override, R3). Erste Nutzung rein **lesend — umgesetzt**: die
 Werkbank-Paar-Linse zeigt die Median-Verbindung über ihren Vorkommen
