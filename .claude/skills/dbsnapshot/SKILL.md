@@ -59,6 +59,22 @@ tree of the same archive, and those hashes are what a restore verifies them
 against — and what reveals that DB and archive have drifted apart before the
 day comes when it matters (`docs/proposals/eigenhand-erfassung.md` §8.1).
 
+**A snapshot does NOT cover `eigenhand_strips.pfade`** (`known_gaps` in its
+manifest). A followed Bahn can be made again; one the author drew, or whose
+letter boundaries he corrected, exists only in the shared DB until it is
+pulled. So before DDL or a write that touches `eigenhand_strips`, and after a
+session in which Bahnen were drawn, file them into the own-hand tree as well
+(same §8.1):
+
+```bash
+uv run python -m tools.eigenhand.pull --hand <hand> --pfade      # DB → local Kartei
+uv run python -m tools.eigenhand.snapshot --hand <hand> [--push] # Kartei → archive
+```
+
+Both need the machine that holds this hand's Kartei
+(`data/samples/own-hand/`, gitignored). From anywhere else, report the step as
+open and hold the write.
+
 ## 2 · Restoring is a drill, not a routine
 
 ```bash
@@ -86,7 +102,10 @@ that led you here.
 - **The archive lives outside the working tree**, so a worktree-isolated
   agent may not be able to reach it at all. Then the honest outcome is to
   report that the snapshot must be taken from the main checkout, not to
-  proceed without one.
+  proceed without one. The tool also reads only its OWN checkout's `.env`
+  (`tests/test_dotenv_path.py`): a worktree without one has neither
+  `ADMIN_TOKEN` nor `KURRENTSCHRIFT_ARCHIVE` unless both are exported —
+  the same answer, take it from the main checkout.
 - **Do not "clean up" the archive.** Old snapshots are the point: the
   failure this guards against is discovered late, so the value of a snapshot
   grows with its age.

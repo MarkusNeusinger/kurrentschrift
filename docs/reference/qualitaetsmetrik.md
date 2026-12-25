@@ -1,13 +1,13 @@
 # Qualitätsmetrik & Glyph-Bench
 
-> **Status (2026-09-24): lebend.** Die Messlatte und ihre **Regeln**. Das
+> **Status (2026-12-10): lebend.** Die Messlatte und ihre **Regeln**. Das
 > Journal der Läufe ist am 2026-09-04 in eine eigene Datei gezogen —
 > [`messjournal.md`](messjournal.md), dort weiterhin §14; hier §1–§13, §15.
 > **Aktuelle Headlines: Wörter 0,108339 · Paare 0,148236** (Re-Baseline
 > `sep10`: EINE Laufform-Zeile — `d` — auf Autor-Entscheid A44 nach der
-> humanbench-Runde 10 geschrieben; Wurzeln neu `a4eb48420ccb…` /
-> `e3a5d03d0f37…`, die Paar-Zahl trotzdem byte-gleich; `messjournal.md`
-> §14 „Laufform LF17 `sep10`“). Sie stehen an genau dieser einen Stelle;
+> humanbench-Runde 10 geschrieben, die Paar-Zahl trotzdem byte-gleich;
+> §14 „Laufform LF17 `sep10`“; Wurzeln seit `sep12` neu, ohne Re-Baseline:
+> `c7f2efd9cf37…` / `548b11b77338…`). Sie stehen an genau dieser einen Stelle;
 > ihre Historie samt Fixture-Wurzeln führt der Headline-Ledger im Messjournal.
 >
 > **Was gilt.** **Zwei Metriken, eine pro Schrift, nie gemittelt** — die
@@ -21,7 +21,7 @@
 > Wort-/Paar-Bench misst komponierte Wörter gegen Vorlagen **derselben
 > Hand** ([§6](#6-wort-bench-übergänge-gegen-echte-wortproben-2026-07-02)).
 >
-> **Was offen ist.** Die Verworfen-Listen (§4, §5, §6) bleiben
+> **Was offen ist.** Die Verworfen-Listen (§4–§8, §10, §11d) bleiben
 > **geschlossen** — ein dort abgelehnter Mechanismus ist eine
 > Wiederholung, keine Hypothese. Offene Arme, Autorenschritte und
 > Rettungswege der laufenden Kampagne stehen in
@@ -38,8 +38,8 @@
 > **Nachzieh-Anlass.** Jede Änderung an `core/quality.py`,
 > `core/quality_suetterlin.py`, `core/geometry.py`, `core/word_metric.py`,
 > `core/quality_localize.py` und jedes Re-Baseline der eingefrorenen
-> Fixtures. Ein Lauf, der eine Zahl hervorbringt, schreibt seinen datierten
-> Abschnitt ins Messjournal — nicht hierhin.
+> Fixtures — seit #657 keins von beidem. Ein Lauf, der eine Zahl hervorbringt,
+> schreibt seinen datierten Abschnitt ins Messjournal — nicht hierhin.
 
 Wie die Qualität einer kanonischen Glyphe gemessen wird, wie der
 hermetische Benchmark (`tools/glyphbench`) und der Experiment-Loop

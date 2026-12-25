@@ -547,6 +547,19 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     token = admin_token(args.token)
+    # The Fassungen go up in ONE request after the Bögen are registered. Checked
+    # here, before any write, against the cap a request may carry
+    # (`api/body_limit.py`): the whole list is at least as large as what is
+    # sent, so a sync — or an archive restore — that could not land stops
+    # whole instead of after the Bögen. Deferred: only a real push needs it.
+    from api.body_limit import PLATFORM_MAX_BODY_BYTES  # noqa: PLC0415
+
+    fassungen_size = len(json.dumps({"hand": hand, "fassungen": fassungen}).encode())
+    if fassungen_size > PLATFORM_MAX_BODY_BYTES:
+        raise SystemExit(
+            f"nothing written: the {len(fassungen)} Fassungen are {fassungen_size / 2**20:.1f} MiB, "
+            f"above the {PLATFORM_MAX_BODY_BYTES // 2**20} MiB a request may carry"
+        )
 
     imported = 0
     missing_layouts: list[str] = []

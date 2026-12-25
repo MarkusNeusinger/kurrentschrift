@@ -23,7 +23,7 @@ files — no DB, no network, no solve.
     uv run python -m tools.tracebench.reversals a.json b.json --words-file w.json
         [--paper mask] [--expect-root <digest-prefix>]
 
-Like every bench tool it names the root it read (``root:`` / ``digest=``) before
+Like the word bench it names the root it read (``root:`` / ``digest=``) before
 the first count and accepts ``--expect-root`` to make that base a precondition.
 """
 

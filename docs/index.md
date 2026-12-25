@@ -2,9 +2,8 @@
 
 > **Status (2026-09-11): lebend.** Die **Karte** über `docs/`. Die
 > Invariante: **genau eine Zeile je `.md`-Datei unter `docs/`**, mit ihrer
-> Aufgabe und dem Anlass, sie aufzumachen — heute 65 Zeilen für 65
-> Dateien (gemessen mit `tools.docs_budget.map_rows`; das Gate prüft die
-> Parität, nicht diese Zahl, also nachmessen statt hochzählen). Mehr steht hier bewusst nicht;
+> Aufgabe und dem Anlass, sie aufzumachen (die Parität prüft
+> `tools.docs_budget check`). Mehr steht hier bewusst nicht;
 > jede Aussage über ein Doc gehört in dieses Doc, sonst veraltet sie hier
 > zuerst. Am 2026-09-04 von ~12 500 auf rund 4 100 Token gekürzt: das
 > Lifecycle-Vokabular und die Tabelle der Nachzieh-Pflichten sind nach
@@ -27,8 +26,8 @@ H5-Erfassungsweg liest bereits echte Bögen ein.
 stehen in [`../CLAUDE.md`](../CLAUDE.md) § „Read these before substantive
 work“ — von dort führt der kürzeste Weg hierher, nicht umgekehrt.
 Fachbegriffe schlägt man in
-[`reference/kurzglossar.md`](reference/kurzglossar.md) nach (95 Einträge,
-Kurzfassung) oder im vollen [`reference/glossar.md`](reference/glossar.md).
+[`reference/kurzglossar.md`](reference/kurzglossar.md) nach (Kurzfassung)
+oder im vollen [`reference/glossar.md`](reference/glossar.md).
 
 ---
 
@@ -55,13 +54,13 @@ Policy- und Technik-Dokumente, Status je Doc.
 
 | Doc | Wofür | Wann aufmachen |
 |---|---|---|
-| [kurzglossar.md](reference/kurzglossar.md) | 95 Einträge, die in Code, Skills und PRs wirklich vorkommen — je ein bis zwei Sätze | Beim Einstieg in eine Sitzung; für Details führt jeder Eintrag ins volle Glossar |
-| [glossar.md](reference/glossar.md) | Das volle Vokabular in sechs Themenblöcken, mit Modul- und Konstanten-Anker; alphabetischer Schnellindex oben | Wenn ein Begriff im Kurzglossar fehlt oder der Anker gebraucht wird. **Ein PR, der einen Begriff prägt, legt hier den Eintrag an** |
+| [kurzglossar.md](reference/kurzglossar.md) | Die Begriffe, die in Code, Skills und PRs wirklich vorkommen — je ein bis zwei Sätze | Beim Einstieg in eine Sitzung; für Details führt jeder Eintrag ins volle Glossar |
+| [glossar.md](reference/glossar.md) | Das volle Vokabular in sieben Themenblöcken, mit Modul- und Konstanten-Anker; alphabetischer Schnellindex oben | Wenn ein Begriff im Kurzglossar fehlt oder der Anker gebraucht wird. **Ein PR, der einen Begriff prägt, legt hier den Eintrag an** |
 | [sprachregelung.md](reference/sprachregelung.md) | Welche Sprache welches Artefakt trägt; §4 der englische Stil-Fallback, §5 wann ein deutscher Fachbegriff Bezeichner sein darf | Vor dem Schreiben von README, Docs, Commit- oder PR-Text — und vor dem Benennen eines Fachbegriffs im Code |
 | [quellen-und-rechte.md](reference/quellen-und-rechte.md) | Was ins Repo darf: PD/CC/NC-SA, §72 UrhG, §5 die Open-Core-Absicherung | Vor jedem Daten-Commit und bei jeder Frage zu Lizenzen |
 | [datenablage.md](reference/datenablage.md) | Der `/data`-Baum, drei Commit-Klassen, `SOURCE.md`-Pflichtfelder | Wenn eine Datei nach `/data` soll |
 | [qualitaetsmetrik.md](reference/qualitaetsmetrik.md) | Die **Regeln** der Messlatte: zwei Metriken (eine pro Schrift), Frozen-Reference-Regel, Baseline-Historie, Verworfen-Listen | Vor jedem Bench-Lauf und bei jeder Metrik-Frage |
-| [messjournal.md](reference/messjournal.md) | Die **Läufe**: §14, 131 datierte Abschnitte mit Zahlen und Verdikt — fast alle mit Vorregistrierung, die Werkstatt-Runden (z. B. die Nachtschleife `sep10`/`sep11`) mit ausdrücklich vermerktem Fehlen derselben | Wenn eine Zahl oder ein Verdikt gesucht wird — **über das Register im Kopf**, nie die ganze Datei |
+| [messjournal.md](reference/messjournal.md) | Die **Läufe**: §14, datierte Abschnitte mit Zahlen und Verdikt — fast alle mit Vorregistrierung, die Werkstatt-Runden (z. B. die Nachtschleife `sep10`/`sep11`) mit ausdrücklich vermerktem Fehlen derselben | Wenn eine Zahl oder ein Verdikt gesucht wird — **über das Register im Kopf**, nie die ganze Datei |
 | [messjournal-archiv.md](reference/messjournal-archiv.md) | Abgelegte §14-Abschnitte und die Regel, wann einer hierher zieht | Wenn ein Abschnitt im Journal fehlt, oder beim Ablegen eines fertigen Arms |
 | [menschliche-bewertung.md](reference/menschliche-bewertung.md) | Die **Methode** des blinden Urteilsdurchgangs (`tools/humanbench`): Taxonomie, Instrumentregeln, Vorregistrierung | Bevor eine Bewertungsrunde gebaut oder ausgewertet wird (die Befunde stehen im Messjournal) |
 | [verfahren.md](reference/verfahren.md) | Die Übersicht der Duell-Routen samt Versions-Konvention und der Regel, dass eine Verfahrensseite Register ist und keine zweite Wahrheit | Bevor man eine der fünf Routenseiten liest oder eine Ledger-Zeile schreibt |
@@ -112,6 +111,7 @@ Maßgeblich ist der Status-Kopf des jeweiligen Docs.
 | [optimierungs-werkbank.md](proposals/optimierungs-werkbank.md) | EINE Admin-Werkbank, die **Stufen-/Rollen-Doktrin** und das `work_items`-Protokoll (Triage-Pflicht, Regel-Fix vor Override, Rückgabe an Autor), §6 Sperr-Doktrin | bindend — **Pflichtlektüre vor jedem Korb-Auftrag** |
 | [admin-redesign.md](proposals/admin-redesign.md) | Der Admin auf der grünen Wiese: Ist-Befund aus dem Browser, drei Optionen (Evolution · Hand-zentriert · Aufgaben-zentriert) mit Information und Knöpfen je Fläche, die Eigenhand-Statistik je Buchstabe und Übergang, Nutzungsszenarien, der beantwortete Rückfragen-Katalog (§4.5) und der Bauplan der gewählten Form (§15) | teil-umgesetzt — Katalog am 2026-09-18 entschieden (A zuerst, C-Bausteine Phase 4, B punktuell, Phase 5 parallel); **Phase 0 und Phase 1 sind ausgeliefert** (neun + acht PRs gemergt, der Nachzug #628 mit #633; offen nur der Prod-Datenschritt V1), jede Browser-Prüfung der Phasen 1 und 2 lief auf dem Wegwerf-Stack mit synthetischen Daten (§15.4, §15.6); **Phase 2 (Tintentreue + Nachfahren) ist gebaut** — alle neun Fragen A–I sind am 2026-09-20 entschieden (§4.7, H gegen die Empfehlung), alle dreizehn PRs sind gemergt; offen bleibt aus PR 13 die Kalibrier-RUNDE (das Instrument steht, die Runde braucht 30 unter Format 2 gemessene Kästen, und heute misst nur der Folger — `pfad --messen` für gezeichnete Bahnen ist nicht gebaut), die Ampel steht also ungeeicht; Phase 5 wartet auf V1, FM1/FM2/FM4/FM5/FM6 (FM3 ist entschieden) und den Lese-Sweep; offene Geschmacksfragen in §15.5 (Phase 0/1) und §15.7 (Phase 2, mit den Autor-Schritten; Ziehung getan) |
 | [freigabe-maschine.md](proposals/freigabe-maschine.md) | Das Zielbild für die WIEDERKEHRENDE Auslieferung einer wachsenden Hand: create-only Stände im Varianten-Band, der Auslieferungs-Zeiger (Quelle → Hand → Stand), Regression je Hand, Änderungsprotokoll der Applies, Rollback; der Bandschnitt für den Schema-PR von Phase 5 und sechs Rückfragen, von denen FM3 (Rückhaltemenge) seit 2026-09-20 entschieden ist | offen — nichts gebaut (Autor-Entscheid Q24 i, 2026-09-18) |
+| [statistik-seite.md](proposals/statistik-seite.md) | Die öffentliche Seite `/statistik` nach anyplots Vorbild: geteilte Links, Maschinenleser mit **Cloudflare-Urteil** (verifiziert / nicht verifiziert), **engagierte Besuche** (zehn Sekunden und eine Aktion) — Maschinenleser über anyplots BigQuery-Kette, Datenschutz-Texte, Eigner-Schritte, Bauplan in sieben PRs; die neun Weichen entschieden (§11) | teil-umgesetzt — PR 1 (Besucher-Tracker, `stayed_10s`), PR 2 (Sprung-Weg: Sprung-Header, Sprung-Beweis) und PR 3 (Maschinenlese-Zeilen aus API und nginx, `api/verdict.py`, Bot-Site stillgelegt) und PR 4 (`/og/{page}.png`, Tabelle `link_shares`, `og:image` auf der API) und PR 5 (Lese-Routen `/stats/machine-readers`, `/stats/shared-links`, Admin `/stats/detail`) und PR 6 (`/stats/visitors` aus Plausible, `ENGAGED_SINCE`) und PR 7 (die Seite `/statistik`, drei Kacheln, nur Footer und Impressum, `noindex`) gebaut und seit 2026-12-20 live; offen nur die Tag-eins-Prüfungen S13 (b), (c) und (e); vom Eigner am 2026-12-19 entschieden |
 | [handmodell-stufenplan.md](proposals/handmodell-stufenplan.md) | Die Statistik-Schicht in Stufen H0–H5 füllen | teil-umgesetzt (H0–H2 gebaut) |
 | [eigenhand-erfassung.md](proposals/eigenhand-erfassung.md) | Die eigene Hand erfassen — und seit 2026-09-07 als künftige **Auslieferungshand**: Wortvorrat → Streifenplan → Bögen → Siebung → Streifenkartei → Bestand, mit dem **Streifen-Befund** als Sauberkeits-Schleife (§7.3) | teil-umgesetzt (Phasen 1–4h) |
 | [tintenfolger.md](proposals/tintenfolger.md) | Die Wortbahn-Kampagne: Referenzsatz, Routen-Duell, Optimierungsplan §7, Rettungswege §7.9, offene Arme §7.11; Wellen-Basis seit `sep13` als Baustein im Repo (Vorgabe AUS, §7.9) | teil-umgesetzt (Duell gemessen) |

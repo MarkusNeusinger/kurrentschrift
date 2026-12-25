@@ -217,15 +217,13 @@ def harvest_all(
     return best, occurrences
 
 
-def apply_occurrences(
-    occurrences: list[dict], api: str, source_id: str, token: str, hand_id: str, hand_label: str, *, replace: bool
-) -> None:
-    """Persist EVERY dissected join occurrence as a `pair_instances` row
-    (`PUT /sources/{id}/pair-instances`, one batch). Flagged fits are stored
-    too — `measurements.fit_ok` lets consumers filter; the rows never affect
-    rendering. `replace` must only be true for a FULL harvest (all sets, no
-    --ids restriction) — a subset run with replace would wipe the source's
-    stored occurrences and re-insert only the subset."""
+def occurrences_body(occurrences: list[dict], hand_id: str, hand_label: str, *, replace: bool) -> bytes:
+    """EVERY dissected join occurrence as `pair_instances` rows, one batch as it
+    goes on the wire. Flagged fits are stored too — `measurements.fit_ok` lets
+    consumers filter; the rows never affect rendering. `replace` must only be
+    true for a FULL harvest (all sets, no --ids restriction) — a subset run
+    with replace would wipe the source's stored occurrences and re-insert only
+    the subset."""
     items = []
     for entry in occurrences:
         qc = dict(entry["qc"])
@@ -241,9 +239,14 @@ def apply_occurrences(
             }
         )
     body = {"hand": {"id": hand_id, "label": hand_label, "era": "1922"}, "replace": replace, "items": items}
+    return json.dumps(body).encode()
+
+
+def apply_occurrences(body: bytes, api: str, source_id: str, token: str) -> None:
+    """PUT the occurrence batch (`PUT /sources/{id}/pair-instances`)."""
     req = urllib.request.Request(
         f"{api}/sources/{source_id}/pair-instances",
-        data=json.dumps(body).encode(),
+        data=body,
         headers={"Content-Type": "application/json", "X-Admin-Token": token},
         method="PUT",
     )
@@ -345,7 +348,7 @@ def main() -> None:
                 if not left or not right:
                     raise SystemExit(f"--approve entry {spec!r}: expected left:right (e.g. B:i)")
                 approve.add((left, right))
-        apply_drafts(harvested, args.api.rstrip("/"), args.source, token, approve)
+        body = None
         if args.store_occurrences:
             # Replace only on a FULL harvest — a subset run (--ids, or fewer
             # fixture sets than words+pairs) upserts instead, so it can never
@@ -353,9 +356,15 @@ def main() -> None:
             full = only_ids is None and {"words", "pairs"} <= set(sets)
             if not full:
                 print("  subset harvest -> upsert-only (no replace)")
-            apply_occurrences(
-                occurrences, args.api.rstrip("/"), args.source, token, args.hand_id, args.hand_label, replace=full
-            )
+            body = occurrences_body(occurrences, args.hand_id, args.hand_label, replace=full)
+            # Built and checked before the drafts go up, so a batch the
+            # platform would refuse stops the run before its first write.
+            from tools.laufform.harvest import refuse_oversized_batches  # noqa: PLC0415
+
+            refuse_oversized_batches({"pair-instances": body})
+        apply_drafts(harvested, args.api.rstrip("/"), args.source, token, approve)
+        if body is not None:
+            apply_occurrences(body, args.api.rstrip("/"), args.source, token)
 
 
 if __name__ == "__main__":

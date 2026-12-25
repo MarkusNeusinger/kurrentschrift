@@ -338,20 +338,21 @@ def _require_archive(archive: str | None) -> None:
     """Refuse a first draw that cannot look at the archive at all.
 
     `archived_holdout` answers None both for „the archive holds no draw" and for
-    „there was no archive to look in" — and the eigenhand tools do not read
-    `.env`, so `$KURRENTSCHRIFT_ARCHIVE` is only seen when it is exported in the
-    shell. On 2026-09-24 that nearly cost the hand its draw: this checkout's
-    Kartei was of 2026-09-09, the draw of 2026-09-21 sat only in the archive,
-    and a plain `--draw` would have made a second, different split. A
-    create-once artefact must not be made on „could not look", so the first
-    draw needs an archive root that exists; a hand the archive does not know
-    yet still draws, because that answer came from actually looking.
+    „there was no archive to look in". The second is a real state: the package
+    reads this checkout's `.env` and no other, so a worktree or a fresh clone
+    without one sees no `$KURRENTSCHRIFT_ARCHIVE` unless the shell exports it.
+    On 2026-09-24 a local Kartei was still of 2026-09-09 and the draw of
+    2026-09-21 sat only in the archive; without an archive to look in, a plain
+    `--draw` there would have made a second, different split. A create-once
+    artefact must not be made on „could not look", so the first draw needs an
+    archive root that exists; a hand the archive does not know yet still
+    draws, because that answer came from actually looking.
     """
     value = archive or os.environ.get("KURRENTSCHRIFT_ARCHIVE")
     if not value:
         raise SystemExit(
             "refusing to draw: there is no archive to check for an earlier draw. Pass --archive <clone root> "
-            "or export KURRENTSCHRIFT_ARCHIVE — the eigenhand tools do not read .env."
+            "or set KURRENTSCHRIFT_ARCHIVE, exported in the shell or in this checkout's .env."
         )
     if not Path(value).expanduser().is_dir():
         raise SystemExit(f"refusing to draw: the archive root {value!r} does not exist, so it could not be checked.")

@@ -68,6 +68,16 @@ substitutions:
   # no one and only the X-Admin-Token fallback (ADMIN_TOKEN secret) is active,
   # so an empty value never locks admin out.
   _ADMIN_ALLOWED_EMAILS: ""
+  # `<project>.<dataset>` of the machine-read views; the statistics read
+  # `_AllLogs` of the linked log dataset `<this>_logs`
+  # (api/machine_reads_query.py). Not a secret, so the default lives HERE and
+  # no trigger has to carry it (statistics plan §9 S9); it rides in
+  # `--set-env-vars` below, which replaces every plain variable on each deploy,
+  # so a value set on the service by hand would be gone after the next one.
+  # Until the runtime account may read the dataset (plan §9 S6, S8), the
+  # machine-reader tile answers `unavailable`; empty it to answer
+  # `not_configured` instead.
+  _MACHINE_READS_DATASET: "kurrentschrift.machine_reads"
 
 steps:
   - name: "gcr.io/cloud-builders/docker"
@@ -143,10 +153,30 @@ steps:
       # rollout reaches step (c). The cost of `--update-secrets` is that a
       # binding dropped from this line is no longer removed automatically —
       # worth it against a gate that turns itself off.
-      - "--update-secrets=DATABASE_URL=DATABASE_URL:latest,ADMIN_TOKEN=ADMIN_TOKEN:latest,CF_ACCESS_TEAM_DOMAIN=CF_ACCESS_TEAM_DOMAIN:latest,CF_ACCESS_AUD=CF_ACCESS_AUD:latest"
+      #
+      # SEO_HOP_SECRET (last in the list) is the crawler hop's proof, the same
+      # secret the site's nginx sends as X-Prerender-Proof (app/cloudbuild.yaml).
+      # Only with it does the API believe the hop's verdict copy and its `live`
+      # (api/verdict.py); without it every crawler page read counts
+      # `synthetic`. `:latest` like the app: after a rotation the two services
+      # may briefly hold different versions, and the reads in between count
+      # `synthetic` — fewer, never forged. The secret exists since plan step S3
+      # (docs/proposals/statistik-seite.md §9); Cloud Run refuses a deploy that
+      # names a missing one.
+      #
+      # PLAUSIBLE_API_KEY feeds the visitors tile (`GET /stats/visitors`,
+      # api/plausible_visitors.py). The key is account-wide — it reads
+      # anyplot's sites too — so it is a secret, never a plain variable. It must
+      # exist, with `secretAccessor` for the runtime account, BEFORE this line
+      # first deploys (plan step S12, docs/proposals/statistik-seite.md §9):
+      # Cloud Run refuses a deploy that names a missing secret, and the build
+      # would fail at this step — the candidate never serves, but no later
+      # deploy succeeds until S12 is done. The tile's site, time zone and
+      # `ENGAGED_SINCE` are not secrets and keep their defaults in core/config.py.
+      - "--update-secrets=DATABASE_URL=DATABASE_URL:latest,ADMIN_TOKEN=ADMIN_TOKEN:latest,CF_ACCESS_TEAM_DOMAIN=CF_ACCESS_TEAM_DOMAIN:latest,CF_ACCESS_AUD=CF_ACCESS_AUD:latest,SEO_HOP_SECRET=SEO_HOP_SECRET:latest,PLAUSIBLE_API_KEY=PLAUSIBLE_API_KEY:latest"
       - "--execution-environment=gen2"
       # ^|^ alt delimiter: ADMIN_ALLOWED_EMAILS_RAW contains @ and may contain ,
-      - "--set-env-vars=^|^ENVIRONMENT=production|ADMIN_ALLOWED_EMAILS_RAW=${_ADMIN_ALLOWED_EMAILS}"
+      - "--set-env-vars=^|^ENVIRONMENT=production|ADMIN_ALLOWED_EMAILS_RAW=${_ADMIN_ALLOWED_EMAILS}|MACHINE_READS_DATASET=${_MACHINE_READS_DATASET}"
       - "--cpu-throttling"
       # 30, not 15: with _MAX_INSTANCES=1 this limit is the whole capacity —
       # see the note at _MAX_INSTANCES.

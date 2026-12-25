@@ -1,43 +1,44 @@
 # Frontend-Stack
 
-> **Status (2026-09-04): lebend.** Ist-Stand von Stack, Routen, i18n-Soll,
+> **Status (2026-12-21): lebend.** Ist-Stand von Stack, Routen, i18n-Soll,
 > Deploy, Admin-Gate und Crawler-Prerender.
 >
 > **Was gilt.** React 19 + Vite + MUI + React Router, EINE SPA für
 > Endnutzer und Admin ([§1](#1-stack)). Öffentlich sind drei Bereiche
-> plus Landing, der Admin ist die Werkbank in drei Ansichten
-> ([§2](#2-routenstruktur) — die Routenkarte ist `app/src/routes/paths.ts`,
-> nicht diese Liste). Das Admin-Gate ist Cloudflare Access in Prod und
-> `ADMIN_TOKEN`/`X-Admin-Token` lokal; davor liegt seit 2026-09-02 das
-> **Origin-Geheimnis**, das der Apex-Worker selbst stempelt, weil ein
-> Worker-Subrequest die Transform-Rules der eigenen Zone umgeht
-> ([§5](#5-auth-für-admin-routen), `infra/cloudflare/`). Gebaut und
-> deployt wird auf Cloud Run: **Min-Instanzen API 1 · App 0**, Max je 3 —
-> die eine warme API-Instanz seit 2026-08-30, weil ein Kaltstart gemessen
-> 9,4 s p50 kostet, und `max=3`, damit ein Deploy die warme Instanz nicht
-> ersetzen muss ([§6](#6-build--deploy)). Crawler bekommen vorgerenderte Seiten über den
-> `$is_bot`-Pfad der nginx-Config. Was bewusst NICHT gemacht wird, steht
-> in [§8](#8-was-wir-nicht-machen).
+> plus Landing; der Admin ist die Werkbank in drei Ansichten, daneben
+> `/admin/eigenhand` für die Hand ([§2](#2-routenstruktur) — die Routenkarte
+> ist `app/src/routes/paths.ts`, nicht diese Liste). Das Admin-Gate ist
+> Cloudflare Access in Prod und `ADMIN_TOKEN`/`X-Admin-Token` lokal; davor
+> liegt das **Origin-Geheimnis** — an der API scharf seit 2026-09-03, auf dem
+> Admin-Weg vom Apex-Worker selbst gestempelt; am nginx der Website aus
+> ausgeliefert, in Prod aber scharf (gemessen 2026-12-10;
+> [§5](#5-auth-für-admin-routen), `infra/cloudflare/`). Gebaut und deployt
+> wird auf Cloud Run: **Min-Instanzen API 1 · App 0, Max je 1** — die warme
+> API-Instanz seit 2026-08-30, weil ein Kaltstart gemessen 9,4 s p50 kostet;
+> `max=1` an der API seit 2026-09-11, weil jedes Hochskalieren ein solcher
+> Kaltstart war ([§6](#6-build--deploy); dort auch die scharfe CSP). Crawler
+> bekommen vorgerenderte Seiten über den `$is_bot`-Pfad der nginx-Config.
+> Was bewusst NICHT gemacht wird, steht in [§8](#8-was-wir-nicht-machen).
 >
-> **Was offen ist.** i18n ist als **Soll** beschrieben
-> ([§3](#3-i18n)) — die Website ist v1 deutsch, Englisch folgt; die
-> Komponenten-Map ([§7](#7-komponenten-map)) ist eine Beschreibung des
-> Codes und veraltet zuerst, wenn eine Komponente umzieht.
+> **Was offen ist.** Als **Soll** beschrieben, nicht gebaut: i18n
+> ([§3](#3-i18n) — die Website ist v1 deutsch, Englisch folgt), in §4
+> `react-helmet-async` (gebaut: `usePageMeta` und Prerender), in §5 die
+> „Frontend-Seite". Die Komponenten-Map ([§7](#7-komponenten-map)) veraltet
+> zuerst: ihr fehlen u. a. die Tastatur-Bausteine, `PathOverlay`,
+> Nachfahr-Liste und Streifen-Editor.
 >
-> **Beschreibungsstände.** Die Detailregeln aus `CLAUDE.md`
-> (Vier-Gesichter-Übersicht, Registrierungs-Regel, Kostenbudget,
-> Cloud-Session-Betrieb) tragen den Stand **2026-08-16**; die Admin-Routen
-> wurden am 2026-08-03 gegen den Code geprüft (PR #263), §5 am 2026-09-02
-> beim Rollout korrigiert.
+> **Beschreibungsstände.** Am 2026-12-10 gegen Code und Prod gelesen, samt
+> den Detailregeln aus `CLAUDE.md` (Vier-Flächen-Übersicht, Registrierungs-Regel,
+> Kostenbudget, Cloud-Session-Betrieb); §4 und der Rest von §7 nur auf Pfade.
 >
 > **Nachzieh-Anlass.** Jede Änderung an `app/package.json`,
-> `app/src/routes/paths.ts`, den Cloudbuild-/nginx-Dateien,
+> `app/src/routes/paths.ts`, den Cloudbuild-/nginx-Dateien samt Gate-Vorlage,
 > `app/security-headers.conf`, `api/security_headers.py`,
 > `api/routers/csp.py`, `api/auth.py`, `api/origin_gate.py`,
-> `infra/cloudflare/` oder `app/src/lib/seo/prerender.ts`. Für die
-> öffentliche Gestaltung ist
-> [`design-system.md`](../concepts/design-system.md) die bindende
-> Vorschrift, nicht diese Datei.
+> `api/body_limit.py`, `api/body_bounds.py`, der Middleware in `api/main.py`,
+> `infra/cloudflare/` oder `app/src/lib/seo/prerender.ts`.
+> Für die öffentliche Gestaltung bindet [`design-system.md`](../concepts/design-system.md),
+> nicht diese Datei.
 
 Technische Spezifikation des Endnutzer-Frontends aus Vision §1 (Einstieg),
 §2 (Lineatur-Konfigurator), §3 (Animation), §4 (Lesen üben), §5 (Lese-Hilfe
@@ -59,7 +60,7 @@ gemeinsam für Endnutzer und Admin, mit Auth-Gate für sensible Routen.
 | **Vite** (mit `@vitejs/plugin-react-swc`) | 8.x | Build-Tool, schneller HMR. |
 | **MUI** + **Emotion** | 9.x | Komponenten-Bibliothek. |
 | **React Router** | 7.x | Client-Side-Routing. |
-| **`react-helmet-async`** | geplant (P1) | SEO-Meta-Tags pro Route (Title, Description, Open Graph). Noch nicht installiert. |
+| **`react-helmet-async`** | nicht installiert | War für die SEO-Meta-Tags pro Route geplant (P1). Gebaut ist stattdessen der abhängigkeitsfreie Hook `hooks/usePageMeta.ts` (Title, Description, Canonical, Open Graph/Twitter; Texte in `locales/de/seo.ts`). |
 | **`react-i18next`** | geplant (P1) | Internationalisierung DE/EN. Noch nicht installiert (siehe i18n unten). |
 | **TypeScript** | 6.x | Typsicherheit. |
 | **`vite-plugin-compression2`** | geplant (P1) | Gzip + Brotli-Pre-Compression. Noch nicht installiert. |
@@ -112,6 +113,7 @@ definiert (P1-Arbeit).
 | `/schreiben/uebungsblatt` | Übungsblatt-Generator (Lineatur-Konfigurator, PDF); seit 2026-08-30 mit Übungstext — die Vorschrift-Zeilen serverseitig komponiert wie in der Federprobe (`/write/word`), im Browser in die Lineatur gesetzt (`lib/uebungstext.ts`) und in Vorschau wie PDF gleich gezeichnet | Schreiben |
 | `/federprobe` | Live-Schreiber (Sütterlin-Synthese mit generierten Übergängen) | Schreiben |
 | `/impressum` | Impressum, Datenschutz, Quellen | Footer |
+| `/statistik` | Die Seite in Zahlen, `noindex`; `/stats` → 301 (statistik-seite.md §7) | Footer |
 | `/lehrbuch` | Redirect → `/schriftkunde` (alter Name) | — |
 
 ### Geplante öffentliche Routen (P1+)
@@ -139,7 +141,7 @@ Post-MVP-Phasen (architektur.md §10):
 | `/admin/buchstaben[?g=<key>][&ansicht=liste\|galerie&filter=&sort=&seite=]` | **Buchstaben.** Ohne `g` die Alphabet-Übersicht (ehemals `/admin/vergleich`-Tab) als **Arbeitsliste**: je Buchstabe EINE Zeile — Glyph, Schlüssel, Score-Chip, Abzüge, die Chips gesperrt · Laufform · Vorkommen · Korb und **kein Bild**; sie klappt an Ort und Stelle die VIER Flächen auf (Original (Chart-Crop) · Tafel-Form (Variante 0) · Laufform (Variante 100) · „Median & Vorkommen", die H1-Aggregat-Skizze), `ansicht=galerie` bringt die Kartenwand zurück (Vorgabe V14). Der Listenzustand (`ansicht` · `filter` · `sort` · `seite`) steht in der URL, nie im `localStorage`; Werte, Rückfall-Regel und Module im Glossar unter „Arbeitsliste" und in §7. Mit `g` der einzelne Buchstabe mit allen Werkzeugen: Tafel-Ausschnitt + Einrichtungs-Wizard + Diagnose + aufklappbarem Chart-Editor (ehemals `/admin/chart`), Tafel-Form neben Laufform, zuschaltbar Landmarken- und Abzugs-Linse ([Werkbank §8/§9](../proposals/optimierungs-werkbank.md)), die Vorkommen aus den Wörtern, die H1-Statistik samt Frische-Chip und Differenz-Skizze, die Absprünge zu Übergängen/Wörtern — und am Fuß, bewusst abgesetzt, der **Laufform-Übernahme-Block** mit Bestätigungsdialog (`sections/admin/letters/`, Issue #270) | existiert |
 | `/admin/uebergaenge[?l=<key>][&r=<key>][&ansicht=liste\|galerie&filter=&sort=]` | **Übergänge.** Ohne Paar die Matrix aller Zweierkombinationen EINES Buchstabens (ehemals `/admin/paare`) als **Arbeitsliste**: je Zelle die Kombination und ihre Zähler in Worten — Vorkommen, Übersteuerung, Korb-Aufträge — und **kein Bild**; `ansicht=galerie` komponiert sie zusätzlich (V14). Chips mit Zählern, UND-verknüpft; kein `seite`, weil der Anker bereits blättert. `l=` allein ist kein Paar, sondern dieser Anker — auch zurück aus einem Übergang. Daneben das Freitextfeld für JEDE Kombination. Mit Paar die komponierte Verbindung, die H2-Statistik „gemessen vs. komponiert", die dissezierten Vorkommen und — als letztes Mittel — der Paar-Editor (`sections/admin/joins/`, `sections/admin/pairs/`) | existiert |
 | `/admin/woerter[?w=<text>&s=<specimen>][&ansicht=liste\|galerie&filter=&sort=&status=&reiter=woerter\|andere\|nachgefahren&seite=]` | **Wörter.** Ohne `w` die Wortproben der Vorlage als **Arbeitsliste** (ehemals `/admin/vergleich`-Tabs Wörter/Andere Hand): je Wortprobe EINE Zeile — Wort, Bahnen, Nachfahr-Status, „Andere Hand" bei den Abb.-22-Proben, Korb-Aufträge, der Loss sobald berechnet — und **kein Bild**; sie klappt an Ort und Stelle die zwei Flächen auf (Original · Wie geschrieben), `ansicht=galerie` bringt die Kartenwand zurück (V14). Sechs Achsen (Entscheid Q5 a), Werte im Glossar; `filter` trägt hier den FREITEXT „Proben filtern". „Scores berechnen & sortieren" bewertet weiter den GANZEN Reiter und schreibt seine Rangfolge als `sort=schlechteste`, solange ein berechneter Loss sie trägt. Das Feld „Wort oder Satz" ist keine Achse: es schreibt ein Subjekt (`w=`). Mit `w` ein beliebiger Text: wie die Engine ihn schreibt, woraus er besteht (Buchstaben + Übergänge als Absprünge) und — wo eine Platte ihn enthält — die nachgefahrene Bahn mit Vorkommens-Overlay, Score und Wort-Editor (ehemals `/admin/belege` + `/admin/werkbank`-Rückgrat; `sections/admin/words/`) | existiert |
-| `/admin/eigenhand[?reiter=bestand\|streifen\|statistik\|drucken][&item=&wort=]` | **Eigenhand.** Die einzige Admin-Ansicht, die zu einer HAND gehört statt zu einer Vorlage. Seit dem `?reiter=`-Split (Plan V2) EINE Route mit vier Unteransichten; ohne `reiter` — und bei jedem unbekannten Wert — landet man auf `bestand`. `reiter` heißt „welcher Reiter dieser Seite"; `ansicht` gehört der Liste/Galerie-Umschaltung der Übersichten (V14, Entscheid Q1 c) und wird hier nie als Unteransicht gelesen. **bestand**: Hand-Auswahl, stehendes Setup der Hand (Feder · Tinte · Papier · Gerät), die Zähler (Streifen belegt/unterwegs/geplant, Fassungen, Bögen), die Warteschlange, welche Zeichen und Übergänge belegt sind — gemessen an dem, was der Streifenplan hergibt, Groß-/Kleinbuchstaben, Ligaturen, Ziffern und Sonderzeichen getrennt — und die Quoten. **streifen**: die GESCHRIEBENEN Streifen, jede gespeicherte Fassung auf Klick, samt Ausschnitt je Wort — admin-gesichert, `private, no-store`, nie im Repository; der Filter steht in `item` (`a`, `a@medial`, `a>b`) und `wort` und wird deshalb von einer Zeichen-Zelle der Bestand-Ansicht als LINK gesetzt, nicht mehr durch einen Sprung innerhalb der Seite. **statistik**: was die Tinte sagt — heute die Feder-Halbbreite der Hand (`nib_median`/`nib_readings` aus demselben Bestand-Abruf, serverseitig `core.eigenhand.befund.hand_nib` über die angenommenen, gemessenen Fassungen der Kartei; eine fehlende Messung bleibt „nicht gemessen" und wird nie Null), daneben beschriftete Leerflächen für Tintentreue-Verteilung, Belegverlauf und Ausschnitt-Stapel. **drucken**: der Bogendruck (Stapel erzeugen, PDF öffnen). Der Bestand wird EINMAL für alle vier gelesen, die zuletzt gedruckten Bogen-Ids liegen in der Schale. Die HAND dagegen liegt im äußeren `AdminProvider` (`shell/handScope.ts`): ein Arbeitsbereich wie die Vorlage, in der Scope-Leiste auf jeder Admin-Seite, einen Vorlagen-Wechsel überdauernd und immer vom Stil der Vorlage (→ Hand-Stil-Kopplung, V19, je Stil gemerkt). Die Auswahl hier bietet darum nur die Hände dieses Stils und bleibt die eine Stelle, an der GEWÄHLT wird. Die Scans bleiben lokal; hochgeladen wird hier nichts (`sections/admin/eigenhand/`, [`../proposals/eigenhand-erfassung.md`](../proposals/eigenhand-erfassung.md) §7.1–§7.2) | existiert |
+| `/admin/eigenhand[?reiter=bestand\|streifen\|statistik\|drucken][&item=&wort=][&ansicht=liste\|galerie&filter=&status=&seite=]` | **Eigenhand.** Die einzige Admin-Ansicht, die zu einer HAND gehört statt zu einer Vorlage. Seit dem `?reiter=`-Split (Plan V2) EINE Route mit vier Unteransichten; ohne `reiter` — und bei jedem unbekannten Wert — landet man auf `bestand`. `reiter` heißt „welcher Reiter dieser Seite"; `ansicht` gehört der Liste/Galerie-Umschaltung der Übersichten (V14, Entscheid Q1 c) und wird hier nie als Unteransicht gelesen. **bestand**: Hand-Auswahl, stehendes Setup der Hand (Feder · Tinte · Papier · Gerät), die Zähler (Streifen belegt/unterwegs/geplant, Fassungen, Bögen), die Warteschlange, welche Zeichen und Übergänge belegt sind — gemessen an dem, was der Streifenplan hergibt, Groß-/Kleinbuchstaben, Ligaturen, Ziffern und Sonderzeichen getrennt — und die Quoten. **streifen**: seit 2026-09-20 zuerst die **Nachfahr-Liste** (eine Zeile je Wortkasten, von dort der Streifen-Editor; Glossar), mit `ansicht=galerie` die GESCHRIEBENEN Streifen, jede gespeicherte Fassung auf Klick, samt Ausschnitt je Wort — admin-gesichert, `private, no-store`, nie im Repository; der Filter steht in `item` (`a`, `a@medial`, `a>b`) und `wort` und wird deshalb von einer Zeichen-Zelle der Bestand-Ansicht als LINK gesetzt (samt `ansicht=galerie`), nicht mehr durch einen Sprung innerhalb der Seite. **statistik**: was die Tinte sagt — heute die Feder-Halbbreite der Hand (`nib_median`/`nib_readings` aus demselben Bestand-Abruf, serverseitig `core.eigenhand.befund.hand_nib` über die angenommenen, gemessenen Fassungen der Kartei; eine fehlende Messung bleibt „nicht gemessen" und wird nie Null), daneben beschriftete Leerflächen für Tintentreue-Verteilung, Belegverlauf und Ausschnitt-Stapel. **drucken**: der Bogendruck (Stapel erzeugen, PDF öffnen). Der Bestand wird EINMAL für alle vier gelesen, die zuletzt gedruckten Bogen-Ids liegen in der Schale. Die HAND dagegen liegt im äußeren `AdminProvider` (`shell/handScope.ts`): ein Arbeitsbereich wie die Vorlage, in der Scope-Leiste auf jeder Admin-Seite, einen Vorlagen-Wechsel überdauernd und immer vom Stil der Vorlage (→ Hand-Stil-Kopplung, V19, je Stil gemerkt). Die Auswahl hier bietet darum nur die Hände dieses Stils und bleibt die eine Stelle, an der GEWÄHLT wird. Die Scans bleiben lokal; hochgeladen wird hier nichts (`sections/admin/eigenhand/`, [`../proposals/eigenhand-erfassung.md`](../proposals/eigenhand-erfassung.md) §7.1–§7.2) | existiert |
 | `/admin/sources` | Source-Verwaltung | post-MVP |
 | `/admin/jobs` | HTR-Job-Monitor (Quote-Übersicht) | post-MVP |
 
@@ -178,9 +180,9 @@ Werkbank vollzogen. Jede Ansicht folgt demselben Muster **Übersicht ⇄
 Detail**; das Subjekt steht in der Query (`sections/admin/shell/focus.ts`),
 damit jeder Quer-Absprung ein normaler Link ist, der Zurück-Knopf die
 Inspektionsgeschichte läuft und ein Reload dort landet, wo gearbeitet
-wurde. Header (drei Bereiche + Vorlage + Auftragskorb) und die geteilte
-Datenschicht (`shell/WorkbenchData.tsx`) liegen ÜBER dem Outlet, also
-kostet der Weg Buchstabe → Übergang → Wort keinen neuen Ladevorgang.
+wurde. Header (vier Bereiche + Auftragskorb) samt Scope-Leiste und die
+geteilte Datenschicht (`shell/WorkbenchData.tsx`) liegen ÜBER dem Outlet,
+also kostet der Weg Buchstabe → Übergang → Wort keinen neuen Ladevorgang.
 Die alten Pfade (`/admin/chart` · `/vergleich` · `/paare` · `/belege` ·
 `/werkbank` · `/edit/:glyphKey`) bleiben als Redirects bestehen, damit
 Lesezeichen und Notizen weiter tragen; `/edit/:glyphKey` nimmt dabei seinen
@@ -237,7 +239,10 @@ i18n
 
 ### react-helmet-async pro Route
 
-Jede Page-Komponente setzt eigene Meta-Tags:
+**Soll, so nicht gebaut** (gelesen 2026-12-10): `react-helmet-async` ist nicht
+installiert — die Meta-Tags je Route setzt der abhängigkeitsfreie Hook
+`hooks/usePageMeta.ts` (§1), Crawler bekommen den Prerender (§6). Geplant war,
+dass jede Page-Komponente eigene Meta-Tags setzt:
 
 ```tsx
 <Helmet>
@@ -261,7 +266,9 @@ indexiert. Regel seitdem (`app/src/locales/de/seo.ts`, gepinnt von
 - **`<title>`: Suchbegriff vorn, Marke hinten, ≤ 80 Zeichen** — „Sütterlin-
   Quiz: alte deutsche Schrift lesen üben · kurrentschrift.ink". Jeder
   indexierbare Titel nennt Sütterlin, Kurrent, „deutsche Schrift" oder
-  „Schreibschrift"; Impressum und die noindex-404 sind ausgenommen.
+  „Schreibschrift"; Impressum und die beiden noindex-Flächen ohne eigene
+  Route (404 und Fehlerseite, `seo.notFound` · `seo.routeError`) sind
+  ausgenommen.
 - **H1 trägt das Suchwort, das Nav-Label bleibt der Kurzname.** Die
   Werkzeug-Seiten haben dafür neben `title` (Kurzname für Nav, Karten,
   Breadcrumbs) ein eigenes `heading` (`quiz.heading`, `tafel.heading`,
@@ -315,7 +322,8 @@ indexiert. Regel seitdem (`app/src/locales/de/seo.ts`, gepinnt von
   `sections/admin/shell/adminTitle.ts`, Muster **`<Subjekt> · Werkbank`**:
   „Buchstabe n · Werkbank", „Übergang e → n · Werkbank", „Wort lesen ·
   Werkbank"; Übersichten tragen ihren Bereichsnamen („Buchstaben ·
-  Werkbank", „Eigenhand · Werkbank"), der Vorlagen-Einstieg `/admin` bloß
+  Werkbank"), die Eigenhand dazu ihre Unteransicht („Eigenhand · Bestand ·
+  Werkbank"), der Vorlagen-Einstieg `/admin` bloß
   „Werkbank". Das Subjekt ist dasselbe, das die H1 der Ansicht nennt — die
   Funktion liest es mit denselben Lesern aus der URL wie `focus.ts`.
   Bewusst NICHT `usePageMeta`: der Hook schreibt zusätzlich Canonical,
@@ -385,6 +393,62 @@ CI / Break-Glass): `ADMIN_TOKEN` im API-Env, das passende
 `VITE_ADMIN_TOKEN` im SPA-Env. Ist keiner der beiden Pfade konfiguriert,
 beantwortet das Gate jeden geschützten Request mit **503** — ein
 fehlkonfiguriertes Prod-Deploy schlägt geschlossen fehl statt offen.
+
+Die Entscheidung selbst (`api.auth.admin_refusal`) hat seit 2026-12-10 zwei
+Aufrufer: das Gate und die Body-Grenze (`api/body_limit.py`), die einer Anfrage
+nur mit diesem Credential mehr als 64 KiB Body zugesteht — FastAPI liest einen
+Body, bevor das Gate antwortet (nächster Abschnitt).
+
+### Body-Grenze — jeder Body, bevor ihn jemand liest
+
+Die Grenze gilt der ganzen API, steht aber hier und nicht in `write-api.md`:
+Jede Route mit größerer Grenze ist eine Admin-Route, die Grenze fragt das
+Credential dieses Gates, und `write-api.md` liegt ganz im Lesepfad der
+Komposition, den sie nicht betrifft.
+
+FastAPI liest und parst den Body einer Route mit Body-Modell, BEVOR eine
+Dependency läuft, `require_admin` eingeschlossen: ein anonymer 30-MB-Body hob
+den Prozess vor der 401 von 168 auf 413 MB (Audit 2026-12-10). Seitdem steht
+`api/body_limit.py` (nach anyplot #13172/#13178) vor dem Router, innerhalb von
+CORS, Sicherheits-Headern, Origin-Gate und Limiter:
+
+- **Jeder Body: höchstens 64 KiB** (`DEFAULT_MAX_BODY_BYTES`).
+- **Mehr nur mit Admin-Credential.** Die Routen in `api/body_bounds.py` nehmen
+  mehr, aber nur von einer Anfrage, die das Gate selbst durchließe
+  (`api.auth.admin_refusal`). Anders als bei anyplot, dessen große Routen
+  öffentlich sind: JSON billigster Form kostet geparst ~24-mal seine Größe,
+  eine anonym gewährte Megabyte-Grenze gäbe einer einzigen Anfrage den ganzen
+  Speicherspielraum.
+- Ein erklärtes `Content-Length` darüber → **413 ungelesen**; ohne Länge wird
+  mitgezählt und beim Überschreiten abgebrochen. Die 413 nennt die Zahl
+  (`{"detail": …}`, `private, no-store`); `GET`/`HEAD`/`OPTIONS` passieren.
+
+| Grenze | Routen | Herleitung |
+|---|---|---|
+| ≈ 10,7 MiB | Streifen-Upload | `MAX_STRIP_BYTES` als Base64 + 64 KiB |
+| ≈ 15 MiB | Lesart-Wortladung | 20 000 Wörter × `WORD_MAX` Zeichen außerhalb der BMP (je zwei `\uXXXX`, 12 Bytes) + 64 KiB |
+| ≈ 280 KiB | `PUT …/laufform` | 4096 Anker, längste Zahlen + 64 KiB |
+| 32 MiB | Ernte-Batches, Bbox, Trace, Eigenhand-Sync/-Bogen/-Pfade/-Übergangsraum | Schema offen: die Grenze von Cloud Run selbst (`PLATFORM_MAX_BODY_BYTES`) |
+
+Die offenen Routen stehen für den Admin bewusst auf der Plattformgrenze: Die
+Ernten (`replace: true` nach den Drafts) und der Eigenhand-Sync samt
+Archiv-Restore schicken je einen Batch in EINER Anfrage, eine kleinere Grenze
+wäre ein neuer Abbruch mitten im Lauf. Die drei Werkzeuge messen ihre Batches
+deshalb VOR dem ersten Schreiben gegen diese Grenze und brechen sonst ohne
+Schreiben ab. Der Speicher eines großen Admin-Bodys (~12× geparst) ist damit
+so begrenzt wie vor der Body-Grenze; die echten Bodies liegen weit darunter
+(2026-12-10: Wort-Traces 1,7 MB, Vorkommen 0,63 MB).
+`tests/test_api_body_limit.py` verlangt für jede Nicht-GET-Route eine
+ausdrückliche Entscheidung. → Glossar „Body-Grenze“.
+
+### Weiterleitungen bleiben auf https
+
+TLS endet am Front-End von Cloud Run. `ForwardedProtoMiddleware`
+(`api/main.py`, nach anyplot #12227) übernimmt aus `X-Forwarded-Proto: https`
+NUR das Schema — vorher schickte der Slash-Redirect `/styles/` auf
+`http://…/styles`, und ein 307 wiederholt Methode, Body und `X-Admin-Token`.
+Nie `--forwarded-allow-ips=*`: das setzte auch den linken, clientgesteuerten
+`X-Forwarded-For`-Eintrag als Peer ein.
 
 ### Davor: das Origin-Geheimnis (seit 2026-09-02)
 
@@ -482,8 +546,9 @@ gegen die Länge desselben Werts in `$(…)` — die Kommando-Substitution
 schluckt den Umbruch, ein naiver Fingerprint-Vergleich meldet also
 fälschlich „identisch", während Prod weiter 401 sagt. Neue Versionen
 darum immer mit `printf '%s'` anlegen; `core/config.py` strippt seit
-PR #262 zusätzlich alle vier Secret-gestützten Settings und mappt
-Whitespace-only auf `None`, damit das Gate weiter fail-closed bleibt.
+PR #262 zusätzlich alle Secret-gestützten Settings (mit `origin_secret`
+inzwischen fünf) und mappt Whitespace-only auf `None`, damit das Gate
+weiter fail-closed bleibt.
 Cloud Run löst `latest` beim **Instanz-Start** auf — eine neue
 Secret-Version wirkt also erst mit dem nächsten Kaltstart oder Deploy,
 und häufiges Polling hält die Instanz warm und verhindert genau das.
@@ -498,8 +563,9 @@ Bot-Challenge, ohne WAF und ohne Rate-Limit aus — **und** reicht einen
 Crawler-UA über `@seo_proxy` an `https://api.kurrentschrift.ink` weiter, wo der
 Edge das API-Geheimnis rechtmäßig stempelt. Das API-Gate kann das nicht sehen:
 Der Request, den es bekommt, kam wirklich durch die Vordertür. Jeder solche
-Umweg kostet einen Prerender-Read auf der API plus das Crawler-Plausible-Event,
-das sie dafür meldet.
+Umweg kostet einen Prerender-Read auf der API plus eine Maschinenlese-Zeile,
+die sie dafür schreibt — `synthetic`, weil der Sprung `X-Prerender-Source:
+synthetic` trägt (§6), also nie öffentlich gezählt.
 
 `app/origin-gate.conf.template` ist dieselbe Mechanik in nginx — **ein**
 Geheimnis, **fünf** Urteile (`off` · `off-seen` · `ok` · `missing` ·
@@ -509,8 +575,12 @@ Umgebung nicht lesen kann; das Basis-Image bringt den Entrypoint
 gewöhnliche Cloud-Run-Env-Variable herein und beim Containerstart läuft nichts
 Neues.
 
-- **Aus, bis es jemand anschaltet.** Das Image setzt `ORIGIN_GATE=off`, der
-  Dienst deklariert bis heute gar keine Env-Variablen. `ORIGIN_GATE=on` mit
+- **Im Image aus, in Produktion scharf.** Das Image setzt `ORIGIN_GATE=off`. In
+  Produktion ist das Gate inzwischen scharf — gemessen am 2026-12-10:
+  `/_health` meldet über den Edge `ok` und auf der rohen `run.app`-URL
+  `missing`, `/` und `/tafel` antworten dort 403; seit wann, steht nicht im
+  Repository (der Bot-Wächter meldet `ok` schon im ältesten erhaltenen Log,
+  dem Lauf vom 2026-09-12). `ORIGIN_GATE=on` mit
   leerem `ORIGIN_SECRET` schlägt **geschlossen** fehl — die Map-Schlüssel sind
   getaggt, ein vergessenes Geheimnis öffnet also nicht das ganze Internet.
 - **`/_health` meldet das Urteil** im Header `X-Origin-Gate`, für den Request,
@@ -526,7 +596,7 @@ Neues.
   `.github/workflows/bot-serving-check.yml` (aus dem Repository-Secret
   `ORIGIN_SECRET`; `missing`/`mismatch` sind dort harte Fehler mit einer
   Meldung, die das Secret beim Namen nennt — sonst würde ein scharfes Gate
-  ohne Secret 32 rote Crawler-Checks erzeugen und ein Incident aufmachen, der
+  ohne Secret rund 38 rote Crawler-Checks erzeugen und ein Incident aufmachen, der
   „jede Crawler-Seite ist kaputt" behauptet).
 - **Der Worker braucht hier nichts.** Anders als im Schwesterprojekt schickt
   `kurrentschrift-api-proxy.js` **jeden** Pfad an `api.kurrentschrift.ink`, und
@@ -571,6 +641,11 @@ Funktionsweise identisch.
 
 ### Frontend-Seite
 
+**Soll, nicht gebaut** (gelesen 2026-12-10): In Prod fängt Cloudflare Access
+`/admin` schon am Edge ab; auf 401/403 zeigt die Werkbank nur den Satz „Kein
+Admin-Zugang — Anmeldung bzw. Token prüfen."
+(`sections/admin/shell/apiErrorText.ts`). Geplant war:
+
 - Admin-Routen sind im Router-Tree als geschützt markiert.
 - Auf 401/403 zeigt die App eine „Sign-in"-Seite mit Redirect zum
   Auth-Provider.
@@ -614,10 +689,18 @@ Funktionsweise identisch.
   dahinter: eine Mindestinstanz mit 1 vCPU kostet rund 8,50 €/Monat, weil
   Leerlauf-CPU zu ~10 % des Aktivsatzes abgerechnet wird, Leerlauf-Speicher
   aber zum vollen Satz.
-- **Max instances:** API **3**, App 3. Nicht wegen Durchsatz — in 30 Tagen
-  liefen ganze 3 Anfragen auf HTTP 429 —, sondern weil `min=1` zusammen mit
-  `max=1` ein Deployment zwingt, die einzige Instanz zu **ersetzen**, statt die
-  neue daneben warmlaufen zu lassen. Daher kamen die ~73 Deploy-Kaltstarts.
+- **Max instances:** API **1** (seit 2026-09-11, vorher 3), App 1 —
+  Owner-Entscheid „eine Instanz je Dienst", dazu Concurrency 30 (API) · 80
+  (App), weil diese Plätze bei `max=1` die ganze Kapazität sind. Am Durchsatz
+  hängt die Zahl nicht — in 30 Tagen liefen ganze 3 Anfragen auf HTTP 429 —,
+  sondern an den Kaltstarts, die `min=1` übrig gelassen hatte: Alle 14
+  Scale-out-Starts der zehn Tage bis 2026-09-10 waren Bursts der eigenen
+  Admin-Seite, die auf eine NEUE Instanz warteten. Die frühere Begründung für
+  `max=3` (`min=1` mit `max=1` zwinge ein Deployment, die einzige Instanz zu
+  **ersetzen**; „daher die ~73 Deploy-Kaltstarts") ist überholt:
+  `--max-instances` gilt je REVISION, der Kandidat wärmt im Smoke seine eigene
+  Instanz, bevor der Verkehr umzieht. Kämen je 429er, wäre `max=2` der
+  nächste Schritt (Herleitung: Kommentar in `api/cloudbuild.yaml`).
 - **Memory:** API **512 Mi** (gemessen 15 % Mittel / 25 % p99 von 1 GiB, also
   ~254 MiB Spitze — 512 Mi lässt doppelte Luft über p99; bei einer Dauerinstanz
   ist die Speicherstufe reine Standmiete), App 512 Mi. Sollte WeasyPrint oder
@@ -640,17 +723,42 @@ ist in diesem Pfad aufgegangen.
 
 - **Erkennung** in `app/nginx.conf`: die `map $http_user_agent $is_bot`
   ist WORTGLEICH mit `~/projects/anyplot/app/nginx.conf` (Suchmaschinen,
-  KI-Crawler, nutzergesteuerte Fetcher, Social-/Messenger-Vorschauen);
+  KI-Crawler, nutzergesteuerte Fetcher, Social-/Messenger-Vorschauen,
+  seit 2026-12-10 auch die Crawler der SEO-Werkzeuge; ein Eintrag nennt
+  den Vorschau-Fetcher einer App, nie die App — crawler-richtlinie.md §3);
   eine Änderung wird in beiden Dateien im selben Zug gemacht. Ein
   gemappter UA landet über `error_page 418 = @seo_proxy` beim API-Host
   (`https://api.kurrentschrift.ink/seo-proxy$request_uri`, TLS-Prüftiefe
-  4 — anyplots Vier-Wochen-502 wiederholt sich hier nicht), Menschen
-  bekommen `index.html`. `robots.txt`, `llms.txt`, `sitemap.xml` und
-  alle statischen Dateien (`og.png`, Favicon …) werden auch für Bots
-  DIREKT bedient (`location =` bzw. die Regex-Location auf
+  4 — anyplots Vier-Wochen-502 wiederholt sich hier nicht; seit
+  2026-12-10 gibt der Sprung nach 3 s Verbindungsaufbau und 10 s
+  Wartezeit mit 504 auf statt erst nach den 60 s, die nginx sonst
+  wartet), Menschen bekommen `index.html`. `robots.txt`, `llms.txt`,
+  `sitemap.xml` und alle statischen Dateien (`og.png`, Favicon …) werden
+  auch für Bots DIREKT bedient (`location =` bzw. die Regex-Location auf
   Dateiendungen) — sonst ginge das `og:image` einer Link-Vorschau an den
-  Proxy. Trailing Slashes werden relativ auf die kanonische Form
-  umgeleitet (`absolute_redirect off`).
+  Proxy. Seit 2026-12-20 (statistik-seite.md §10 PR 4b) zeigt `og:image`
+  allerdings auf den API-Host, `https://api.kurrentschrift.ink/og/{key}.png`
+  je Seite (`OG_PAGES` in `prerender.ts`, `home` in `index.html`), wo der
+  Abruf als geteilter Link zählt; `/og.png` bleibt für ältere Vorschauen
+  und für Impressum und 404, die keinen Schlüssel haben. Trailing Slashes
+  werden relativ auf die kanonische Form umgeleitet (`absolute_redirect
+  off`).
+- **Sprung-Header** (seit 2026-12-19, [`statistik-seite.md`](../proposals/statistik-seite.md)
+  §3 Teil 3, §10 PR 2): `@seo_proxy` setzt per `proxy_set_header` — das
+  ersetzt eine mitgebrachte Kopie des Clients — `X-Prerender-Bot-Category`
+  (das Cloudflare-Urteil, auf dem Sprung sonst verloren — nur neben
+  `live`, Map `$hop_bot_category`; abseits der Kante schreibt der
+  Aufrufer den Header selbst),
+  `X-Prerender-Source` (`live` nur mit `$origin_gate_match` = 1 und einem
+  Host, der nicht auf `.run.app` endet, sonst `synthetic`; Map
+  `$machine_source`) und `X-Prerender-Proof` (Sprung-Beweis aus
+  `SEO_HOP_SECRET`, gerendert aus `app/seo-hop.conf.template`; ohne
+  Geheimnis leer, dann geht kein Header mit), dazu `X-Forwarded-Host` und
+  `X-Hop-Id`. Gelesen werden sie von `api/verdict.py` und
+  `api/machine_reads.py`, nur neben einem gültigen Beweis (Abschnitt
+  „Maschinenlese-Zeilen" unten). `tests/test_app_crawler_path.py` hält Map, Header,
+  Envsubst-Filter, Deploy und die Löschungen des Apex-Workers fest, der
+  `app-image`-Job bootet das Image ohne und mit dem Geheimnis.
 - **Inhalt**: `app/src/lib/seo/prerender.ts` rendert aus dem
   Locale-Katalog je öffentliche Route ein vollständiges Dokument — Head
   (Title/Description aus `seo.ts`, Canonical, OG/Twitter, JSON-LD:
@@ -710,81 +818,279 @@ ist in diesem Pfad aufgegangen.
   — neu, [`write-api.md`](write-api.md)), Geometrie und ganzes Wort als
   JSON, das ganze Wort auch als Bild (`/write/word.svg?text=`).
 
-### Bot-Traffic auf einer zweiten Plausible-Site (seit 2026-08-28)
+### Besucher-Zählung im Browser (seit 2026-12-19)
+
+Plausible zählt die Besucher über den eigenen Weg `/js/script.js` →
+`/pa/event` (Worker, nur auf `kurrentschrift.ink` geladen, `app/index.html`).
+Die Init-Optionen `autoCapturePageviews: false` und `formSubmissions: false`
+hält `plausibleInit.test.ts` fest; ausgehende Links und Downloads behalten
+die Vorgaben des Skripts. `plausibleTransform` (ebenda, auch getestet)
+nimmt den Ereignissen des Skripts selbst Abfrage und Anker — sie tragen
+sonst `location.href` samt `?text=` — und verwirft einen Referrer von der
+eigenen Seite. Alles Weitere liegt in `app/src/lib/analytics/`,
+portiert aus anyplot ([`statistik-seite.md`](../proposals/statistik-seite.md)
+§6, §10 PR 1):
+
+- **Seitenaufruf von Hand, an einer Stelle:** `VisitTracker` sendet ihn aus
+  einem Layout-Effekt, sobald die Seite steht — gerendert innerhalb des
+  Suspense von `RootBoundary` und an seiner Stelle von
+  `RouteError` (dort nicht während des automatischen Neuladens nach einem
+  veralteten Chunk); ein 404 ist ein Seitenaufruf unter dem angefragten Pfad,
+  eine aus dem Back-Forward-Cache zurückgeholte Seite ebenfalls
+  (`pageshow` mit `persisted`).
+  Gleicher Pfad mit anderer Abfrage ist kein neuer Aufruf, und die gesendete
+  Adresse trägt aus der Abfrage nur `ref`, `source` und `utm_*` — ein in
+  `?text=` getipptes Wort bleibt im Browser.
+- **Geschlossene Event-Menge:** `pageview` und `stayed_10s`, sonst nichts;
+  der Typ von `window.plausible` lässt keinen anderen Namen zu.
+- **`stayed_10s`** (`stay.ts`, `useStay.ts`, wortgleich aus anyplot): nach
+  zehn Sekunden sichtbar und fokussiert ein nicht-interaktives Event mit
+  `input=yes|no` und bei `yes` `actions` aus `move · press · click · touch ·
+  key · wheel` (Zeiger erst ab 4 px Weg); auf ein `no` folgt höchstens ein
+  späteres `yes` bei der ersten echten Eingabe — der Engagierte Besuch.
+  Gemessen wird je Laden des Dokuments: Ein volles Neuladen beginnt Uhr und
+  Eingaben von vorn, obwohl Plausibles 30-Minuten-Besuch weiterläuft, weil
+  ein Zusammenführen über Ladevorgänge Speicher im Browser bräuchte, den
+  „keine Cookies" ausschließt (anyplot misst ebenso); in der SPA ist ein
+  Neuladen selten. Auch die automatischen Ziele des Skripts (ausgehende
+  Links, Downloads) gehen durch dieselbe Besuchsregel: `plausibleTransform`
+  ruft dafür `window.plausibleNoteSent` (= `noteSent` aus `plausible.ts`) —
+  ein Ziel hält den Besuch am Leben oder eröffnet nach 30 stillen Minuten den
+  neuen, wie bei Plausible.
+- **Stumm nur auf `/admin*`**, zum Zeitpunkt des Sendens aus der Adresse
+  gelesen, so wie React Router sie trifft (erstes Segment dekodiert, ohne
+  Groß-/Kleinschreibung: `/Admin`, `/%61dmin`); dieselbe Regel verwirft in
+  `plausibleTransform` auch die Ereignisse des Skripts selbst. Kein
+  Schalter. Nichts liegt im Browser-Speicher, „keine Cookies" bleibt wahr.
+  Folge von E8: Ein Besuch des Eigners zählt mit seinen öffentlichen
+  Seiten; kommen die zehn Sekunden im Admin, geht nichts, und eine Eingabe
+  im Admin davor macht ihn erst zum `yes`, wenn der Moment auf einer
+  öffentlichen Seite kommt.
+
+Plausible selbst braucht dafür das Ziel `stayed_10s` und die Eigenschaften
+`input`, `actions` (Eigner-Schritt S11 im Plan).
+
+### Maschinenlese-Zeilen statt Bot-Site (seit 2026-12-19)
 
 Wer die vorgerenderten Seiten liest, sieht die Besucher-Statistik nie —
-kein JavaScript, kein Plausible-Skript. Der Prerender-Pfad ist der eine
-Ort, an dem diese Abrufe sichtbar werden, und dort werden sie gezählt:
-**serverseitig, auf der zweiten Plausible-Site `bots.kurrentschrift.ink`**
-(nach anyplots Vorbild, Glossar „Bot-Site"). Die Middleware
-`record_bot_fetch` (`api/main.py`) meldet jeden `/seo-proxy`-Abruf an
-`api/analytics.py`, das den User-Agent gegen die mit anyplot wortgleiche
-Taxonomie `AI_AGENTS` hält und ein Event `bot_fetch` mit `assistant`,
-`kind`, `path` und `status` an Plausibles Events-API schickt —
-Fire-and-forget, nie im Antwortpfad. Eine Middleware statt einer
-Router-Dependency, weil nur sie den STATUS sieht: Eine 404 wird als 404
-aufgezeichnet, nicht als Seitenaufruf.
+kein JavaScript, kein Plausible-Skript. Gezählt wird darum am Server:
+**eine inhaltsfreie JSON-Zeile je Maschinen-Anfrage** (Glossar
+„Maschinenlese-Zeile", Bauplan
+[`statistik-seite.md`](../proposals/statistik-seite.md) §4, Port von
+anyplots Endstand). Sie ersetzt die Plausible-Bot-Site
+`bots.kurrentschrift.ink` (2026-08-28 bis 2026-12-19, Glossar „Bot-Site"):
+die sah nachweislich fast nichts (18 Events in 14 Tagen, Plausible
+verwirft Rechenzentrums-Adressen), bekam die Crawler-IP und schickte mit
+`asset_fetch.key` den angefragten Worttext an einen Dritten. Ihre
+Historie ist ohne Export aufgegeben (Eigner, 2026-12-19).
 
-Drei Dinge lassen die Events schweigend verschwinden — alle drei am
-2026-08-28 live nachgestellt:
+**Wer schreibt.** Wer antwortet:
 
-- **Ein Bot-User-Agent.** Plausible verwirft jedes Event, dessen UA es
-  als Bot erkennt — jeden UA auf diesem Pfad. Darum laufen die Events
-  unter `kurrentschrift-server/1.0`; die Identität steckt in den Props.
-- **Eine Hosting-IP als Besucher.** Probe-Events mit `X-Forwarded-For`
-  aus Google-Cloud-Bereichen (`34.90.1.1`, `35.204.1.1`) kamen nie an,
-  dieselben Events mit einer Heim- oder GitHub-IP sofort. Auf dem
-  Crawler-Pfad (Cloud-Run-App → Cloudflare → API) ist `cf-connecting-ip`
-  aber genau die Google-Egress-IP des App-Containers — von zwanzig
-  Crawler-Abrufen zählte einer. Darum reicht nginx den Crawler in
-  `X-Forwarded-For` durch (`@seo_proxy`, `$proxy_add_x_forwarded_for`),
-  und `api/request_context.py::visitor_ip` nimmt die ERSTE gültige
-  weitergeleitete Adresse VOR `cf-connecting-ip` (anders als anyplot;
-  für direkte Clients hinter Cloudflare sind beide dieselbe Adresse).
-- **Der Edge-Cache.** Cloudflare cacht die Antworten des API-Hosts per
-  Regel; `/seo-proxy` antwortete `s-maxage=86400` und lieferte
-  `cf-cache-status: HIT` — ein gecachter Abruf erreicht die zählende
-  Middleware nie. `/seo-proxy` antwortet deshalb `private, no-store`;
-  der Crawler bezahlt den API-Roundtrip für eine 8-KB-Datei, das ist
-  der Preis der Zählung.
+- **Die API** über die Middleware `record_machine_read` (`api/main.py`,
+  innerhalb des Origin-Gates, an der Stelle der früheren
+  `record_bot_fetch`) und `api/machine_reads.py`: jede Anfrage mit einem
+  von drei Zeichen — UA in `AI_AGENTS` (`api/analytics.py`, mit anyplot
+  wortgleich), ein Urteil in `X-Verified-Bot-Category`, oder der Pfad
+  `/seo-proxy/*`. Ein Browser zeigt keins davon und schreibt nichts. Eine
+  Middleware statt einer Router-Dependency, weil nur sie den STATUS sieht:
+  eine 404 steht als 404 in der Zeile, nicht als Seitenaufruf.
+- **nginx** dasselbe Schema für das, was es allein beantwortet —
+  `robots.txt`, `llms.txt`, `sitemap.xml`, die Hülle für einen nicht
+  vorgerenderten Crawler, `/lehrbuch` und die Schrägstrich-301, die 403 des
+  Site-Gates — und für jeden Sprung zur API, wie er auch ausging
+  (`log_format machine_read`, `access_log … if=$log_machine_read` auf
+  http-Ebene, die Maps `$machine_*` in `app/nginx.conf`; `$machine_who`
+  wiederholt `AI_AGENTS` Zeile für Zeile). Statische Dateien nie.
 
-Aktiv ist die Meldung nur in Produktion (`ENVIRONMENT=production`, wie
-Cloud Run es setzt); `BOT_ANALYTICS=true|false` überschreibt — ein
-Dev-Lauf schreibt nie auf die Live-Bot-Site. Auf der Bot-Site liegen
-außerdem ein paar Events mit `assistant=probe` vom 2026-08-28 — die
-Nachstellung oben; im Dashboard herausfiltern, nicht wundern.
+Ein HEAD-Vorabruf wird beantwortet, aber von keinem der beiden
+geschrieben (anders als anyplot, wo er als GET zählt): `HeadAsGetMiddleware`
+sitzt darum innen. Geschrieben wird nur in Produktion
+(`settings.is_production`); der Zähl-Teil ist ganz in `try/except`, ein
+Fehler beim Urteil oder beim Schreiben ändert die Antwort nie.
 
-**Zweites Event `asset_fetch`** (seit 2026-08-28): Was Assistenten
-über die API konkret ABRUFEN — einen Buchstaben als Bild
-(`/write/glyphs/{key}.svg`) oder JSON, ein Wort als Bild
-(`/write/word.svg?text=`) oder JSON, den gemeinfreien Tafel-Ausschnitt
-(`/bboxes/{key}/crop`) — meldet dieselbe Middleware mit `asset`
-(`glyph_svg` · `glyph_json` · `word_svg` · `word_json` · `crop`),
-`source` (Quellen-Id) und `key` (glyph_key bzw. der angefragte Text,
-auf 80 Zeichen gekappt) neben `assistant`, `kind`, `status`
-(`api/analytics.py::classify_asset`, `track_asset_fetch`). Nur die
-Einzel-Routen zählen; Batch-Read und Inventar sind Sache der SPA — und
-ein Browser-UA kommt ohnehin nie bis hierher, sodass die Abrufe der
-eigenen Besucher (Federprobe, Quiz-Crops) die Bot-Zahlen nicht
-verfälschen. Damit lässt sich im Dashboard lesen, welche Buchstaben und
-Wörter Assistenten wie oft zeigen wollten — mit einer Einschränkung: Die
-JSON-Reads und der Crop bleiben am Edge gecacht (die Tafel, das
-Hero-Wort und das Quiz hängen daran), ein Edge-HIT erreicht die
-Middleware nicht, ihre Zahl sind also die Cache-MISSES (erster Abruf je
-Asset und Edge-TTL). Die SVG-Reads, die nur Assistenten anfragen,
-antworten `private, max-age=300` (Browser-Cache, kein Edge) und zählen
-jeden Abruf (`api/http.py` `BROWSER_ONLY_CACHE`, Befund 2026-08-28:
-drei von vier Assistenten-Abrufen waren Edge-HITs und fehlten).
+**Die Zeile.** `log_type="machine_read"`, `schema`, `writer` (`api` ·
+`nginx`), `service`, `revision`, `source` (`live` · `synthetic`),
+`line_id`, `assistant`, `kind`, `verified_category`, `surface` (`page` ·
+`shell` · `asset` · `og` · `machine_file` · `api` · `other`), `route`
+(geschlossene Namen: die zehn Seiten, `statistik`, `lehrbuch`, die
+öffentlichen API-Routen, die Maschinen-Dateien; ein Vorschaubild
+`/og/{page}.png` heißt mit Fläche `og` wie die Seite, die es zeigt),
+`host`, `method`, `status`, und nur
+auf einer bedienten Antwort (2xx/304) die geschlossenen Ids `source_id`
+(die Tafel) und `glyph_key`. **Nie** IP, User-Agent, Referer, Query,
+Roh-Pfad, Rumpf, der Sprung-Beweis — und nie das angefragte Wort:
+`/write/word` steht als Routenname da, der Text wird nicht einmal gelesen.
+Die Zeile geht über einen eigenen, nicht propagierenden Logger nackt nach
+stdout, damit Cloud Run sie als `jsonPayload` ablegt.
 
-Auf der Plausible-Seite braucht die Site `bots.kurrentschrift.ink` die
-Ziele `bot_fetch` und `asset_fetch` (Custom Events) und die
-registrierten Properties `assistant`, `kind`, `path`, `status` sowie
-`asset`, `source`, `key` — ohne Registrierung kommen die Events an,
-lassen sich aber nicht aufschlüsseln. Die Site hat KEIN
-Tracking-Skript und zeigt darum „Setup pending" — erwartet, kein
-Fehler. `kind` ist die Eigenschaft, nach der man filtert:
-`user_directed` ist ein Leser, alles andere ein Korpus-Bau. Erst nach
-`status` filtern, dann lesen.
+**Urteil und Herkunft** (`api/verdict.py`): `X-Verified-Bot-Category` von
+der Kante (Transform-Rule, Cloudflares Kategorie oder `verified` aus dem
+Free-Plan-Regelpaar; unbekannte Strings werden `other`). Auf `/seo-proxy/*`
+glaubt die API nginx' Kopien (`X-Prerender-Bot-Category`,
+`X-Prerender-Source`, `X-Forwarded-Host`) nur mit gültigem
+`X-Prerender-Proof` = `SEO_HOP_SECRET`, zeitkonstant über
+`secret_matches()`; ohne Beweis — auch bei leerem oder fehlendem
+Geheimnis — ist der Abruf `synthetic`. Die Kante entfernt `X-Prerender-*`
+auf `api.kurrentschrift.ink` nicht; der Beweis ist dort der einzige
+Schutz. Ein `*.run.app`-Host ist `synthetic`, und abseits des Sprungs zählt
+ein Abruf nur `live`, wenn er das `X-Origin-Secret` der Kante trägt — der
+API-Host ist ein Domain-Mapping, mit falschem Host auch an Cloudflare vorbei
+erreichbar. Jeder Sprung zählt genau einmal: nginx schreibt jeden Sprung,
+den es macht (auch 504, 499, Wiederholung, Abweisung durch die Kante der
+API), die API jeden bewiesenen, den sie beantwortet, unter nginx'
+`$request_id` aus `X-Hop-Id` — die Basis-View behält nginx' Zeile mit dem
+Status, den der Crawler bekam. Die API schreibt nicht im Event-Loop: eine
+begrenzte Warteschlange (`LINE_QUEUE`, 10 000) und ein Schreib-Thread aus
+dem Lifespan; volle Schlange oder kein Thread heißt Zeile verworfen und
+gezählt, gemeldet nur vom Schreib-Thread (höchstens einmal je Minute).
+Unter `--cpu-throttling` können eingereihte Zeilen sich bis zur nächsten
+Anfrage verspäten, ein SIGKILL/OOM verliert sie; das Herunterfahren lässt
+den Thread den Rest schreiben, wartet höchstens 2 s, zählt danach noch
+Liegendes als verworfen (nie ein Schreibversuch auf dem Lifespan-Thread)
+und schließt die DB in jedem Fall; die Zahl der liegengebliebenen Zeilen
+loggt der Lifespan einmal, nach dem Schließen der DB.
+
+**Wohin.** Senke `machine-reads` (Filter
+`resource.type="cloud_run_revision" AND
+resource.labels.service_name=("kurrentschrift-api" OR "kurrentschrift-app")
+AND jsonPayload.log_type="machine_read"`) → Log-Bucket `machine-reads`
+(`europe-west4`, 3650 Tage) → verknüpftes Dataset
+`kurrentschrift.machine_reads_logs` → Views `kurrentschrift.machine_reads`
+(`api/telemetry/views/01_reads.sql`, `02_daily.sql`; die Publikums-Faltung
+`AUDIENCE_SQL` steht wortgleich in `api/machine_reads.py`). `_Default`
+schließt dieselben Zeilen aus. Gelesen werden sie von den Statistik-Routen
+(nächster Abschnitt).
+
+**Blinde Flecken.** Kanten-Treffer aus dem Cache erreichen keinen
+Schreiber: `/seo-proxy` antwortet darum `private, no-store` (Befund
+2026-08-28: `cf-cache-status: HIT` und ein gezählter von zwanzig
+Abrufen). Bei den Einzel-Assets bleiben die JSON-Reads und der Crop am
+Edge gecacht (Tafel, Hero-Wort und Quiz hängen daran), ihre Zahl sind
+also die Cache-MISSES; die SVG-Reads, die nur Assistenten anfragen,
+antworten `private, max-age=300` und zählen jeden Abruf (`api/http.py`
+`BROWSER_ONLY_CACHE`, Befund 2026-08-28: drei von vier
+Assistenten-Abrufen waren Edge-HITs). Von Cloudflare abgewiesene Anfragen
+sieht ebenfalls niemand. `/seo-proxy/*` ist von Gate und Rate-Limit
+ausgenommen: ein direkter Aufrufer erzeugt dort ungedrosselt Zeilen
+(`synthetic`, je rund 400 Bytes) — hingenommen, der Preis ist
+Logging-Volumen.
+
+### Statistik-Routen der API (seit 2026-12-20)
+
+Die Lese-Hälfte zu Besuchen, Maschinenlese-Zeilen und geteilten Links
+(Bauplan [`statistik-seite.md`](../proposals/statistik-seite.md) §7, PR 5
+und PR 6; `api/routers/stats.py`). Drei öffentliche Routen, je eine
+Kachel, die für sich lädt und scheitert, und eine für den Eigner ohne
+eigene Oberfläche (§11 E4). Jede Antwort trägt `status`: `ok`,
+`not_configured` (kein Plausible-Schlüssel, kein Dataset-Name bzw. keine
+Datenbank) oder `unavailable` (der Dienst antwortet nicht oder weist ab,
+Tabelle oder Dataset fehlen, keine Rechte). **Cache-Control:**
+`STATS_CACHE` = `public, max-age=300, stale-while-revalidate=3600`
+(`api/http.py`) nur auf `ok`, jeder andere Status `private, no-store` —
+ein Ausfall landet nie für fünf Minuten an der Kante (anyplot stempelt nach
+dem Pfad, egal welcher Status).
+
+| Route | Quelle | Antwort |
+|---|---|---|
+| `GET /stats/visitors` | Plausible-Stats-API v2, Site `kurrentschrift.ink` | `status`, `days` (28), `timezone` (`Europe/Zurich` — die Tage der Plausible-Site, nicht UTC), `engaged_since`, `points[]` je Tag mit `visitors`, `visits`, `engaged` (`null` = nicht gezählt), `totals` (`engaged`, `visitors`, `counted_days` — nur über gezählte Tage), `generated_at` |
+| `GET /stats/machine-readers` | BigQuery, `_AllLogs` von `<MACHINE_READS_DATASET>_logs` | `status`, `days` (28), `points[]` je UTC-Tag mit `for_person`, `index_training`, `search`, `unverified`, `totals` (dieselben vier), `generated_at` |
+| `GET /stats/shared-links` | Postgres `link_shares` | `status`, `window_days` (28), `verified` (Hauptzahl), `unverified` (eigene Zeile, nie hineingerechnet), `days[]` je UTC-Tag mit beiden, `platforms[]` (`platform`, `verified`, `unverified`), `pages[]` (`page`, `route`, `verified`, `unverified`) — nur Einträge mit mindestens einem verifizierten Abruf, `generated_at` |
+| `GET /stats/detail?days=7\|28` | beides, `require_admin` | `days`, `machine_readers` (Summen, `synthetic`, Anbieter-Matrix je Anbieter und Art mit allen Flächen, 404 und den fünf häufigsten `Fläche:Route`, Tageszeilen mit `seo`, `preview`, `other`), `shared_links` (öffentliche Zahlen, `other`, `other_verified`, `synthetic`, `rows[]` je Seite, Plattform und Herkunft) |
+
+**Die Besuche** (`api/plausible_visitors.py`, Port von anyplots
+`/insights/visitors`): zwei Abfragen zugleich über dasselbe ausdrückliche
+Fenster `[heute−27, heute]` der Site-Zeitzone (Plausibles Vorgabe `28d`
+endet gestern) — eindeutige Besucher und Besuche je Tag, und die
+eindeutigen Besucher mit `stayed_10s` und `input=yes` (gefiltert nach dem
+Event-Namen, nicht dem Ziel, das im Dashboard umbenannt werden kann).
+`engaged` ist höchstens `visitors`; ein Tag ohne Zeile in einer Antwort,
+die kam, zählt 0. Vor `ENGAGED_SINCE` (Vorgabe 2026-12-20, der erste volle
+Tag des Events) und an jedem Tag, wenn die zweite Abfrage scheitert, ist
+`engaged` `null` — „nicht gezählt", nicht 0 — und die Summen in `totals`
+zählen nur Tage mit Wert, beide: die Zeile „alle Besucher" vergleicht so
+nie einen gemessenen Teil mit einem ungemessenen Ganzen. Beide Summen
+addieren TÄGLICHE eindeutige Besucher (wie anyplot). Ohne
+`PLAUSIBLE_API_KEY` `not_configured`; scheitert die erste Abfrage, fehlt
+die Zeitzonen-Datenbank oder weist Plausible ab, `unavailable` — gemerkt
+45 s, jede Abweisung mit 4xx außer 408 (Schlüssel, Tarif, Site, Abfrage)
+10 min, eine Ratenbremse (429) so lange `Retry-After` sagt (Sekunden oder
+HTTP-Datum), mindestens 45 s, höchstens 1 h; scheitern beide Abfragen,
+gilt die längere Wartezeit. Scheitert ab `ENGAGED_SINCE` nur die zweite
+Abfrage, ist die Antwort **vermindert**: sie ersetzt nie eine gehaltene
+gute Antwort (die Erneuerung gilt als gescheitert, die gute bleibt), wohl
+aber eine gehaltene verminderte; sie geht `private, no-store` hinaus und
+wird nach der Wartezeit ihres Fehlers erneut gefragt. Die Seite nimmt
+„heute" aus `points[-1].date`, nicht aus der Uhr des Browsers. Der
+Schlüssel steht nur im `Authorization`-Kopf, nie in einer Log-Zeile (der
+Anfang einer Plausible-Antwort steht dort auf einer Zeile, in Anführung,
+mit dem Schlüssel und jedem `Bearer …` geschwärzt); er gilt
+kontoweit (liest auch anyplots Sites) und kommt darum nur als Secret über
+`--update-secrets` in `api/cloudbuild.yaml` — das Secret muss vor dem
+ersten Deploy existieren (Bauplan §9 S12). Site, Zeitzone und
+`ENGAGED_SINCE` sind keine Geheimnisse und haben ihre Vorgaben in
+`core/config.py` (`PLAUSIBLE_SITE_ID`, `PLAUSIBLE_TIMEZONE`,
+`ENGAGED_SINCE` überschreiben sie).
+
+**Was öffentlich zählt.** Maschinenleser: `live`, von Cloudflare
+verifiziert, bedient (2xx/304), auf den Flächen `page`, `shell`, `asset`,
+gefaltet nach `AUDIENCE_SQL` in drei Publika; `unverified` sind dieselben
+Abrufe benannter Anbieter aus `AI_AGENTS` ohne Urteil. Ein Vorschaubild
+(`og`) zählt hier nie — das ist eine Teilung. Geteilte Links: `live`-Abrufe
+einer benannten Plattform; die verifizierten sind die Hauptzahl, die
+unverifizierten stehen daneben (WhatsApp, Signal und iMessage holen vom
+Telefon und sind nie verifiziert; ein gefälschter Abruf ist es auch nie).
+Plattformen und Seiten erscheinen nur mit einem verifizierten Abruf und
+sind nach ihm geordnet, ihr unverifizierter Teil steht daneben — so ändern
+beliebig viele gefälschte Abrufe keine öffentliche Zahl außer den
+unverifizierten. `other`, die Proben (`synthetic`), die Anbieter und
+Einträge mit nur unverifizierten Abrufen stehen nur in `/stats/detail`.
+
+**Dieselbe Regel wie die Views.** Die Abfragen lesen `_AllLogs` direkt
+(die Basis-View dedupliziert über den ganzen Bucket, das beschneidet keine
+Zeitbedingung): erst `timestamp` ab einem Tag vor dem Fenster
+(`DEDUP_MARGIN`, damit beide Zeilen eines Sprungs über den Fensteranfang
+dabei sind — eine unter `--cpu-throttling` eingereihte API-Zeile kann
+Stunden später landen; eine begrenzte Näherung an die View, rund 4 % mehr
+Scan), dann je `line_id` nginx' Zeile zuerst, dann die früheste — genau
+die `QUALIFY`-Klausel von `api/telemetry/views/01_reads.sql`, die ein Test
+aus der Datei liest —, erst danach der Schnitt aufs Fenster `@since` bis
+ausschließlich `@until`, damit jedes Feld dieselben UTC-Tage deckt;
+`SERVED` und die drei Flächen sind die von `02_daily.sql`, ebenso gepinnt.
+Der BigQuery-Weg ist anyplots REST-Client (`jobs.query` über google-auths
+`AuthorizedSession`, `decode_rows`), keine BigQuery-Bibliothek im Image;
+jede Abfrage läuft in `europe-west4` mit `maximumBytesBilled` = 1 GiB
+(gescannt werden Megabytes; darüber scheitert sie statt abzurechnen), eine
+zweite Ergebnisseite wird als Fehler gemeldet statt still abgeschnitten;
+jeder Thread hat seine eigene Session, keine Abfrage wartet auf eine
+andere, und die zwei Hälften des Details laufen nebeneinander.
+`MACHINE_READS_DATASET` setzt `api/cloudbuild.yaml` mit der Vorgabe
+`kurrentschrift.machine_reads` bei jedem Deploy. Der Laufzeit-Account
+braucht `roles/bigquery.jobUser` im Projekt und Leserechte auf
+`kurrentschrift.machine_reads_logs` (Bauplan §9 S6, S8, beide seit
+2026-12-19 erledigt); fehlten sie, antwortete die Kachel `unavailable`.
+
+**Prozess-Cache** (`api/stats_cache.py`, Port von anyplots
+`get_or_set_cache`): eine Kachel bleibt 1 h, danach geht die alte Antwort
+sofort raus und EINE Erneuerung läuft im Hintergrund, nach 6 h verfällt
+sie; das Detail bleibt 600 s. Je Schlüssel läuft höchstens eine Abfrage,
+als eigene Aufgabe: ein kalter Abruf wartet höchstens 5 s (`WAIT_S`) und
+antwortet dann `unavailable`, die Abfrage läuft weiter und legt ihre
+Antwort für den nächsten ab; die Abfrage selbst endet spätestens nach 60 s
+(`FACTORY_TIMEOUT_S`), eine hängende wird als Fehler gemerkt und
+freigegeben. Vor `close_db()` nimmt `stats_cache.shutdown` keine Abfrage
+mehr an und bricht die laufenden ab. Ein Fehler wird 45 s gemerkt
+(`RETRY_AFTER_S`, negative Kurz-Speicherung), eine von BigQuery nicht
+fertig gewordene Abfrage 5 min: so lange antwortet jeder Abruf
+`unavailable`, ohne den Dienst erneut zu fragen. Der UTC-Tag steht an der
+Antwort, nicht im Schlüssel: nach Mitternacht geht die gestrige Antwort
+noch sofort hinaus, während eine Erneuerung im Hintergrund das neue
+Fenster rechnet — nach dem Tageswechsel kann die Kachel also eine Weile
+das Fenster von gestern zeigen; unter `--cpu-throttling` wird eine
+Erneuerung womöglich erst mit einem späteren Abruf fertig (so gewollt,
+begrenzt durch das Verfallen). Die Besuche-Kachel wechselt ihren Tag um
+Mitternacht der Site-Zeitzone statt UTC. Im schlimmsten Fall (jede Erneuerung
+scheitert) sind öffentliche Zahlen mit der Altphase der Kante rund sieben
+Stunden alt, nie älter.
 
 ### Schrift-Auslieferung (seit 2026-08-27)
 
@@ -814,9 +1120,9 @@ nachgeladenen GLKurrent-Initiale zugeschrieben und daraus die offene
 `font-display`-Frage abgeleitet. Die Nachmessung in **Produktion** widerlegt
 das: der Sprung passiert, **nachdem** die Schrift geladen ist.
 
-Aufbau — echtes Chrome über CDP (nicht headless; seit dem 2026-09-03 steht
-Cloudflare Bot Fight Mode vor der Zone, eine Challenge wäre also möglich, die
-ausgelieferte Seite wurde je Lauf gegengeprüft), `ignoreCache`, Slow 4G +
+Aufbau — echtes Chrome über CDP (nicht headless; vom 2026-09-03 bis zum
+2026-12-10 stand Cloudflare Bot Fight Mode vor der Zone, eine Challenge wäre
+also möglich gewesen, die ausgelieferte Seite wurde je Lauf gegengeprüft), `ignoreCache`, Slow 4G +
 4× CPU, je drei Läufe, gemessen mit einem `PerformanceObserver` auf
 `layout-shift`:
 
@@ -859,7 +1165,7 @@ falsch geformtes Bild.
 
 Gegengemessen mit demselben Aufbau wie oben (echtes Chrome über CDP, Slow 4G +
 4× CPU, Cache aus, je drei Läufe). Beide Stände als lokaler `preview`-Build
-gegen `https://api.kurrentschrift.ink` — die Zone hat Bot Fight Mode, und der
+gegen `https://api.kurrentschrift.ink` — die Zone hatte damals Bot Fight Mode, und der
 Basis-Build reproduziert die Produktionszahl auf zwei Stellen genau (0,0969 vs.
 0,0948–0,0979 mobil; 0,1125 vs. 0,112 Desktop), samt identischer Dokumenthöhe
 3132/4494 px:
@@ -900,7 +1206,7 @@ einen `add_header` ergänzt, ergänzt die `include`-Zeile daneben.
 | `Strict-Transport-Security` | `max-age=15552000` | 180 Tage, **ohne** `includeSubDomains`, **ohne** `preload` (Autor-Entscheid 2026-09-02, wie anyplot) |
 | `X-Content-Type-Options` | `nosniff` | |
 | `X-Frame-Options` | `SAMEORIGIN` | die alte Hälfte von `frame-ancestors` |
-| `Referrer-Policy` | `strict-origin-when-cross-origin` | |
+| `Referrer-Policy` | `strict-origin` | seit 2026-12-19, vorher `strict-origin-when-cross-origin`: das schickte gleichherkünftigen Anfragen die volle Adresse samt `?text=` (Skript-Laden, `/pa/event` → plausible.io); dieselbe Regel als `<meta name="referrer">` in `app/index.html` |
 | `Permissions-Policy` | Geo/Kamera/Mikro/Payment/USB/MIDI/Serial aus | alles Ungenannte behält seine Vorgabe — u. a. `clipboard-write`, das „Link kopieren" braucht. `bluetooth` steht bewusst NICHT drin: Chromium kennt das Token nicht und schreibt dafür „Unrecognized feature" in jede Besucher-Konsole (im Durchgang vom 2026-09-02 gesehen) |
 
 **Die CSP nennt die gemessenen Quellen, nicht die vermuteten.** `script-src`
@@ -917,6 +1223,11 @@ Ray-ID und Zeitstempel pro Antwort im Rumpf. Dafür kann es keinen Hash geben,
 und eine reine Hash-Policy blockiert genau dieses eine Skript (im
 Schwesterprojekt gemessen, anyplot #11213) — auf einer Free-Plan-Zone, auf der
 JavaScript Detections bei aktivem Bot Fight Mode nicht einmal abschaltbar ist.
+Heute spritzt die Kante hier nichts mehr ein: Bot Fight Mode ist seit dem
+2026-12-10 aus, JavaScript Detections seit dem 2026-12-19 per API
+(`infra/cloudflare/README.md`, Abschnitt „Bot Fight Mode and JavaScript
+Detections"). Das Nonce bleibt trotzdem: es kostet nichts und hält, falls
+eine der beiden Einstellungen je wieder angeht.
 
 Das Nonce ist Cloudflares eigene Empfehlung: Die Kante liest den
 **Response-Header** und stempelt ihr eingespritztes Skript damit — am
@@ -939,9 +1250,9 @@ und weil Emotion (MUI) sein Stylesheet zur Laufzeit weiterschreibt.
 Die Policy ging zuerst als `Content-Security-Policy-Report-Only` live und
 blockierte damit nichts, sondern meldete nur — ein Fehler in ihr macht die
 Werkbank unbenutzbar, und die Werkbank ist genau die Fläche, die kein
-automatischer Durchgang öffnen kann. Diese Zeit — davon 40 Stunden auf dem
-Nonce-Pfad, also seit #532 am 2026-09-04 gegen 15:00Z — hat **keine einzige
-Meldung aus dem Code der Seite** erzeugt: Angekommen sind nur die absichtliche
+automatischer Durchgang öffnen kann. Diese Zeit — davon rund 30 Stunden auf dem
+Nonce-Pfad, also seit dem Merge von #532 am 2026-09-04 um 15:23Z — hat **keine
+einzige Meldung aus dem Code der Seite** erzeugt: Angekommen sind nur die absichtliche
 Sonde vom 2026-09-04T15:29Z (`CSP_PROBE_2026_09_04`) und, einmal, am
 2026-09-05T12:58Z zwei Meldungen eines einzelnen Clients, dessen
 eingespritztes Cloudflare-JavaScript-Detections-Skript
@@ -1035,8 +1346,8 @@ stehen als Kommentar daneben.
 **Der API-Host hat seine eigenen drei.** `api.kurrentschrift.ink` ist ein
 zweiter öffentlicher Host mit eigenen Antworten; `api/security_headers.py`
 hängt `nosniff`, `Referrer-Policy` und HSTS an jede von ihnen — auch an die 403
-des Origin-Gates und die 429 des Limiters, denn die Middleware sitzt außerhalb
-beider. **HSTS muss hier wiederholt werden, gerade WEIL der Apex bewusst ohne
+des Origin-Gates, die 429 des Limiters und die 413 der Body-Grenze, denn die
+Middleware sitzt außerhalb aller drei. **HSTS muss hier wiederholt werden, gerade WEIL der Apex bewusst ohne
 `includeSubDomains` fährt:** Der Header gilt im Browser für den Hostnamen der
 Antwort, die ihn trug — der Apex sagt über diesen Host nichts aus, auch nicht
 als Geschwister, und dass Cloudflare für beide Namen TLS terminiert, ändert
@@ -1081,14 +1392,52 @@ Struktur seit dem Restructure (2026-06): `routes/` (Pfad-Konstanten +
 lazy Public/Admin-Sections) · `pages/` (dünne Route-Mounts) · `sections/`
 (Feature-Views mit Logik) · `components/` (wiederverwendbar) ·
 `layouts/admin/` · `theme/` (Farbwahrheit in `styles/paper.ts`) ·
-`lib/api/` (Fetch-Client mit Cold-Start-Retry + typisiertem `ApiError`,
-Wire-Typen handsynchron zu `api/schemas.py`) · `domain/glyphs.ts`
+`lib/api/` (Fetch-Client mit Frist pro Versuch, Retry für Reads bei
+Kaltstart und 429 — die Regeln in
+[`write-api.md` „Ratenbegrenzung“](write-api.md#ratenbegrenzung--zwei-buckets-eng-vor-weit) — und
+typisiertem `ApiError`, Wire-Typen handsynchron zu `api/schemas.py`) · `domain/glyphs.ts`
 (Alphabet-Registry + Lock/Split-Helfer) · `context/AdminContext.tsx` ·
 `locales/de/` (alle deutschen UI-Strings als Pre-i18n-Namespaces) ·
 `hooks/`.
 
 - `routes/index.tsx` — Router-Assembly (Suspense-Fallback, errorElement);
   `routes/paths.ts` ist die einzige Quelle der URLs.
+- **Die Fehlerflächen des Routers** (seit 2026-12-10). `routes/RouteError.tsx`
+  ist das `errorElement` der Wurzelroute und steht im öffentlichen Rahmen
+  (`PublicLayout`: Kopfleiste, ein `<main>`, Fußzeile mit Impressum) mit
+  `PageHeader`-H1, Neuladen-Knopf und einem Weg zur Startseite, wie die 404 —
+  vorher ein nacktes Blatt mit h5, einem Satz für jeden Fall und der englischen
+  Rohmeldung darunter. Zwei Texte: **veralteter Chunk** (ein Deploy hat die
+  Dateien ersetzt, die ein offener Tab noch anfragt — Neuladen hilft) und
+  **unerwarteter Fehler** (ein Fehler im Code, den Neuladen selten heilt). Die
+  Rohmeldung steht nur in der Konsole, wo React und React Router jeden
+  gefangenen Fehler ohnehin protokollieren; wirft der Rahmen selbst, fällt die
+  Seite auf dieselbe Meldung auf nacktem Papier zurück, statt den Tab zu
+  leeren. Die Werkbank trägt eine eigene Fehlerfläche, `routes/AdminRouteError.tsx`,
+  als `errorElement` einer pfadlosen Route zwischen `AdminLayout` und den
+  Ansichten (`routes/sections/admin.tsx`): eine scheiternde Ansicht lässt
+  Kopfleiste, Scope-Leiste und die geladenen Daten der Provider stehen. Beide
+  liegen unter `routes/`, weil die Routentabelle im Entry-Chunk ausgeliefert
+  wird — dort darf der Admin-Katalog nicht hin.
+- **Das automatische Neuladen nach einem veralteten Chunk**
+  (`routes/staleChunk.ts`): einmal je ADRESSE, nicht einmal je Tab-Sitzung.
+  `sessionStorage` merkt sich den Pfad, für den neu geladen wurde; scheitert
+  das neu geladene Dokument an derselben Adresse wieder, kommt statt einer
+  Schleife die Seite mit dem Neuladen-Knopf, an jeder anderen Adresse gibt
+  es ein eigenes Neuladen. Sobald eine Route an einer anderen Adresse
+  gerendert hat, ist die Episode vorbei (`routes/ReleaseReloadGuard.tsx`,
+  innerhalb des Suspense-Rands und innerhalb des Elements, das eine
+  Fehlerfläche ersetzt — eine gescheiterte Ansicht gibt nie frei). Öffentlich
+  sitzt diese Freigabe in `RootBoundary`; die Werkbank fängt tiefer, lässt
+  `RootBoundary` also stehen, und gibt deshalb aus ihrer eigenen pfadlosen
+  Schicht frei (`handle: RELEASE_OWNER_HANDLE`, vor dem die Wurzel-Freigabe
+  zurücktritt). Die eigene Adresse gibt der Erfolgsweg bewusst nie frei:
+  das `AdminLayout` committet seinen Boot-Schirm, bevor es den Chunk der
+  Ansicht anfragt — eine Freigabe dort ließe jedes Dokument einer Schleife
+  wieder neu laden. Ohne `sessionStorage`, oder wenn der Eintrag nicht
+  haftet, gibt es kein automatisches Neuladen (fail closed). Bis
+  2026-12-10 war das eine Neuladen nach dem ersten Mal für die ganze
+  Tab-Sitzung verbraucht.
 - `sections/landing/` — `LandingView` + `HeroWritten` (das Markenwort
   engine-first von `WrittenWord` geschrieben, seit 2026-08-27; der
   GLKurrent-Clip-Path-Wisch ist nur noch der Fallback bei echtem Fehler) +
@@ -1169,7 +1518,9 @@ Wire-Typen handsynchron zu `api/schemas.py`) · `domain/glyphs.ts`
   (ResizeObserver) und nicht das Fenster — die Fensterbreite kennt die
   Ränder des Dialogs nicht und ließ das Modal bei 390 px quer scrollen.
 - `sections/admin/shell/` — die Werkbank-Hülle, die alle drei Ansichten
-  teilen: `AdminHeader` (drei Bereiche + Vorlagen-Chip + Korb-Badge),
+  teilen: `AdminHeader` (vier Bereiche — die drei Ansichten und Eigenhand —
+  und der Korb-Einstieg; Vorlage, Hand und die offene Korb-Zahl stehen
+  darunter in der `ScopeBar`),
   `StartView` (`/admin`, die Vorlagen-Auswahl), `LetterPicker`
   (Buchstaben-Grid aus `domain/glyphs.ts` — als Popover statt als
   Dauer-Sidebar), `WorkbenchData` (die EINE geteilte Datenschicht:
@@ -1227,14 +1578,14 @@ Wire-Typen handsynchron zu `api/schemas.py`) · `domain/glyphs.ts`
   Rot-Silhouetten-Überlagerung zusammen. Jede Kachel zeigt ihre
   Kennzahlen — Vorkommenszahl, mittleres Fit-Residuum über die
   gespeicherten Vorkommen, den gespeicherten Bildraum-Score und dessen
-  Abzüge je Kategorie — plus einen Sortier-Umschalter (Alphabet ·
-  Schlechteste zuerst), der das Raster zur Arbeitsliste macht und jede
-  Kachel in ihren Buchstaben öffnet. **Das Kostenbudget dieser Übersicht
-  ist eine stehende Auflage, kein Zufall:** die Render-Payloads für das
-  GANZE Alphabet kommen aus ZWEI Batch-Requests (Variante 0 und Variante
-  100 über `/write/glyphs`), die Statistik aus der geteilten
-  Werkbank-Datenschicht (gar kein Request), die Scores aus dem EINEN
-  admin-gesicherten Batch-Read der Qualität — und das teure
+  Abzüge je Kategorie — und öffnet ihren Buchstaben; sortiert wird über
+  die URL-Achse `sort` (Alphabet · Schlechteste zuerst). **Das Kostenbudget
+  dieser Übersicht ist eine stehende Auflage, kein Zufall:** die
+  Render-Payloads der GANZEN angezeigten Seite (seit dem Pager vom
+  2026-09-19; davor des ganzen Alphabets) kommen aus ZWEI Batch-Requests
+  (Variante 0 und Variante 100 über `/write/glyphs`), die Statistik aus
+  der geteilten Werkbank-Datenschicht (gar kein Request), die Scores aus
+  dem EINEN admin-gesicherten Batch-Read der Qualität — und das teure
   `/diagnostic` je Glyph, das das Raster früher einmal pro Karte feuerte,
   wird NUR noch für den Überlagerungs-Modus geholt, der seine
   Umriss-Geometrie braucht. Im Detail Tafel-Ausschnitt, Tafel-Form

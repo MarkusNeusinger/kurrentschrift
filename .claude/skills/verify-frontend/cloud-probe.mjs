@@ -35,10 +35,11 @@ const found = roots
     const dir = readdirSync(root)
       .filter((d) => /^chromium-\d+$/.test(d))
       .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)))[0]; // newest revision, deterministically
-    return dir ? `${root}/${dir}/chrome-linux/chrome` : null;
+    // Playwright renamed the folder: newer builds unpack to chrome-linux64, older ones to chrome-linux.
+    return dir ? ['chrome-linux64', 'chrome-linux'].map((sub) => `${root}/${dir}/${sub}/chrome`).find((bin) => existsSync(bin)) : null;
   })
-  .find((candidate) => candidate && existsSync(candidate));
-if (!found) throw new Error(`no chromium-<rev>/chrome-linux/chrome under any of: ${roots.join(', ')}`);
+  .find(Boolean);
+if (!found) throw new Error(`no chromium-<rev>/chrome-linux{64,}/chrome under any of: ${roots.join(', ')}`);
 const executablePath = found;
 
 const urls = process.argv.slice(2);

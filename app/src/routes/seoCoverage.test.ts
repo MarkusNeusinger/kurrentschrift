@@ -19,12 +19,28 @@ const pub = (rel: string) => readFileSync(fileURLToPath(new URL(`../../public/${
 // The public routes are the top-level string values of paths (the admin lives
 // in nested objects and is deliberately absent from every SEO surface).
 const publicPaths = Object.values(paths).filter((v): v is string => typeof v === 'string');
+// The public routes that stay OUT of the index, and so out of the sitemap and
+// llms.txt: /statistik is about the website, not about the script
+// (docs/proposals/statistik-seite.md §7). A new one is added here AND gets
+// `noindex: true` in its seo entry — the test below holds the two together.
+const NOINDEX_PATHS: ReadonlySet<string> = new Set([paths.statistik]);
+const indexedPaths = publicPaths.filter((p) => !NOINDEX_PATHS.has(p));
 
 describe('seo coverage', () => {
-  it('has one seo entry per public route plus the 404', () => {
+  it('has one seo entry per public route plus the two surfaces without a route', () => {
     // Not name-matched (path keys and seo keys legitimately differ: scribe →
     // federprobe); the count plus the uniqueness checks below pin the set.
-    expect(Object.keys(seo)).toHaveLength(publicPaths.length + 1);
+    // The two extras render at an address that belongs to something else — the
+    // 404 and the route error page — and both stay out of the index.
+    expect(Object.keys(seo)).toHaveLength(publicPaths.length + 2);
+    expect(seo.notFound.noindex && seo.routeError.noindex).toBe(true);
+  });
+
+  it('marks the noindex routes noindex in their seo entry', () => {
+    expect(seo.statistik.noindex).toBe(true);
+    // Every noindex entry besides the two route-less surfaces is a NOINDEX_PATHS route.
+    const flagged = Object.entries(seo).filter(([, e]) => 'noindex' in e && e.noindex);
+    expect(flagged).toHaveLength(NOINDEX_PATHS.size + 2);
   });
 
   it('puts a search term into every indexable title, the brand last', () => {
@@ -59,10 +75,10 @@ describe('seo coverage', () => {
     for (const d of descriptions) expect(d.length, d).toBeLessThanOrEqual(155);
   });
 
-  it('sitemap lists exactly the public routes', () => {
+  it('sitemap lists exactly the indexed public routes', () => {
     const xml = pub('sitemap.xml');
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    const expected = publicPaths.map((p) => (p === '/' ? `${ORIGIN}/` : `${ORIGIN}${p}`));
+    const expected = indexedPaths.map((p) => (p === '/' ? `${ORIGIN}/` : `${ORIGIN}${p}`));
     expect(new Set(locs)).toEqual(new Set(expected));
     // every entry carries a real ISO date — an empty/malformed lastmod is how
     // the whole file gets ignored by crawlers
@@ -79,9 +95,10 @@ describe('seo coverage', () => {
     // page. The literal parts are regex-escaped — the dots in the origin
     // would otherwise match any character and quietly weaken the guard.
     const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    for (const p of publicPaths.filter((v) => v !== '/')) {
+    for (const p of indexedPaths.filter((v) => v !== '/')) {
       expect(txt, `llms.txt fehlt ${p}`).toMatch(new RegExp(`${escapeRe(ORIGIN + p)}(?![\\w.-])`));
     }
+    for (const p of NOINDEX_PATHS) expect(txt, `llms.txt nennt ${p}`).not.toContain(ORIGIN + p);
   });
 
   it('llms.txt announces the prerendered pages for clients without JavaScript', () => {

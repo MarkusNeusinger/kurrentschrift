@@ -7,8 +7,12 @@ description: Work through the open Dependabot PRs — check each one's state, ju
 
 Three ecosystems open PRs weekly (`.github/dependabot.yml`): `uv` at the
 repo root, `npm` in `/app`, and `github-actions`. Bumps are grouped
-(`python-minor`, `npm-minor`, `react`, `mui`, `actions`), so a group is ONE
-PR — treat it like any other PR, not like a batch.
+(`ruff`, `python-minor`, `npm-minor`, `react`, `mui`, `actions`), so a group
+is ONE PR — treat it like any other PR, not like a batch. `ruff` is a group
+of its own because the linter is also a gate: a release can change its
+verdict on an unchanged tree, and the code edit then has to land in the same
+commit as the bump. Ruff 0.17 did exactly that to four imports and, inside
+`python-minor`, held fourteen unrelated updates red with it (#687).
 
 **Dependabot PRs carry no changelog fragment and need none.** The CI job
 „Changelog (fragment)" skips them by author (`ci.yml`: the check is
@@ -27,15 +31,32 @@ gh pr list --repo MarkusNeusinger/kurrentschrift --author "app/dependabot" \
   --json number,title,mergeStateStatus,statusCheckRollup
 ```
 
-`mergeStateStatus` is computed asynchronously — a fresh `UNKNOWN` means "ask
-again in a few seconds", not "blocked". Let it settle before judging.
+In a cloud session `gh pr …` is refused (`/open-pr` §0 has the check and the
+REST form of every general step). The batch there:
+
+```bash
+R=repos/MarkusNeusinger/kurrentschrift
+gh api "$R/pulls?state=open&per_page=100" \
+  --jq '.[] | select(.user.login == "dependabot[bot]") | "\(.number) \(.head.sha) \(.title)"'
+```
+
+The list carries neither merge state nor checks: per PR, read
+`gh api $R/pulls/<num> --jq .mergeable_state` and the check runs of its head
+SHA (`/open-pr` §3e).
+
+`mergeStateStatus` (REST: `mergeable_state`, lower case) is computed
+asynchronously — a fresh `UNKNOWN` means "ask again in a few seconds", not
+"blocked". Let it settle before judging.
 
 ## 2 · Per PR, judge — never bulk-anything
 
 - **Checks green** → report it as ready. Whether it merges, and whether
   auto-merge (`gh pr merge <num> --auto --squash`; the repo allows it) is
   used, is the **author's call** — CLAUDE.md's "never merge a PR yourself"
-  covers bot PRs too. Ask in-session rather than assuming.
+  covers bot PRs too. Ask in-session rather than assuming. In a cloud session the
+  call is `gh api -X PUT $R/pulls/<num>/ccr/auto_merge -f merge_method=squash`,
+  answered by the session's GitHub proxy (`/open-pr` §0). Not run yet, so read
+  the PR back afterwards.
 - **Checks pending on an up-to-date branch** → nothing to do; they will
   report.
 - **Checks red** → this is the actual work. A bump that breaks a build or a
@@ -60,7 +81,8 @@ again in a few seconds", not "blocked". Let it settle before judging.
   `gh api -X POST repos/{owner}/{repo}/actions/runs/<id>/approve`. Approved
   runs do report their contexts on a bot-authored head. `@dependabot
   recreate` also works and restores a clean `dependabot[bot]` head, but it
-  re-resolves the versions.
+  re-resolves the versions. Whether a cloud session may approve a run is not
+  known: if the call is refused, hand it to the author.
 
 ## 4 · Stop cleanly
 

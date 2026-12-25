@@ -42,6 +42,9 @@ PUBLIC = {
     "/llms.txt",
     "/seo-proxy/",
     "/seo-proxy/{route:path}",
+    # The link-preview card a messenger fetches for a shared link — the same
+    # bytes the site serves as /og.png, counted as a share (api/shared_links.py).
+    "/og/{page}.png",
     "/styles",
     "/styles/{style_id}",
     "/sources",
@@ -65,6 +68,12 @@ PUBLIC = {
     # never the vocabulary (its load is the admin POST/DELETE, not a GET).
     "/lesarten",
     "/lesarten/dictionary",
+    # The statistics tiles (docs/proposals/statistik-seite.md §7, §11 E4):
+    # counts per day, audience, platform and page — no vendor matrix, no
+    # `other`, no probe; those are `/stats/detail`'s.
+    "/stats/visitors",
+    "/stats/machine-readers",
+    "/stats/shared-links",
 }
 
 RESERVED = {
@@ -109,6 +118,9 @@ RESERVED = {
     # not a different dataset.
     "/eigenhand/strips/{hand}/{strip}/{fassung}/pfade",
     "/eigenhand/pfade/{hand}",
+    # The owner's statistics: the vendor matrix, `other`, the probes and the
+    # shares per page, platform and source (statistik-seite.md §11 E4).
+    "/stats/detail",
 }
 
 # Non-GET operations that are deliberately open to the public. It exists so
@@ -129,6 +141,7 @@ PUBLIC_WRITES: set[tuple[str, str]] = {("POST", "/csp-report")}
 # seeded source at request time.
 _PARAMS = {
     "style_id": "teststyle",
+    "page": "home",
     "glyph_key": "n",
     "text": "n",
     "sample_id": "wenn",
@@ -226,7 +239,11 @@ async def test_every_write_operation_is_gated(api: Harness):
     a new POST/PUT/PATCH/DELETE that forgot `require_admin` fell through no net
     at all. This walks the router table instead, so the pin cannot go stale:
     every operation answers 401 (or 403 on a CF-Access identity outside the
-    allow-list) before it ever looks at the body.
+    allow-list) before it ACTS on the body. Not before it reads it — FastAPI
+    reads and parses a body model before any dependency runs, the gate
+    included; what bounds that read is `api/body_limit.py`, which holds a
+    caller without the credential to 64 KiB on every route
+    (`tests/test_api_body_limit.py`).
     """
     _, source_id = await api.seed_style_and_source()
     operations = _write_operations()

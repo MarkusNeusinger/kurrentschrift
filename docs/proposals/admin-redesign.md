@@ -3919,10 +3919,11 @@ prüfbar, und Nr. 32 ist am 2026-09-21 getan worden:
     der Autor blind bleibt. **Die lokale Datenwurzel
     `data/samples/own-hand/mn-suetterlin` war am 2026-09-24 veraltet** —
     Kartei vom 2026-09-09, ohne Ziehung —, weil die Sitzung vom 2026-09-21
-    in einer anderen Datenwurzel arbeitete. Die Eigenhand-Werkzeuge laden
-    `.env` nicht und sehen das Archiv darum nur mit `--archive` (oder einem
-    in der Shell gesetzten `KURRENTSCHRIFT_ARCHIVE`); ohne das hätte ein
-    lokales `training_set --draw` die Ziehung übersehen und eine ZWEITE
+    in einer anderen Datenwurzel arbeitete. Die Eigenhand-Werkzeuge sehen
+    das Archiv nur, wo `--archive` oder `KURRENTSCHRIFT_ARCHIVE` es nennt —
+    exportiert oder in der `.env` des Checkouts (berichtigt 2026-12-23: hier
+    stand, sie läsen `.env` nicht; sie tun es seit #411). Ohne beides hätte
+    ein lokales `training_set --draw` die Ziehung übersehen und eine ZWEITE
     erlaubt — für diese Hand läuft `--draw` nie wieder. Die sieben angehefteten Referenzwörter
     `S0182`–`S0188` sind in der Ziehung, geschrieben sind sie noch nicht:
     sie kommen auf den nächsten im Admin erzeugten Bogen, und das ist

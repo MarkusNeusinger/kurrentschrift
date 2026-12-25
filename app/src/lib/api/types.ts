@@ -1477,3 +1477,98 @@ export interface EigenhandStripFilter {
   wort?: string;
   item?: string;
 }
+
+// --- /statistik: the three public tiles (api/routers/stats.py) -------------
+// Hand-synced with the Pydantic models: VisitorsResponse in
+// api/plausible_visitors.py, MachineReadersResponse in
+// api/machine_reads_query.py, SharedLinksResponse in api/shared_links.py.
+// Every answer carries a `status`; only `ok` carries numbers. The page never
+// trusts these shapes blindly — sections/statistik/readers.ts reads them
+// tolerantly (an older or newer API, a foreign body), because each tile has
+// to load and fail on its own (docs/proposals/statistik-seite.md §7).
+
+export type StatsStatus = 'ok' | 'not_configured' | 'unavailable';
+
+// One day of the Plausible site's time zone (`timezone`, not UTC).
+// `engaged` null = not counted: before `engaged_since`, or the engaged query
+// failed — never the same as 0.
+export type VisitorPoint = {
+  date: string;
+  visitors: number;
+  visits: number;
+  engaged: number | null;
+};
+
+// Sums over the COUNTED days only; both add up DAILY unique visitors.
+export type VisitorTotals = {
+  engaged: number;
+  visitors: number;
+  counted_days: number;
+};
+
+export type VisitorsResponse = {
+  status: StatsStatus;
+  days: number;
+  timezone: string;
+  engaged_since: string;
+  points: VisitorPoint[];
+  totals: VisitorTotals;
+  generated_at: string;
+};
+
+// One UTC day: verified, served, live reads by audience; `unverified` is the
+// same reads by a named vendor without a verdict, never part of the three.
+export type MachineReaderPoint = {
+  date: string;
+  for_person: number;
+  index_training: number;
+  search: number;
+  unverified: number;
+};
+
+export type MachineReaderTotals = {
+  for_person: number;
+  index_training: number;
+  search: number;
+  unverified: number;
+};
+
+export type MachineReadersResponse = {
+  status: StatsStatus;
+  days: number;
+  points: MachineReaderPoint[];
+  totals: MachineReaderTotals;
+  generated_at: string;
+};
+
+export type SharedLinksDay = {
+  date: string;
+  verified: number;
+  unverified: number;
+};
+
+export type SharedLinksPlatform = {
+  platform: string;
+  verified: number;
+  unverified: number;
+};
+
+export type SharedLinksPage = {
+  page: string;
+  route: string;
+  verified: number;
+  unverified: number;
+};
+
+// `verified` is the main number, `unverified` stands beside it and is never
+// added in. `platforms`/`pages` list only entries with a verified fetch.
+export type SharedLinksResponse = {
+  status: StatsStatus;
+  window_days: number;
+  verified: number;
+  unverified: number;
+  days: SharedLinksDay[];
+  platforms: SharedLinksPlatform[];
+  pages: SharedLinksPage[];
+  generated_at: string;
+};

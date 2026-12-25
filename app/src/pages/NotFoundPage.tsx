@@ -6,35 +6,22 @@
 // dead end is exactly where a visitor needs the Impressum link (DDG §5) and the
 // three areas — the page used to hide it (`footer={false}`).
 //
-// It also reports itself. A broken link somewhere on the web is otherwise
-// invisible to us; `page_not_found` with the path is the only way to notice
-// one (the sibling repo has counted it this way since its own 404 landed —
-// owner rule "Gute Sachen aufs Schwesterprojekt", 2026-09-01).
-import { useEffect } from 'react';
-
+// It sends no event of its own: a broken link somewhere on the web shows up
+// as a pageview under the address that was asked for, which Plausible lists
+// like any other page (the root route's VisitTracker sends it). The former
+// `page_not_found` event with its `path` property went with the closed event
+// set (docs/proposals/statistik-seite.md §6).
 import { Box, Button, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { PublicLayout } from '@/layouts/public/PublicLayout';
-import { trackEvent } from '@/lib/analytics';
 import { de } from '@/locales';
 import { paths } from '@/routes/paths';
 import { hitArea } from '@/styles/hitArea';
 
-/** Where the miss came from — a URL that matches no route is a different
- *  problem from a route that rendered and then threw. */
-export type NotFoundSource = 'catch_all' | 'route_error';
-
-export function NotFoundPage({ source = 'catch_all' }: { source?: NotFoundSource } = {}) {
+export function NotFoundPage() {
   usePageMeta(de.seo.notFound);
-
-  useEffect(() => {
-    // `window.location`, not `useLocation`: this component is also the fallback
-    // inside the router error boundary, where the router context is the very
-    // thing that may have failed.
-    trackEvent('page_not_found', { path: window.location.pathname, source });
-  }, [source]);
 
   return (
     <PublicLayout>
