@@ -1493,6 +1493,13 @@ Warnung versehen. Begriff und Hausregel:
   jeder der Route „Übergänge“ — die Ledger-Zeile seines
   Datums auf der Verfahrensseite. Standardbibliothek only, wie
   `tools/changelog`; liest nur committete Dateien und schreibt nichts.
+- **`tools/deploywatch`** — der Alarm für einen gescheiterten Deploy
+  (`uv run python -m tools.deploywatch` schaut einmal nach und schreibt nichts;
+  `--sha <Commit>` tut es für einen früheren Stand). Er beurteilt je Dienst den
+  **neuesten Build** auf `main`, nicht den Commit des Pushes: eine Doku-PR baut
+  nichts und heilt deshalb auch nichts. `--wait` und `--issue` gehören dem
+  Workflow `deploy-watch.yml`, der damit EIN Issue öffnet und wieder schließt.
+  Standardbibliothek plus `gh`; fasst weder DB noch Arbeitsbaum an.
 - **`tools/docs_budget`** — das Gate über den **Lesekosten**
   (`uv run python -m tools.docs_budget check`, CI-Job „Docs-Budget“;
   `… report` druckt die Tabelle). Vier Regeln: (1) die Pflichtlektüre und

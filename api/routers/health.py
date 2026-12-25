@@ -1,13 +1,28 @@
 """Health + root endpoints."""
 
-from fastapi import APIRouter, Request
+import asyncio
+import logging
 
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.http import NO_STORE
 from api.origin_gate import header_verdict
 from api.version import APP_VERSION
-from core.database import is_db_configured
+from core.database import get_db, is_db_configured
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["health"])
+
+# How long `/health/ready` waits for the database before it answers 503. Below
+# the uptime check's own 10 s (infra/monitoring/setup.sh), so a database that
+# hangs is reported as a 503 with this reason rather than as a check that timed
+# out, and far below asyncpg's 60 s connect timeout, which would hold one of
+# this service's 30 request slots for a minute per probe.
+READY_TIMEOUT_S = 5.0
 
 
 @router.get("/")
@@ -43,3 +58,39 @@ async def health(request: Request) -> dict:
         "version": APP_VERSION,
         "origin_gate": header_verdict(request),
     }
+
+
+@router.get("/health/ready")
+async def ready(response: Response, db: AsyncSession | None = Depends(get_db)) -> dict:
+    """Whether this service can do its job right now: 200 when the database answers, else 503.
+
+    `/health` says the process is up and which build it is; it stays green with
+    the database gone, because all it knows is that one is CONFIGURED. Nearly
+    every page of the site needs the database, so this is the path an uptime
+    check has to ask (`infra/monitoring/`).
+
+    Unlike `/health` it is exempt from neither the origin gate nor the rate
+    limiter: it costs a database round trip, so an open copy of it on the raw
+    `run.app` address would be a way to load the shared instance past the edge.
+    The check asks through `https://api.kurrentschrift.ink`, the way a visitor's
+    browser does.
+
+    `no-store` on both answers: the edge caches this host by rule, and a cached
+    "ready" is the one answer that must never outlive the moment it was given.
+    """
+    response.headers["Cache-Control"] = NO_STORE
+    try:
+        if db is None:
+            raise RuntimeError("no database session")
+        await asyncio.wait_for(db.execute(text("SELECT 1")), READY_TIMEOUT_S)
+    except Exception as exc:  # noqa: BLE001 — whatever went wrong, the answer to "ready?" is no
+        # The type only: a driver's message can carry the host and the user.
+        logger.warning("not ready: the database did not answer (%s)", type(exc).__name__)
+        # Raised, not returned: `get_db` rolls the session back on an exception
+        # and would try to COMMIT on a normal return, over a dead connection.
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="the database does not answer",
+            headers={"Cache-Control": NO_STORE},
+        ) from exc
+    return {"status": "ready"}

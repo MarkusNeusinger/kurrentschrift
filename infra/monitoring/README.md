@@ -1,0 +1,96 @@
+# Monitoring — how an outage or a failed deploy reaches the owner
+
+> **Status (2026-12-25): written, not set up yet.** `setup.sh` was rehearsed
+> with the real `gcloud` against a stand-in for the Monitoring API. The alerts
+> exist in Google Cloud only once the owner has run it.
+>
+> English, like the other READMEs outside `docs/`
+> (`docs/reference/sprachregelung.md` §1).
+
+## What sends a mail
+
+| What went wrong | Who notices | How fast |
+|---|---|---|
+| The site does not answer | uptime check on `https://kurrentschrift.ink/index.html` | 10 to 15 minutes |
+| The API is down, or its database is | uptime check on `https://api.kurrentschrift.ink/health/ready` | 10 to 15 minutes |
+| Pages load, but requests fail with a 5xx | alert on Cloud Run's request count: five errors of one service in ten minutes | a few minutes |
+| A merge did not reach production | `.github/workflows/deploy-watch.yml`, which opens an issue assigned to the owner | when the build ends |
+| Crawlers get a broken page | `.github/workflows/bot-serving-check.yml`, the same way | once a day |
+
+The first three are set up by `setup.sh` and send a second mail when it is over.
+The two issues close themselves.
+
+Both uptime checks go through Cloudflare like a visitor, so they also see a
+broken edge or an origin gate that refuses everybody. They ask from three
+regions every five minutes; an alert needs two regions to fail, and to fail
+again on the next round. One lost packet, a restart or a deploy sends nothing.
+
+## Setting it up
+
+Once, and only after `/health/ready` is live (the script checks that first). In
+[Cloud Shell](https://shell.cloud.google.com/?project=kurrentschrift):
+
+```bash
+git clone --depth 1 https://github.com/MarkusNeusinger/kurrentschrift.git
+bash kurrentschrift/infra/monitoring/setup.sh --test-mail
+```
+
+The mails go to the account that runs the script; another address can be given as
+the last argument. `--test-mail` adds an alert that fires at once, because Google
+has no other way to try a mail address out. When the mail has arrived (from
+`alerting-noreply@google.com`), run the script again without the flag, which
+removes the test alert:
+
+```bash
+bash kurrentschrift/infra/monitoring/setup.sh
+```
+
+Then look at the [uptime checks](https://console.cloud.google.com/monitoring/uptime?project=kurrentschrift):
+every region should be green. If they fail while the site opens in a browser:
+
+- A `403` is Cloudflare. Security → Events names the rule. Google's checks always
+  come as `GoogleStackdriverMonitoring-UptimeChecks`, which the zone let through
+  on 2026-12-25.
+- An SSL handshake error is the certificate check. Google documents that it can
+  refuse valid certificates of a certain kind (AIA), and does not say whether ours
+  is one. Clear "Validate SSL certificates" in both checks and delete the two
+  `--validate-ssl=true` in the script. Do not write `--validate-ssl=false`:
+  `gcloud` 594 reads any value as true.
+
+**Change a threshold in `setup.sh`, not in the console.** Each run overwrites what
+it finds under the same name.
+
+The two GitHub alarms need no setup, but one look at the
+[notification settings](https://github.com/settings/notifications): "Email" has to
+be on under "Participating, @mentions and custom", which covers the issues, and
+under "Actions" for the failed runs.
+
+## When a mail comes
+
+1. Open the site and <https://api.kurrentschrift.ink/health>. If `/health` answers
+   and `/health/ready` does not, the API runs and the database is missing: look at
+   the Cloud SQL instance, which this site shares with anyplot.ai.
+2. Was something deployed just before? An open issue named "A deploy to production
+   failed" says so. The way back is the previous revision: Cloud Run → service →
+   Revisions → Manage traffic.
+3. Otherwise read the logs of the service that the mail names (Cloud Run → Logs,
+   severity Error).
+
+## What it costs
+
+Nothing today. Two checks from three regions are about 54,000 runs a month, and a
+project has one million free. Alert policies cost nothing until September 2027 at
+the earliest; from then on the two on uptime checks stay free, and the one on
+server errors costs less than a dollar a month
+([Google's prices](https://cloud.google.com/products/observability/pricing), read
+on 2026-12-25).
+
+## What it does not see
+
+- A page that loads and is broken in the browser. The check reads the HTML and runs
+  no script.
+- A service that cannot start does not appear among the server errors, because
+  Cloud Run counts only requests that reached a container. The uptime checks cover
+  that.
+- Cloudflare's Always Online could answer with an archived copy while the origin
+  cannot be reached at all. It must stay off (Caching → Configuration).

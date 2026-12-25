@@ -400,7 +400,10 @@ jobs:
             "" \
             "This issue closes itself on the next green run.")
           echo "opening the alarm issue"
-          gh issue create --title "$ALARM_TITLE" --label bug --body "$body"
+          # Assigned to the owner, or nobody is told: GitHub mails an issue to
+          # the people it involves and to the repository's watchers, and this
+          # repository has none.
+          gh issue create --title "$ALARM_TITLE" --label bug --assignee "$GITHUB_REPOSITORY_OWNER" --body "$body"
 
       - name: Stand the alarm down
         if: success() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)

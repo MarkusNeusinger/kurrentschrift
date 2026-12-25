@@ -32,7 +32,9 @@ Exempt by path, and only these two:
 
 * `/health` — the deploy's pre-traffic smoke and any uptime probe reach the
   candidate revision on its `run.app` tag URL, which by definition never passes
-  the edge. Gating it would make every deploy fail closed.
+  the edge. Gating it would make every deploy fail closed. That exact path only:
+  `/health/ready` asks the database, so it stays behind the gate, and the uptime
+  check that watches it comes through the edge like a visitor (`infra/monitoring/`).
 * `/seo-proxy/…` — belt and braces. The site's nginx fetches the prerendered
   pages over `https://api.kurrentschrift.ink` (`app/nginx.conf` `@seo_proxy`),
   so they DO pass the edge and DO carry the header; the exemption exists
