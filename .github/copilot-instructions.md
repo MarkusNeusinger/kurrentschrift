@@ -214,6 +214,14 @@ file is commentary, never a rule of its own.
   (new behaviour, a reworked mechanism), and stop once a round yields no
   new inline comments but only carried-over suppressed items. A PR that is
   green with no open threads needs no further round.
+- **After an `app/` merge, see the live site start.** A bundle that throws
+  on its first line is served like a working one: HTTP 200 and an empty
+  `#root`, so a green deploy says that nginx answers, not that the site runs.
+  `app/scripts/boot-smoke.mjs` opens every public page in a real Chrome. The CI
+  job "App image" runs it against the built image; once `deploy-app` is done,
+  whoever follows the merge runs
+  `npm --prefix app run boot-smoke -- --base https://kurrentschrift.ink`
+  from the merged main and reports the result.
 - **No AI-development disclosure on the public site** (owner directive):
   legal/about pages carry no „KI-gestützt entwickelt" notices; strip AI
   credits inherited from anyplot templates.

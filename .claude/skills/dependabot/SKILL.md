@@ -64,6 +64,11 @@ asynchronously — a fresh `UNKNOWN` means "ask again in a few seconds", not
   and the library's own changelog for the version in question, then fix it
   on the Dependabot branch or flag the PR for manual handling. Do not
   disable the failing check.
+- **An `npm` PR that touches the bundle** (`react`, `mui`, Vite and its
+  plugins, a runtime dependency) → "App image (build + origin-gate smoke)" must
+  be green as well: its boot smoke is the only check that starts the built site
+  in a browser. After the merge and the deploy, run it against the live site
+  (`/open-pr` §4), once for the whole batch.
 
 ## 3 · The two quirks that cost real time
 

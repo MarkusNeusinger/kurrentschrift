@@ -661,8 +661,35 @@ Admin-Zugang — Anmeldung bzw. Token prüfen."
   JS-Chunks + Assets.
 - Geplant (P1, noch nicht in `vite.config.ts`):
   - Manual-Chunks wie anyplot — `mui-icons` separat (large, oft gecached),
-    `mui` (MUI + Emotion), `vendor` (React + Router).
+    `mui` (MUI + Emotion), `vendor` (React + Router). Von Hand gezogene
+    Chunk-Grenzen können die Ladereihenfolge so verschieben, dass ein Chunk
+    schon beim Auswerten wirft: Der Build ist dann grün und die Seite leer.
+    Der PR dazu gilt deshalb erst mit grünem Boot-Smoke als geprüft, vor dem
+    Merge im `app-image`-Job und danach gegen die Live-Seite.
   - Gzip + Brotli pre-compressed via `vite-plugin-compression2`.
+
+### Boot-Smoke: startet die gebaute Seite im Browser?
+
+Build, Container-Smokes und Bot-Prüfung lesen nur Text, und den liefert nginx
+auch dann mit 200 aus, wenn das Bundle in der ersten Zeile wirft: die Hülle mit
+leerem `#root`. `app/scripts/boot-smoke.mjs` öffnet deshalb jede öffentliche
+Seite in einem echten Chrome und verlangt Titel **und** h1 ihres Prerenders
+(`app/prerender/`), keine unbehandelte Exception und keine fehlende eigene
+Datei. Danach importiert es jeden JS-Chunk einmal; so fallen auch
+Werkbank-Ansichten auf, die erst mit Daten laden.
+
+- **Vor dem Merge:** im CI-Job `app-image` gegen das echte Image samt nginx und
+  CSP, mit gesperrter API (`--no-api`): Geprüft wird das Bundle, nicht die
+  Verfassung der Produktion.
+- **Nach dem Merge:** sobald `deploy-app` durch ist, aus einem Checkout des
+  neuen `main`:
+  `npm --prefix app run boot-smoke -- --base https://kurrentschrift.ink`.
+  Der Lauf braucht die Prerender desselben Stands, sonst meldet er
+  Textänderungen als Fehler. Er bleibt ein Handgriff statt eines Workflows,
+  weil Cloudflare die Adressen der GitHub-Runner mit 403 abweist
+  (`.github/workflows/bot-serving-check.yml`).
+- **Grenzen:** `/quiz` zeigt ohne API keine h1, dort zählt in der CI nur der
+  Titel. Die Werkbank wird live nicht geöffnet, davor steht Cloudflare Access.
 
 ### Deploy auf Cloud Run
 

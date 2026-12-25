@@ -1,11 +1,12 @@
-// A very small Chrome DevTools Protocol client, shared by the two design-system
-// checks under `app/scripts/` (`type-floor.mjs` for §9 type sizes,
-// `touch-targets.mjs` for §9.3 hit areas).
+// A very small Chrome DevTools Protocol client, shared by the browser checks
+// under `app/scripts/`: the two of the design system (`type-floor.mjs` for §9
+// type sizes, `touch-targets.mjs` for §9.3 hit areas) and `boot-smoke.mjs`,
+// which CI runs against the built image.
 //
-// Deliberately no dependency: both checks drive a real browser, and Node 22's
+// Deliberately no dependency: the checks drive a real browser, and Node 22's
 // built-in WebSocket plus the `/json` HTTP endpoints are enough for navigate +
 // evaluate. Adding puppeteer/playwright for this would put a browser download
-// into every `npm ci` for two scripts nobody runs in CI.
+// into every `npm ci`, for a Chrome the CI runner already has.
 //
 // Point CHROME_PATH at a binary if the search below misses.
 
@@ -43,6 +44,13 @@ export class Cdp {
       this.pending.delete(msg.id);
       if (msg.error) waiter.reject(new Error(msg.error.message));
       else waiter.resolve(msg.result);
+    });
+    // A tab or a browser that is gone answers nothing any more. Left pending,
+    // the call would hang — or, with nothing else to wait for, let Node leave
+    // the script half-way with exit code 0.
+    socket.addEventListener('close', () => {
+      for (const { reject } of this.pending.values()) reject(new Error('the browser closed the connection'));
+      this.pending.clear();
     });
   }
 
@@ -116,7 +124,9 @@ export class Cdp {
     const loaded = this.once('Page.loadEventFired');
     const { errorText } = await this.send('Page.navigate', { url });
     if (errorText) throw new Error(`navigation to ${url} failed: ${errorText}`);
-    await Promise.race([loaded, sleep(15000)]);
+    // `ref: false`: once the page has loaded, the losing timer must not keep the
+    // finished script alive for the rest of its 15 s.
+    await Promise.race([loaded, sleep(15000, undefined, { ref: false })]);
 
     const wanted = new URL(url).pathname;
     for (let attempt = 0; attempt < 40; attempt += 1) {
