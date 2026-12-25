@@ -17,5 +17,5 @@
 - **The browser checks no longer end green when Chrome dies half-way.**
   `npm run type-floor` and `npm run touch-targets` stopped without a word and
   exited 0 when their browser went away, because a call to it then waited for an
-  answer that never came. Every wait now fails with the reason, also on a page
-  that crashed or hangs in a loop.
+  answer that never came. Every call to a page now fails with the reason, also
+  when the page crashed or hangs in a loop.

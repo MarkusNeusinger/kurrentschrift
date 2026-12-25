@@ -204,7 +204,9 @@ async function visit(port, base, expected, { api }) {
   };
 
   const started = Date.now();
-  await cdp.send('Page.navigate', { url: base + expected.route });
+  // A server that takes the connection and never answers ends this call, not the
+  // run: `look` reports the lost page like any other.
+  await cdp.send('Page.navigate', { url: base + expected.route }).catch(() => {});
   do {
     await sleep(100);
     await look();
