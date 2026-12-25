@@ -1,15 +1,41 @@
 """Pytest fixtures: a synthetic chart + bbox so pipeline tests don't depend on
-real data, plus the in-memory HTTP `api` harness shared by the API suites."""
+real data, plus the in-memory HTTP `api` harness shared by the API suites.
+
+Two things have to be settled before anything else is imported: the ways to
+production are closed (`tests/production_guard.py`), because `core` and the
+tools read their environment on import, and the BLAS threads are pinned,
+because numpy reads theirs when it loads."""
 
 from __future__ import annotations
 
-import json
-import logging
-from collections.abc import Iterator
-from typing import Any
+import os
 
-import numpy as np
-import pytest
+from tests import production_guard
+
+
+production_guard.install()
+
+# The solvers are not bit-reproducible across thread environments (CLAUDE.md, the BLAS rule), so without the pin a
+# test could pass on one machine and fail on another. Defaults only: an exported value wins.
+for _var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
+
+import json  # noqa: E402
+import logging  # noqa: E402
+from collections.abc import Iterator  # noqa: E402
+from typing import Any  # noqa: E402
+
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_connection_attempted() -> Iterator[None]:
+    """Fail a test whose refused connection was swallowed on the way, by a thread or a background task."""
+    production_guard.refused.clear()
+    yield
+    attempts = ", ".join(production_guard.refused)
+    assert not attempts, f"this test tried to reach {attempts} (tests/production_guard.py)"
 
 
 @pytest.fixture(autouse=True)
@@ -66,8 +92,8 @@ async def api(monkeypatch):
 
     - `get_db` is dependency-overridden with sessions off a StaticPool engine
       (one shared connection, so seeded rows are visible to request sessions);
-    - `api.dependencies.is_db_configured` is forced True so `require_db` passes
-      regardless of the host's real DATABASE_URL / .env;
+    - `api.dependencies.is_db_configured` is forced True so `require_db` passes,
+      although the suite has no database configured;
     - a known ADMIN_TOKEN is configured (individual tests may unset it);
     - BOTH token buckets are emptied of the previous test's requests — they are
       process-wide singletons, so without this the suite would spend one shared
@@ -105,13 +131,7 @@ async def api(monkeypatch):
     app.dependency_overrides[get_db] = _override_get_db
     monkeypatch.setattr(api_dependencies, "is_db_configured", lambda: True)
     # The statistics read through `get_db_context`, not `get_db`, so the override above never reaches them: they
-    # see no database unless a test wires one (tests/test_api_stats.py) — never the real one a `.env` names.
-    import api.routers.stats as stats_router
-
-    monkeypatch.setattr(stats_router, "is_db_configured", lambda: False)
-    monkeypatch.setattr(settings, "machine_reads_dataset", None)
-    # Likewise no Plausible key, so no suite reaches the Stats API with one a `.env` names.
-    monkeypatch.setattr(settings, "plausible_api_key", None)
+    # see no database, no BigQuery dataset and no Plausible key unless a test wires one (tests/test_api_stats.py).
     monkeypatch.setattr(settings, "admin_token", ADMIN_TOKEN)
     write_limiter.reset()
     public_limiter.reset()

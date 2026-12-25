@@ -73,18 +73,6 @@ STRIP_ROW = {
 }
 
 
-@pytest.fixture(autouse=True)
-def _no_real_archive(monkeypatch):
-    """No test here may fall through to the operator's private archive.
-
-    `archived_holdout` reads `$KURRENTSCHRIFT_ARCHIVE` when no path is
-    passed, and on the author's machine that variable points at the real
-    clone — which would make these results depend on whose machine runs them.
-    The two tests that need an archive build one under `tmp_path`.
-    """
-    monkeypatch.delenv("KURRENTSCHRIFT_ARCHIVE", raising=False)
-
-
 def _kartei(tmp_path: Path, monkeypatch) -> dict:
     """An empty Kartei under a throwaway data root."""
     monkeypatch.setenv("EIGENHAND_DATA", str(tmp_path / "own-hand"))

@@ -58,7 +58,7 @@ def fresh_cache() -> Iterator[None]:
 def bigquery(api: Harness, monkeypatch) -> Iterator[list[FakeQuery]]:
     """`MACHINE_READS_DATASET` set; the client is whatever the test puts in the returned list (None: no client).
 
-    After the `api` harness, which clears the dataset for every other suite."""
+    Every other suite has no dataset: `tests/production_guard.py` blanks the variable."""
     holder: list[FakeQuery] = [FakeQuery()]
     monkeypatch.setattr(settings, "machine_reads_dataset", DATASET)
     monkeypatch.setattr(stats, "query_client", lambda dataset: holder[0] if dataset == DATASET else None)
@@ -124,7 +124,7 @@ class FakePlausible:
 def plausible(api: Harness, monkeypatch) -> Iterator[list[FakePlausible]]:
     """A Plausible key set; the Stats API is whatever the test puts in the returned list.
 
-    After the `api` harness, which clears the key for every other suite."""
+    Every other suite has no key: `tests/production_guard.py` blanks the variable."""
     holder: list[FakePlausible] = [FakePlausible(totals={"results": []}, engaged={"results": []})]
     monkeypatch.setattr(settings, "plausible_api_key", API_KEY)
     monkeypatch.setattr(settings, "plausible_site_id", "kurrentschrift.ink")

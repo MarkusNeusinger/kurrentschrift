@@ -613,6 +613,12 @@ Binding when you touch the schema:
 - Prefer pure, deterministic core logic (extract a pure core from
   DB/async wrappers where needed) — those are the cheap, high-value
   tests. DB/HTTP-only lines are covered by the API verification sweep.
+- **No test opens a connection.** `tests/production_guard.py` blanks every
+  variable that names the shared database or the live API, so a `.env` does
+  not reach the suite, and refuses every connection the test process opens,
+  loopback included. A child process has the blanked variables only. Use the
+  `api` fixture (in-memory database) or a fake client; a new secret or a new
+  API-base variable is added to the guard.
 - Use pytest fixtures; the compose golden fixture
   (`tests/fixtures/compose_golden.json.gz`) pins `core/compose.py` output.
 - Frontend unit tests run via **Vitest** (`npm run test` in `app/`,

@@ -252,6 +252,7 @@ MIRRORED_RULES = {
     # setup step, and no .env borrowed from the main checkout by a worktree.
     "no alembic upgrade head as a setup step": ["`alembic upgrade head` as a setup step"],
     ".env only from the checkout root": ["`.env` is read only from the checkout root", "tests/test_dotenv_path.py"],
+    "no test opens a connection": ["no test opens a connection", "tests/production_guard.py"],
 }
 
 
