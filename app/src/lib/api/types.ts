@@ -248,13 +248,28 @@ export interface InstanceOut {
 // Dissection QC of one observed join (tools/pairlab/harvest.py): `gen_chamfer`
 // is how far the GENERATED Übergang sits from the specimen ink (xh units,
 // lower better), `fit_ok` whether both letters fitted cleanly enough for the
-// dissection to be trusted.
+// dissection to be trusted. The coupling keys (issue #274) say what the join
+// does to the two letters: how much of the left tail / right head the pen
+// re-shapes (arc length), at which height it leaves the one and reaches the
+// other (`real_*`, read off the ink), and where the fitted left letter's last
+// stroke ends and the right one's first begins (`target_*`, only as good as the
+// trace of that letter; not the coupling height where the join attaches
+// elsewhere, as on a long ſ). All in x-height units; a key nobody could measure
+// is absent, never 0.
 export interface PairInstanceMeasurements {
   fit_ok?: boolean;
   gen_chamfer?: number;
   harvest_chamfer?: number;
   a_resid?: number;
   b_resid?: number;
+  tail_adapt?: number;
+  head_adapt?: number;
+  real_depart_y?: number;
+  real_arrive_y?: number;
+  target_exit_y?: number;
+  target_entry_y?: number;
+  a_trace_converged?: boolean;
+  b_trace_converged?: boolean;
 }
 
 // One stored join occurrence (handmodell H2). Mirrors PairInstanceOut in
@@ -388,6 +403,15 @@ export interface AggregateApplyOut {
   excluded: string[];
 }
 
+// One pooled coupling measurement (core/aggregate.py::_coupling_stats). `n` is
+// the count behind THIS number and can be smaller than the row's
+// `n_instances`: touching letters show no ink to read a height off.
+export interface CouplingStat {
+  median: number;
+  mad: number;
+  n: number;
+}
+
 // Pooled dissection QC of ONE pair aggregate (core/aggregate.py::
 // _pair_mean_stats), same optional-key convention as AggregateMeanStats.
 // `gen_chamfer` is the audit number this layer exists for: how far the
@@ -400,6 +424,13 @@ export interface PairAggregateMeanStats {
   // Histogram over the word plates vs. the pair drills.
   kinds?: Record<string, number>;
   n_specimens?: number;
+  // Same names and frame as in PairInstanceMeasurements.
+  tail_adapt?: CouplingStat;
+  head_adapt?: CouplingStat;
+  real_depart_y?: CouplingStat;
+  real_arrive_y?: CouplingStat;
+  target_exit_y?: CouplingStat;
+  target_entry_y?: CouplingStat;
 }
 
 export interface PairAggregateHull {
@@ -1477,3 +1508,98 @@ export interface EigenhandStripFilter {
   wort?: string;
   item?: string;
 }
+
+// --- /statistik: the three public tiles (api/routers/stats.py) -------------
+// Hand-synced with the Pydantic models: VisitorsResponse in
+// api/plausible_visitors.py, MachineReadersResponse in
+// api/machine_reads_query.py, SharedLinksResponse in api/shared_links.py.
+// Every answer carries a `status`; only `ok` carries numbers. The page never
+// trusts these shapes blindly — sections/statistik/readers.ts reads them
+// tolerantly (an older or newer API, a foreign body), because each tile has
+// to load and fail on its own (docs/proposals/statistik-seite.md §7).
+
+export type StatsStatus = 'ok' | 'not_configured' | 'unavailable';
+
+// One day of the Plausible site's time zone (`timezone`, not UTC).
+// `engaged` null = not counted: before `engaged_since`, or the engaged query
+// failed — never the same as 0.
+export type VisitorPoint = {
+  date: string;
+  visitors: number;
+  visits: number;
+  engaged: number | null;
+};
+
+// Sums over the COUNTED days only; both add up DAILY unique visitors.
+export type VisitorTotals = {
+  engaged: number;
+  visitors: number;
+  counted_days: number;
+};
+
+export type VisitorsResponse = {
+  status: StatsStatus;
+  days: number;
+  timezone: string;
+  engaged_since: string;
+  points: VisitorPoint[];
+  totals: VisitorTotals;
+  generated_at: string;
+};
+
+// One UTC day: verified, served, live reads by audience; `unverified` is the
+// same reads by a named vendor without a verdict, never part of the three.
+export type MachineReaderPoint = {
+  date: string;
+  for_person: number;
+  index_training: number;
+  search: number;
+  unverified: number;
+};
+
+export type MachineReaderTotals = {
+  for_person: number;
+  index_training: number;
+  search: number;
+  unverified: number;
+};
+
+export type MachineReadersResponse = {
+  status: StatsStatus;
+  days: number;
+  points: MachineReaderPoint[];
+  totals: MachineReaderTotals;
+  generated_at: string;
+};
+
+export type SharedLinksDay = {
+  date: string;
+  verified: number;
+  unverified: number;
+};
+
+export type SharedLinksPlatform = {
+  platform: string;
+  verified: number;
+  unverified: number;
+};
+
+export type SharedLinksPage = {
+  page: string;
+  route: string;
+  verified: number;
+  unverified: number;
+};
+
+// `verified` is the main number, `unverified` stands beside it and is never
+// added in. `platforms`/`pages` list only entries with a verified fetch.
+export type SharedLinksResponse = {
+  status: StatsStatus;
+  window_days: number;
+  verified: number;
+  unverified: number;
+  days: SharedLinksDay[];
+  platforms: SharedLinksPlatform[];
+  pages: SharedLinksPage[];
+  generated_at: string;
+};

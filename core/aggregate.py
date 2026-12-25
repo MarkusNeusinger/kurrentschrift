@@ -622,6 +622,56 @@ def _is_xy(point: Any) -> bool:
     return _is_number(x) and _is_number(y)
 
 
+# What the join does to the two LETTERS (issue #274), as the pair harvest stores
+# it: measurement key → the flag that has to vouch for it. The adaptation lengths
+# and the heights read off the ink need none beyond `fit_ok`, which already
+# decided whether the row is in the group. The two `target_*` heights are the
+# ends of a fitted ductus trace, and a trace that missed its residual tolerance
+# measured no height — the rule the letter harvest applies before it stores a fit.
+_COUPLING_STATS: tuple[tuple[str, str | None], ...] = (
+    ("tail_adapt", None),
+    ("head_adapt", None),
+    ("real_depart_y", None),
+    ("real_arrive_y", None),
+    ("target_exit_y", "a_trace_converged"),
+    ("target_entry_y", "b_trace_converged"),
+)
+
+
+def _coupling_stats(rows: Sequence[dict[str, Any]]) -> dict[str, dict[str, float | int]]:
+    """Pool `_COUPLING_STATS` of one pair group, a key nobody measured left out.
+
+    Medians, unlike the chamfers' means beside them: these numbers say what the
+    hand DOES at the join, so one mis-tracked stroke must not move them — and an
+    adaptation length is capped at the profile's own reach, which a mean would
+    read as a measured length.
+
+    Returns:
+        `{key: {"median", "mad", "n"}}` in x-height units. `n` counts the rows
+        behind THIS key, which can be fewer than the group's `n_instances`:
+        touching letters show no ink to read a height off, and a failed trace
+        vouches for none.
+    """
+    stats: dict[str, dict[str, float | int]] = {}
+    for key, vouched_by in _COUPLING_STATS:
+        values: list[float] = []
+        for row in rows:
+            measurements = row.get("measurements") or {}
+            if vouched_by is not None and measurements.get(vouched_by) is not True:
+                continue
+            value = measurements.get(key)
+            if _is_number(value):
+                values.append(float(value))
+        if values:
+            median = float(np.median(values))
+            stats[key] = {
+                "median": round(median, _STATS_DECIMALS),
+                "mad": round(float(np.median(np.abs(np.asarray(values) - median))), _STATS_DECIMALS),
+                "n": len(values),
+            }
+    return stats
+
+
 def _pair_mean_stats(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     """Pool the dissection QC of one pair group.
 
@@ -638,7 +688,8 @@ def _pair_mean_stats(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         from the specimen skeleton), `resid` (mean + max of the two letters'
         fit residuals), `gap_ink_share` (share of occurrences that showed real
         ink between the letters), `kinds` (histogram over the word plates vs.
-        the pair drills) and `n_specimens` (distinct specimens).
+        the pair drills), `n_specimens` (distinct specimens) and the keys of
+        `_COUPLING_STATS` (median + MAD + own count, see `_coupling_stats`).
     """
     gen: list[float] = []
     harvest: list[float] = []
@@ -688,6 +739,7 @@ def _pair_mean_stats(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         stats["kinds"] = dict(sorted(kinds.items()))
     if specimens:
         stats["n_specimens"] = len(specimens)
+    stats.update(_coupling_stats(rows))
     return stats
 
 

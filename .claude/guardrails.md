@@ -185,6 +185,12 @@ weeks later, and that is what the archive covers.
   one, never delete, move or rename one — not to tidy up, not when disk is
   short. Report instead of acting. The archive lives OUTSIDE the working tree
   precisely because `git clean -xfd` deletes gitignored files.
+- A snapshot does NOT cover the paths the author drew by hand:
+  `eigenhand_strips.pfade` is left out (`known_gaps` in the manifest). Before
+  DDL or a write that touches `eigenhand_strips`, pull them with
+  `uv run python -m tools.eigenhand.pull --hand <hand> --pfade`, then file the
+  own-hand archive with `tools.eigenhand.snapshot`
+  (`docs/proposals/eigenhand-erfassung.md` §8.1).
 - Check plausibility before filing (row counts per table; the tool already
   fails a run that would file fewer rows than the previous one). A silent
   empty snapshot is worse than none, because it looks like safety.
@@ -220,9 +226,14 @@ Author directive, 2026-08-07.
 Whenever a session identifies a step only the human can or should do — a
 wizard re-trace, a rendering-affecting DB apply that needs a go, a decision on
 a bulk re-derive — create a task in the author's Todoist project
-**kurrentschrift** naming the concrete action and its context, instead of
+**Kurrentschrift.ink** naming the concrete action and its context, instead of
 leaving it buried in a chat reply. Korb rows still carry the protocol; the
 Todoist task is the actionable pointer.
+
+The writing rules (one result per task, one label that says whose turn it is,
+pointer tasks for issues) came on 2026-12-24, so that the author sees at a
+glance what is his to do. Two API details behind them: an update replaces the
+full label list, and completing a parent completes everything below it.
 
 ## The perfect result, not the fast one
 

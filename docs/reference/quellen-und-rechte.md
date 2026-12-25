@@ -202,7 +202,10 @@ losschreiben" kann, gilt technisch:
 - **Bench-Fixtures bleiben gitignored** (`tools/glyphbench/fixtures/`,
   `tools/wordbench/fixtures/` — sie enthalten die autorierten Templates;
   Regeneration braucht DB-Zugang). Ernte-Artefakte
-  (`laufform_*.json`, Harvest-Reports) werden nie committet.
+  (`laufform_*.json`, `laufform_*.csv`, Harvest-Reports) werden nie
+  committet: `.gitignore` hält ihre Standardnamen draußen, und
+  `tests/test_tool_output_paths.py` prüft das für die fest eingetragenen
+  Ausgabepfade der Werkzeuge.
 - **Eine benannte Ausnahme: der Kringel-Katalog**
   (`tools/tracebench/kringel_catalogue.json`, seit `sep06`,
   Autor-Auftrag 2026-09-06). Er ist committet, obwohl er aus den

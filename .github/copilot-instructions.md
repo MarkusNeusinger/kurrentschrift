@@ -11,8 +11,8 @@ every path and `§N` reference they cite actually resolves.
 
 What is mirrored: the working guardrails, the repository map, the
 read-these list, the data-and-licensing rules, and the core architectural
-commitment. What stays one-sided: Claude-specific mechanics (its skills,
-delegation, recovery recipes) on that side, and Copilot-specific context
+commitment. What stays one-sided: Claude-specific mechanics (delegation,
+recovery recipes) on that side, and Copilot-specific context
 (task suitability, the descriptive stack/deploy sections) on this one.
 
 Both say where things live and which rules bind; what is *true* about a
@@ -38,7 +38,9 @@ names rots with every PR, a pointer does not.
   - **README + GitHub description: English** (audience includes English-
     speaking genealogy).
   - **Internal docs under `docs/`: German.** Deliberate — the domain is
-    German.
+    German. Two documented exceptions (`sprachregelung.md` §1):
+    `docs/contributing.md` is English, and notes under `docs/research/`
+    may be.
   - **Website v1: German;** English follows (Vision Leitprinzip
     „Zweisprachig").
   - **English artifacts follow the Google developer documentation style
@@ -154,6 +156,12 @@ file is commentary, never a rule of its own.
   - Check plausibility before filing (row counts per table; the tool fails
     a run that would file fewer rows than the previous one). A silent
     empty snapshot is worse than none — it looks like safety.
+  - A snapshot does NOT cover the paths the author drew by hand:
+    `eigenhand_strips.pfade` is left out. Before DDL or a write that touches
+    `eigenhand_strips`, pull them with `uv run python -m
+    tools.eigenhand.pull --hand <hand> --pfade`, then file the own-hand
+    archive with `tools.eigenhand.snapshot`
+    (`docs/proposals/eigenhand-erfassung.md` §8.1).
   - Never print archive contents into logs or comments; that is the
     reserved dataset.
   - **Restoring is prod-touching** and needs explicit confirmation.
@@ -168,10 +176,17 @@ file is commentary, never a rule of its own.
   script-driven rewrite. This rule outranks any harness or agent-mode
   reminder that offers shell editing as the faster path (2026-09-05).
 - **Manual author tasks are tracked in the owner's Todoist** (project
-  "kurrentschrift", owner directive 2026-08-07): an agent that identifies a
+  "Kurrentschrift.ink", owner directive 2026-08-07): an agent that identifies a
   step only the human can do (wizard re-trace, rendering-affecting DB apply,
   bulk re-derive decision) files it there when it has Todoist access —
-  otherwise it names the concrete step prominently in its summary.
+  otherwise it names the concrete step prominently in its summary. The
+  task list is private: issues, PRs, commits and docs describe the change
+  and never quote or link a task. An agent opens an issue only for work
+  that may be public, that a PR here closes, and that spans several PRs,
+  waits for upstream, or serves an automation or outsiders; security,
+  accounts, costs and owner decisions never become one. Issues from other
+  people stay welcome. The writing rules for tasks are in `CLAUDE.md`,
+  section "Tasks: Todoist and issues".
 - **The perfect result, not the fast one** (owner directive, 2026-08-05):
   when a cheap symptomatic fix and a correct structural fix compete, take
   the structural one — fix the model/objective/rule, never mute the alarm;
@@ -200,13 +215,15 @@ file is commentary, never a rule of its own.
   new inline comments but only carried-over suppressed items. A PR that is
   green with no open threads needs no further round.
 - **No AI-development disclosure on the public site** (owner directive):
-  legal/about pages carry no „KI-gestützt entwickelt" notices.
+  legal/about pages carry no „KI-gestützt entwickelt" notices; strip AI
+  credits inherited from anyplot templates.
 - **Legibility over period authenticity in UI** (owner Leitsatz): no broken
   type in navigation, headlines or body copy; historic letterforms appear
   only as clearly marked specimens.
-- **Claude Code sessions** additionally route work through verified skills
-  under `.claude/skills/`; Copilot can't invoke those, but the same gates
-  apply manually (see "GitHub Workflow" → "Verification before a PR").
+- **Verified skills under `.claude/skills/`** carry each gate step by step.
+  Copilot cloud agent and Copilot code review can load project skills from
+  that directory; where a skill is not loaded, the same gate applies
+  manually (see "GitHub Workflow" → "Verification before a PR").
 
 ---
 
@@ -229,7 +246,8 @@ file is commentary, never a rule of its own.
 **Tasks requiring human review:**
 
 - Schema migrations in `alembic/versions/` (touch the Postgres source of
-  truth — author them, then ask before applying).
+  truth — author them and verify them against a throwaway Postgres; only
+  the deploy's `kurrentschrift-migrate` job applies them to the shared DB).
 - Changes to the ductus prior or analysis-by-synthesis core logic
   (`core/template.py`, `core/pipeline.py`) — that's the research kernel
   (§7).
@@ -335,16 +353,19 @@ updates its owning doc in the same PR.
   `docs/concepts/vom-scan-zum-schreiben.md`; metric rules: `docs/reference/
   qualitaetsmetrik.md`; every Fachbegriff with its module anchor:
   `docs/reference/glossar.md`.
-- **`/api`** — FastAPI. Public reads are cached + gzip; admin WRITES and the
-  raw single-template read are gated by `require_admin` (Cloudflare Access in
-  prod, `ADMIN_TOKEN`/`X-Admin-Token` locally — the open-core moat,
-  `docs/reference/quellen-und-rechte.md` §5). Renderers: `/write/glyphs` +
-  `/write/word` (contract in `docs/reference/write-api.md` — anyone changing a
-  `/write/*` route updates it). Occurrence/statistics/work-item routers and
-  their doctrine: `docs/proposals/optimierungs-werkbank.md`. `/eigenhand/*` is
-  the own-hand Bestand + Bogen printer + the stored STRIPS (bookkeeping and
-  strip images — never a whole scan; the strips are admin-gated, `private,
-  no-store`, never in the repo, and the private archive stays their master;
+- **`/api`** — FastAPI. Public reads are cached + gzip; admin WRITES and every
+  read that carries the reserved dataset are gated by `require_admin`
+  (Cloudflare Access in prod, `ADMIN_TOKEN`/`X-Admin-Token` locally — the
+  open-core moat, `docs/reference/quellen-und-rechte.md` §5). The split is
+  PUBLIC/RESERVED in `tests/test_api_public_surface.py`; a new GET route is
+  entered there. Renderers: `/write/glyphs` + `/write/word` (contract in
+  `docs/reference/write-api.md` — anyone changing a `/write/*` route updates
+  it). Occurrence/hand-aggregate/work-item routers and their doctrine:
+  `docs/proposals/optimierungs-werkbank.md`; the `/stats/*` router:
+  `docs/proposals/statistik-seite.md`. `/eigenhand/*` is the own-hand
+  Bestand + Bogen printer + the stored STRIPS (bookkeeping and strip images —
+  never a whole scan; the strips are admin-gated, `private, no-store`, never in
+  the repo, and the private archive stays their master;
   `docs/proposals/eigenhand-erfassung.md` §7.1–§7.2, §8.1). All data lives in
   the SHARED Cloud SQL DB — local dev writes prod data.
 - **`/app`** — React 19 + Vite + MUI SPA. Public: three areas (Schriftkunde ·
@@ -367,11 +388,14 @@ updates its owning doc in the same PR.
   behind the admin route `kurrentschrift.ink/api/*`, and it stamps the origin
   secret itself because a Worker subrequest skips its own zone's Transform
   Rules. **The `.js` mirrors the deployed bytes** — change it and deploy it,
-  change the dashboard and pull it back — so a `diff` stays meaningful.
-  Settings, deploy path and the `off`/`off-seen`/`ok` measurement:
-  `infra/cloudflare/README.md`, which also carries the SITE's own gate
-  (`app/origin-gate.conf.template`, the nginx twin of `api/origin_gate.py`,
-  shipped `ORIGIN_GATE=off`) with its hostname table, arm and rollback blocks.
+  change the dashboard and pull it back — so a `diff` stays meaningful; when
+  the two differ, read the redeploy note at the top of the README before
+  pulling anything back. Settings, deploy path and the `off`/`off-seen`/`ok`
+  measurement: `infra/cloudflare/README.md`, which also records the zone's
+  other rules and the switches that must stay off, and carries the SITE's own
+  gate (`app/origin-gate.conf.template`, the nginx twin of `api/origin_gate.py`,
+  shipped `ORIGIN_GATE=off`, armed in production) with its hostname table, arm
+  and rollback blocks.
 - **Measurement tools** (`tools/`) — the bench/lab family (wordbench,
   glyphbench, tracebench, glyphlab/wordlab/pairlab, humanbench, inksight,
   routeg, inkpilot) plus the LOCAL half of the own-hand capture chain
@@ -385,10 +409,12 @@ updates its owning doc in the same PR.
   `docs/reference/werkzeuge.md`,
   method + numbers in `docs/reference/messjournal.md` (esp. §14) and
   `docs/reference/menschliche-bewertung.md`, vocabulary in
-  `docs/reference/glossar.md`. Invariants: measurement layer only — no DB
-  writes, no `core/` edits from tools; **and never the reverse import —
-  `core/`, `api/` and `alembic/` must not import `tools`, because the API
-  image does not ship it** (pinned by `tests/test_imports.py`; a deferred
+  `docs/reference/glossar.md`. Invariants: labs and benches never write the
+  DB; the tools that do — named in the `werkzeuge.md` Stand block, not all of
+  them behind an `--apply` — write the SHARED one through the admin API and
+  are prod-touching; no `core/` edits from tools; **and never the reverse
+  import — `core/`, `api/` and `alembic/` must not import `tools`, because the
+  API image does not ship it** (pinned by `tests/test_imports.py`; a deferred
   import inside a function is the same bug, just later); frozen rulers and
   fixture roots stay frozen during optimization runs; solver comparisons pin
   BLAS threads.
@@ -415,10 +441,18 @@ cd app && npm install --no-audit --no-fund && npm run dev
 
 **Do not run `alembic upgrade head` as a setup step.** There is no local
 DB — that URL is the shared Cloud SQL instance prod reads, and
-`alembic/env.py` calls `load_dotenv()`, so the bare command runs DDL
+`alembic/env.py` loads the checkout's `.env`, so the bare command runs DDL
 against production. Schema changes ride the `kurrentschrift-migrate`
 Cloud Run job of the deploy pipeline; a revision is verified locally
 against a throwaway Postgres first (the migrations gate).
+
+**`.env` is read only from the checkout root.** Every reader names
+`<root>/.env` and none walks up the directory tree (pinned by
+`tests/test_dotenv_path.py`, as in anyplot #12105): a bare `load_dotenv()`
+used to carry a git worktree without its own `.env` into the main
+checkout's, and so into the shared database. Such a worktree now has no
+database; working against the shared DB from there is a deliberate
+`export DATABASE_URL=…`, never a default.
 
 Python package manager: **uv**. Frontend: **npm** (note: anyplot uses
 yarn, kurrentschrift uses npm — `package-lock.json` is checked in).
@@ -582,7 +616,8 @@ Binding when you touch the schema:
 - Use pytest fixtures; the compose golden fixture
   (`tests/fixtures/compose_golden.json.gz`) pins `core/compose.py` output.
 - Frontend unit tests run via **Vitest** (`npm run test` in `app/`,
-  CI-gated since PR #198): `app/src/domain/shaping.test.ts` pins the
+  CI-gated since PR #198) and sit beside the code they test as `*.test.ts`
+  or `*.test.tsx`. `app/src/domain/shaping.test.ts` pins the
   `shaping.ts` ↔ `core/shaping.py` twin against the shared fixture
   `tests/fixtures/shaping_cases.json` (the Python side asserts the same
   fixture in `tests/test_tri_script.py`).
@@ -597,21 +632,21 @@ The design is already settled in the docs; do not re-litigate decisions that hav
 - `docs/concepts/architektur.md` — architecture. §1 (problem split, indexes all sections), §2 (analysis-by-synthesis), §3 (library schema), §4 (ligature exception), §5 (Schwellzug vs ink + width-profile resolver), §6 (3-stage quality pipeline), §7 (the one real research risk), §8 (MVP — four gates), §9 (test words), §10 (build order, post-MVP phases P1–P5). Post-MVP sections: §11 (animation render path), §12 (style analysis pipeline), §13 (HTR integration), §14 (Lese-Lupe), §15 (print pipeline), §16 (frontend architecture), §17 (open-data export).
 - `docs/concepts/mvp-roadmap.md` — actionable breakdown of §8 into Schritt 0 + M0–M7 milestones (M7 = abgespeckte animation, MVP gate 4)
 - `docs/concepts/naming-und-setup.md` — repo/name/license/layout/frontend-stack/hosting decisions
-- `docs/reference/kurzglossar.md` — the 96 entries for the terms that actually occur in code identifiers, this file, the skills and recent PR bodies (Duktus-Prior, Laufform, Schwellzug, `gen_chamfer`/`doff`/`dconn`, Bézier-Handle-Floor, Cusp-Connector, the Stage-A metrics M1–M4, AIoU/LDTW …), one or two sentences each. Look a term up here instead of reverse-engineering it. The FULL vocabulary with module and constant anchors stays `docs/reference/glossar.md` — read it per term, not per session; **a PR that coins a new term or metric adds its entry there in the same PR**, and adds the short entry here once the term reaches code or an agent file
+- `docs/reference/kurzglossar.md` — the short entries for the terms that actually occur in code identifiers, this file, the skills and recent PR bodies (Duktus-Prior, Laufform, Schwellzug, `gen_chamfer`/`doff`/`dconn`, Bézier-Handle-Floor, Cusp-Connector, the Stage-A metrics M1–M4, AIoU/LDTW …), one or two sentences each. Look a term up here instead of reverse-engineering it. The FULL vocabulary with module and constant anchors stays `docs/reference/glossar.md` — read it per term, not per session; **a PR that coins a new term or metric adds its entry there in the same PR**, and adds the short entry here once the term reaches code or an agent file
 - `docs/reference/sprachregelung.md` — language rules (see below)
 - `docs/reference/quellen-und-rechte.md` + `docs/reference/datenablage.md` — data/licensing rules (see below)
 
-**Reading paths per track** (token counts are tiktoken `o200k_base`, on top of the mandatory list above — take the path your diff belongs to, not the whole doc):
+**Reading paths per track** (on top of the mandatory list above — take the path your diff belongs to, not the whole doc). `uv run --no-project python -m tools.docs_budget report` prints what each path costs today:
 
-| Track | Read | ≈ tokens |
-|---|---|---|
-| Mess-Runde (`/verify-trace`) | `messjournal.md` head — Stand block + register + headline ledger, **not** the entries — · `qualitaetsmetrik.md` Stand block + §2 (frozen references) · `tintenfolger.md` Stand block + §7.11 (open arms) · `verfahren.md` | ≈ 15k, plus the route's own `verfahren-*.md` (≤ 5.6k) and the one entry you cite (≤ 4.1k) — worst case ≈ 25k |
-| Glyph-Optimierung | `qualitaetsmetrik.md` Stand block + §1 (score) + §2 (frozen references) + §3 (baseline history) + §5 (Sütterlin metric) | ≈ 8k |
-| Komposition / Rendering (`core/`) | `architektur.md` Stand block + §3 (schema) + §4 (ligature exception) + §5 (Schwellzug vs ink) + §6 (quality pipeline) · `write-api.md` | ≈ 8.5k |
-| Frontend (`app/`) | `design-system.md` (binding, whole) · `frontend-stack.md` Stand block + §2 (routes); + §5 (auth) when the diff touches a gate | ≈ 13k (+2k) |
-| Werkbank / Auftragskorb | `optimierungs-werkbank.md` §3 (Stufen-Doktrin) + §5 (triage duty, `resolution`) · `frontend-stack.md` §2 for the admin routes | ≈ 5.6k |
-| Werkzeug bauen oder ändern | `werkzeuge.md` Stand block + the one section of that tool (≤ 3.7k) | ≈ 1–4.5k |
-| Doku- und Repo-Pflege | `docs/index.md` (the map) · `docs/dokument-status.md` (lifecycle + Nachzieh-Pflichten) | ≈ 6k |
+| Track | Read |
+|---|---|
+| Mess-Runde (`/verify-trace`) | `messjournal.md` head — Stand block + register + headline ledger, **not** the entries — · `qualitaetsmetrik.md` Stand block + §2 (frozen references) · `tintenfolger.md` Stand block + §7.11 (open arms) · `verfahren.md` · the route's own `verfahren-*.md` · the one entry you cite |
+| Glyph-Optimierung (`/optimize-glyphs`) | `qualitaetsmetrik.md` Stand block + §1 (score) + §2 (frozen references) + §3 (baseline history) + §5 (Sütterlin metric) |
+| Komposition / Rendering (`core/`) | `architektur.md` Stand block + §3 (schema) + §4 (ligature exception) + §5 (Schwellzug vs ink) + §6 (quality pipeline) · `write-api.md` |
+| Frontend (`app/`) | `design-system.md` (binding, whole) · `frontend-stack.md` Stand block + §2 (routes); + §5 (auth) when the diff touches a gate |
+| Werkbank / Auftragskorb (`/work-basket`) | `optimierungs-werkbank.md` §3 (Stufen-Doktrin) + §5 (triage duty, `resolution`) · `frontend-stack.md` §2 for the admin routes |
+| Werkzeug bauen oder ändern | `werkzeuge.md` Stand block + the one section of that tool |
+| Doku- und Repo-Pflege (`/write-docs`) | `docs/index.md` (the map) · `docs/dokument-status.md` (lifecycle + Nachzieh-Pflichten) |
 
 **Read situatively** (only when working on the respective section):
 - `docs/proposals/optimierungs-werkbank.md` — the Werkbank direction (ONE admin page: word spine + context lenses + Auftragskorb) and the BINDING stage/role doctrine: manual input only where it creates ground truth (chart ductus in the wizard, word re-tracing where the auto-fit fails, pair overrides as last resort); everything GENERATED (Laufform, join grammar, placement) gets flagged, never hand-patched. MUST-read before working off any `work_items` Auftrag — §5 defines the AI's triage duty (chart → Laufform/fit → class rule → placement → only then override), rule-fix-before-override, the `resolution` format and the "Rückgabe an Autor" path. Since W4 that protocol is enforced by the API (restate the task and say whether it reproduced BEFORE working; diagnosed stage + resolution to close).
@@ -620,12 +655,13 @@ The design is already settled in the docs; do not re-litigate decisions that hav
 - `docs/reference/animation-rendering.md` — stroke-dashoffset (MVP) and Canvas-2D-stroker (post-MVP) algorithms
 - `docs/reference/styleanalyse.md` — per-instance/per-hand/Hinge-feature layers, heatmap layouts
 - `docs/reference/qualitaetsmetrik.md` — score/bench_loss definition, frozen-reference rule, baseline history, experiment learnings incl. verworfen items (read BEFORE any bench run or metric question). Rules only: since 2026-09-04 the campaign journal §14 lives in `docs/reference/messjournal.md`. **Two metrics, one per script** (different writing instruments): §1–§4 = Kurrent/Schwellzug (`core/quality.py`, pixel/width); §5 = Sütterlin/Gleichzug naturalness (`core/quality_suetterlin.py` on `core/geometry.py` — smoothness/verticality/corner/collinearity/retrace, gated by a tolerant coverage). The bench runs ONE script per run (`--style suetterlin` default · `--style kurrent`), no combined `bench_loss`.
-- `docs/reference/messjournal.md` — the campaign journal (§14, until 2026-09-04 a section of `qualitaetsmetrik.md`): 134 dated entries with the pre-registration, measurement and verdict of the Tintenfolger/Laufform rounds. Enter through the **register table** at the head — one row per entry with date, route, type · verdict and the finding in one line — and jump to the one entry you need instead of reading the file
+- `docs/reference/messjournal.md` — the campaign journal (§14, until 2026-09-04 a section of `qualitaetsmetrik.md`): dated entries with the pre-registration, measurement and verdict of the Tintenfolger/Laufform rounds. Enter through the **register table** at the head — one row per entry with date, route, type · verdict and the finding in one line — and jump to the one entry you need instead of reading the file
 - `docs/reference/menschliche-bewertung.md` — the method of the blind human judgement pass over the fits (`tools/humanbench`): the six-category defect taxonomy, the instrument's construction rules each next to the failure it was added for, the pre-registered analysis plan, what is kept and what is not; read it before building or evaluating a round — the findings of a round live in `messjournal.md`, not here
 - `docs/reference/write-api.md` — the public render endpoints `/write/glyphs`, `/write/glyphs/{glyph_key}` + `/write/word` (shaping → composition → payload, cache behaviour, `missing` semantics); anyone changing a `/write/*` route must update it
 - `docs/reference/quiz-wortbank.md` — the reading-quiz word bank: sources, the pin+runtime distractor model, Fugen-marker rules, extension workflow
 - `docs/reference/frontend-stack.md` — React+Vite+MUI build, deploy, auth, route map
-- `docs/reference/crawler-richtlinie.md` — who may read the site: everything is open — search, AI retrieval/citation AND training (`ai-train=yes`, decision 2026-08-28) — except Bytespider; the open-core reservation is enforced by the API's auth gate, never by robots (`tests/test_api_public_surface.py` pins the public/reserved split of every GET route; the API host's own `robots.txt` keeps the `/write` renders out of training), `app/public/robots.txt` carries the full policy (single source of truth, same shape as anyplot's), Cloudflare AI Crawl Control is the enforcement layer; crawlers get PRERENDERED pages (the nginx `$is_bot` map is anyplot's verbatim — change both files in the same breath; `app/src/lib/seo/prerender.ts` → committed `app/prerender/`, served by the API's `/seo-proxy`, guarded daily by `bot-serving-check.yml`); read before touching `robots.txt`/`llms.txt`/`nginx.conf` or answering a crawler question
+- `docs/reference/crawler-richtlinie.md` — who may read the site: every crawler, Bytespider included since 2026-12-10 — search, AI retrieval/citation AND training (`ai-train=yes`, decision 2026-08-28); the open-core reservation is enforced by the API's auth gate, never by robots (`tests/test_api_public_surface.py` pins the public/reserved split of every GET route; the API host's own `robots.txt` keeps the `/write` renders out of training), `app/public/robots.txt` carries the full policy (single source of truth, same shape as anyplot's), Cloudflare AI Crawl Control is the enforcement layer; crawlers get PRERENDERED pages (the nginx `$is_bot` map is anyplot's verbatim — change both files in the same breath; `app/src/lib/seo/prerender.ts` → committed `app/prerender/`, served by the API's `/seo-proxy`, guarded daily by `bot-serving-check.yml`); read before touching `robots.txt`/`llms.txt`/`nginx.conf` or answering a crawler question
+- `docs/proposals/statistik-seite.md` — the public page `/statistik`, the `/stats/*` reads and the machine-read log lines behind them. The `AI_AGENTS` table (`api/analytics.py`) is anyplot's and is repeated as `$machine_who` in `app/nginx.conf` — change all three in the same breath, no test sees the anyplot side; the BigQuery views in `api/telemetry/views/` are applied by the owner by hand, never by a deploy. Read before touching any of these
 - `docs/concepts/design-system.md` — the binding build spec for the public UI: colour tokens, the 19px type ladder (variants + Playfair-600 heading rule), the PageContainer width system (760/1152/1280) + Prose ~66-char reading measure, the surface rule (identity = paper, work surfaces white), navigation/IA (three areas + hubs), component inventory. Read before any public-page styling; pairs with `style-guide.md` (rationale/history).
 - `docs/schriftkunde/` — source-backed script facts (lineature, Schräglage convention 90°=upright, nib types, per-script data incl. the measured Loth-1866 slant ~50° vs. 60–70° for Kurrent um 1900)
 
@@ -703,10 +739,10 @@ Hard rules:
   authored ductus templates, Laufformen and occurrence statistics — the DB
   contents — are reserved outside the MIT grant (README "License").
   Technically enforced: bench fixtures stay gitignored, harvest artefacts
-  are never committed, the raw single-template API GET is admin-gated; the
-  public `/write` payloads are deliberate product surface under the README
-  reservation + crawler policy. A public dataset only ever happens as a
-  deliberate goal-7 release. See quellen-und-rechte.md §5.
+  are never committed, every API read that carries that data is
+  admin-gated; the public `/write` payloads are deliberate product surface
+  under the README reservation + crawler policy. A public dataset only ever
+  happens as a deliberate goal-7 release. See quellen-und-rechte.md §5.
 - Variant 0 (`v0-loth-1866`) is the canonical geometry baseline for first
   tests. The ductus prior is *the author's own contribution layered over*
   this PD geometry — Loth supplies shapes, not stroke order.
@@ -724,14 +760,14 @@ it.
 - **Pipeline:** numpy, scipy, scikit-image, Pillow.
 - **Frontend:** React 19, TypeScript 6, Vite 8 (with SWC plugin), MUI 9,
   React Router 7, npm.
-- **Planned additions (post-MVP):** `react-helmet-async` (SEO),
-  `react-i18next` (DE/EN), WeasyPrint (PDF), httpx (Transkribus client),
-  optionally TrOCR via HuggingFace Transformers for self-hosted HTR.
+- **Planned additions (post-MVP):** `react-i18next` (DE/EN), WeasyPrint
+  (PDF), a Transkribus client (on httpx, already a dependency), optionally
+  TrOCR via HuggingFace Transformers for self-hosted HTR. The SEO meta tags
+  need no package: `app/src/hooks/usePageMeta.ts` sets them.
 - **Linting/Testing:** ruff (Python) is configured and CI-gated. The SPA
   has a flat ESLint config (`app/eslint.config.js`: JS + typescript-eslint
-  recommended + react-hooks); `npm run lint`, `npm run test` (Vitest —
-  the shaping-twin fixture test) and the type-check (`tsc` via
-  `npm run build`) all run in CI.
+  recommended + react-hooks); `npm run lint`, `npm run test` (Vitest) and
+  the type-check (`tsc` via `npm run build`) all run in CI.
 
 ---
 
@@ -764,13 +800,14 @@ Cloud Build trigger per service, deploying from `main`.
 
 CI runs on every PR via `.github/workflows/ci.yml`: a backend job
 (ruff lint + `ruff format --check` + pytest with Codecov upload), a
-frontend job (`npm run lint`, then `npm run test` — the Vitest
-shaping-twin fixture run — then `npm run build`, i.e. ESLint + Vitest +
-`tsc && vite build`), and a migrations job (`alembic upgrade head` +
-`alembic check` + a downgrade/upgrade roundtrip against a throwaway
-Postgres 16 service, so a broken or drifting revision never reaches the
-shared Cloud SQL instance). There are no anyplot-style spec-create /
-impl-generate pipelines. Conventions:
+frontend job (`npm run lint`, `npm run test` with Codecov upload, then
+`npm run build`, i.e. ESLint + Vitest + `tsc && vite build`), a
+migrations job (`alembic upgrade head` + `alembic check` + a
+downgrade/upgrade roundtrip against a throwaway Postgres 16 service, so a
+broken or drifting revision never reaches the shared Cloud SQL instance),
+the changelog gate, two docs gates (commands under "Verification before a
+PR") and a build-and-smoke job for each container image. There are no
+anyplot-style spec-create / impl-generate pipelines. Conventions:
 
 - **Issues** are welcome for design discussion (pre-MVP this is the main
   contribution channel — see `docs/contributing.md`).
@@ -793,11 +830,11 @@ impl-generate pipelines. Conventions:
   count), at most two lines each (bold title, one clause, PR reference),
   intro line + compare link.
 - **Codecov:** the bot comments the patch coverage on every PR (backend
-  only). Treat it like a reviewer, not a hard gate: uncovered NEW logic
-  that a unit test can reach cheaply gets a test in the same PR
-  (prefer extracting a pure core from DB/async wrappers); lines only a
-  live DB/HTTP flow exercises are covered by the API verification
-  sweep instead.
+  and frontend, one flag each). Treat it like a reviewer, not a hard
+  gate: uncovered NEW logic that a unit test can reach cheaply gets a test
+  in the same PR (prefer extracting a pure core from DB/async wrappers);
+  lines only a live DB/HTTP flow exercises are covered by the API
+  verification sweep instead.
 - **Pre-commit hooks:** configured since PR #204
   (`.pre-commit-config.yaml`) — a local ruff `check` + `format` gate that
   runs THROUGH uv, so the version is always the one `uv.lock` pins.
@@ -834,15 +871,19 @@ impl-generate pipelines. Conventions:
 Run the local CI equivalents first — `uv run --extra test pytest`,
 `uv run --extra dev ruff check .`, `uv run --extra dev ruff format --check
 .`, plus `npm run lint`, `npm run test` and `npm run build` in `app/` when
-the frontend changed. The pipeline should never fail on tests or lint.
+the frontend changed, plus `uv run --no-project python -m tools.docs_budget
+check` and `uv run --no-project python -m tools.docs_register check` on every
+PR: CI runs both whatever the diff touches, and a renamed or deleted file that
+a doc links to fails the first without any Markdown change. The pipeline
+should never fail on tests or lint.
 
-The maintainer's Claude Code sessions encode the same gates as verified
-skills under `.claude/skills/`, routed by what the diff touches. Copilot
-cannot invoke them, but the gate each one stands for still applies:
+The same gates exist as verified skills under `.claude/skills/`, routed by
+what the diff touches. Where a skill is not loaded, the gate it stands for
+still applies:
 
-| Diff touches | Skill (Claude Code) — the gate it stands for |
+| Diff touches | Skill — the gate it stands for |
 |---|---|
-| `app/` | `/verify-frontend` — drive the touched flows, console/network clean, desktop AND mobile viewport |
+| `app/` | `/verify-frontend` — drive the touched flows, console/network clean, at 1440×900, 1024×768 (the author's tablet) and 390×844 |
 | `api/` | `/verify-api` — read sweep + 401 probe; never authorized writes |
 | `core/`, `tests/` | `/verify-core` — pytest + ruff + a direct pipeline smoke |
 | `alembic/` | `/verify-migrations` — the full chain against a throwaway Postgres BEFORE the shared DB sees a revision |
@@ -858,7 +899,9 @@ cannot invoke them, but the gate each one stands for still applies:
 | session retros | `/optimize-skills` — recurring friction folded back into the skills |
 
 Known gaps without a loop: admin write flows against the LIVE DB (the HTTP
-suites cover them on SQLite; a live write would mutate shared data).
+suites cover them on SQLite; a browser run of one goes to the throwaway
+stack, `/verify-frontend` §1b, because a live write would mutate shared
+data).
 
 ---
 
@@ -866,8 +909,9 @@ suites cover them on SQLite; a live write would mutate shared data).
 
 Before completing any task:
 
-1. Code conforms to the language conventions above (English identifiers
-   and comments, no exceptions).
+1. Code conforms to the language conventions above (docstrings and
+   comments English, no exceptions; identifiers English except a German
+   Fachbegriff with no established English term, `sprachregelung.md` §5).
 2. Type hints / TS types are included for all new functions and
    components.
 3. New decisions that contradict an existing doc are documented either as

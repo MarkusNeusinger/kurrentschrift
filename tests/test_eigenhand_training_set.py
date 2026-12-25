@@ -302,15 +302,18 @@ class TestRueckhaltRecord:
         assert tool.archived_holdout(HAND, str(archive))[1] == newer
 
     def test_a_first_draw_that_cannot_look_at_the_archive_is_refused(self, tmp_path, monkeypatch):
-        # The near miss of 2026-09-24: a stale data root, no archive in the
-        # shell's environment (the tools do not read .env) — and the old guard
-        # read „could not look" as „no draw filed" and let a second split through.
+        # The case found on 2026-09-24: a stale data root and no archive named
+        # anywhere, neither in the shell nor in this checkout's .env — the old
+        # guard read „could not look" as „no draw filed" and let a second split
+        # through.
         monkeypatch.setattr(tool, "load_plan", lambda *_a: SMALL_PLAN)
         _kartei(tmp_path, monkeypatch)
 
         with pytest.raises(SystemExit) as exc:
             tool.main(["--hand", HAND, "--draw", "key-a", "--date", TODAY])
         assert "no archive" in str(exc.value) and "KURRENTSCHRIFT_ARCHIVE" in str(exc.value)
+        # Both ways to name it are offered; the message once denied the second.
+        assert "exported in the shell or in this checkout's .env" in str(exc.value)
 
         with pytest.raises(SystemExit) as exc:
             tool.main(["--hand", HAND, "--draw", "key-a", "--date", TODAY, "--archive", str(tmp_path / "nirgends")])

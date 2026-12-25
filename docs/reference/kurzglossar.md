@@ -1,27 +1,42 @@
 # Kurzglossar — die Begriffe, die im Code stehen
 
-> **Status (2026-09-24): lebend.** Die Kurzfassung von
-> [`glossar.md`](glossar.md) für den Einstieg in eine Sitzung: **123
-> Einträge**, je ein bis zwei Sätze, jeder mit dem Sprung in seinen
-> Themenblock des vollen Glossars.
+> **Status (2026-12-10): lebend.** Die Kurzfassung von
+> [`glossar.md`](glossar.md) für den Einstieg in eine Sitzung: **124
+> Einträge**, gedacht als je ein bis zwei Sätze, jeder mit dem Sprung in
+> seinen Themenblock des vollen Glossars. Zwischen dem letzten Commit vom
+> 2026-09-25 und dem Nachlesen am 2026-12-10 haben sich im Repo nur zwei
+> Abhängigkeiten bewegt (#666, #667).
 > **Was gilt:** Nachzieh-Anlass ist der Begriff selbst — er wandert
 > hierher, sobald er die Zwei-von-drei-Schwelle unten erreicht und in
 > keine der drei Ausschluss-Klassen fällt, und wieder heraus, sobald er
 > unter die Schwelle fällt; eine PR, die einen Begriff in Code oder
 > Agenten-Datei bringt, nimmt ihn im selben Zug mit auf.
 > **Was offen ist:** Die Zählung aus Schritt 1 stammt aus EINEM Lauf über
-> die damals letzten 40 gemergten PRs und wird nicht laufend wiederholt —
-> der Bestand wächst seither je PR, die Liste ist also aktuell, ihre
-> Rangfolge nicht. Seit dem Eintrag „Arbeitsliste" liegt die Datei über
-> 10 000 Token, ab denen sie diesen Block schuldet — der nächste Zuwachs
-> lebt davon, dass auch wieder ein Begriff unter die Schwelle fällt.
+> die damals letzten 40 gemergten PRs (nach beiden Schritten 77 Einträge)
+> und wird nicht laufend wiederholt. Am 2026-12-10 reichten die letzten 40
+> von #623 bis #667, und eine Stichprobe darüber findet die Auswahl in
+> beiden Richtungen verschoben: Mindestens neun Einträge der Mess-Kampagne
+> kommen nur noch im Code vor (t-Brücke, Tinten-Klammer,
+> Unstetigkeits-Preis, Saat-Form · Saat-Rampe, Zwei-Züge-Modell,
+> Binnenflächen-Bedingung, Saat-Korrespondenz, Kringel-Landmarke,
+> Schleifenbereich · Schleifen-Registrierung), und über der Schwelle
+> fehlen mindestens „Fehlerschicht" (`apiErrorText`) und „Fassung".
+> Gestrichen oder aufgenommen wurde dabei nichts — offen ist ein neuer
+> Lauf beider Schritte. Über 10 000 Token, ab denen die Datei diesen Block
+> schuldet, liegt sie seit 2026-09-19: am Vortag waren es 97 Einträge und
+> rund 9 500 Token, am 2026-12-10 waren es 122 (seither kamen
+> „Fußzeilen-Lift“ und „tail_adapt“ dazu) und rund 14 000 — kein Eintrag ging,
+> und die 25 neuen sind im Median doppelt so lang wie die älteren (164
+> gegen 82 Token). Der nächste Zuwachs lebt weiter davon, dass auch wieder
+> ein Begriff unter die Schwelle fällt.
 > **Wo das Detail steht:** Nachschlage-Instanz bleibt
 > [`glossar.md`](glossar.md) samt alphabetischem Schnellindex; hier steht
 > **nichts**, was dort nicht ausführlicher stünde. Wie die Auswahl
 > entstand, sagen die beiden Schritte unter dieser Zeile.
 
 **Warum es diese Datei gibt.** `glossar.md` trägt über 300 Einträge und
-kostet rund 56 000 Token — mehr als die Hälfte der Pflichtlektüre. Wer
+kostete am 2026-09-04 rund 56 000 Token — mehr als die Hälfte der
+damaligen Pflichtlektüre; heute sind es gut 100 000. Wer
 eine Sitzung beginnt, braucht aber nicht das Vokabular des ganzen
 Projekts, sondern die Wörter, die ihm in der nächsten halben Stunde
 begegnen: in einem Modulkommentar, in einer Auftragszeile, in einer
@@ -367,6 +382,12 @@ isolierten Tafelzelle. Im verbundenen Wort existieren sie **nicht**; wer
 über sie hinweg verbindet, baut ein „Shelf“ ins Wortbild.
 → [§3](glossar.md#3-mess--und-fit-vokabular)
 
+**tail_adapt · head_adapt · gemessene Kopplungshöhe** — was ein Übergang mit
+den Buchstaben macht: wie viel Bogenlänge die echte Feder am Ende von A und
+am Anfang von B umformt, und auf welcher Höhe sie A verlässt und B erreicht
+(`real_*`). `target_*` ist das Strichende im Fit, nicht immer die Kopplung.
+→ [§3](glossar.md#3-mess--und-fit-vokabular)
+
 **Bézier-Handle-Floor** — die Untergrenze 0,05 xh der Bézier-Griffe im
 Verbinder-Generator. Bei fast aufeinandersitzenden Buchstaben überschreibt
 sie den Entwurfswert, und die Kubik kehrt um.
@@ -460,8 +481,8 @@ menschliche-bewertung.md §4
 
 **Wurzel-Digest** *(`root_digest`)* — SHA-256 über die sortierte Liste
 aus (Pfad, Größe, Byte-Hash) aller Dateien einer Fixture-Wurzel: man sieht
-einer Kennzahl an, worauf sie gemessen wurde. Jeder Messeinstieg druckt
-`root:`/`digest=`, `--expect-root <Präfix>` bricht vor dem Messen ab.
+einer Kennzahl an, worauf sie gemessen wurde. Wordbench und Spur-Werkzeuge
+drucken `root:`/`digest=`, `--expect-root <Präfix>` bricht vor dem Messen ab.
 → [§4](glossar.md#4-metriken-und-benchmarks)
 
 **glyphbench · wordbench · tracebench · pairlab · chainbench ·
@@ -471,9 +492,11 @@ nach `temp/`, `--extra viz`). Keins schreibt je in die DB.
 → [§4](glossar.md#4-metriken-und-benchmarks) · werkzeuge.md
 
 **Duell-Namen** — die lesbaren Verfahrensnamen der Tracing-Routen:
-**Kette** (Kettenfit mit Struktur-Wächter, seit v5 der Default) ·
-**Lotse** · **InkSight** · **Nullprobe** (die prior-freie Kontrolle,
-technisch Route G). → [§4](glossar.md#4-metriken-und-benchmarks)
+**Tintenpfad** (die Strang-Dekodierung, seit A45 der Standard-Folger) ·
+**Kette** (Kettenfit mit Struktur-Wächter, seit v5 der Default von
+`pairlab.follow`) · **Lotse** · **InkSight** · **Nullprobe** (die
+prior-freie Kontrolle, technisch Route G).
+→ [§4](glossar.md#4-metriken-und-benchmarks)
 
 **Verfahrensseite** — die Registerseite einer Duell-Route
 (`verfahren-kette.md` …): Steckbrief plus Versions-/Arm-Ledger mit Verdikt
@@ -487,8 +510,9 @@ sechsteiliger Fehler-Taxonomie und vorregistriertem Auswerteplan.
 → [§4](glossar.md#4-metriken-und-benchmarks) · menschliche-bewertung.md
 
 **Messjournal** — die Datei [`messjournal.md`](messjournal.md), seit
-2026-09-04 die Heimat von §14: 131 datierte Abschnitte (`sep13`), je einer
-pro Mess-Runde. Einstieg ist das **Register** im Kopf, nicht die Datei.
+2026-09-04 die Heimat von §14: 138 datierte Abschnitte (Stand 2026-12-10),
+je einer pro Mess-Runde. Einstieg ist das **Register** im Kopf, nicht die
+Datei.
 → [§5](glossar.md#5-werkbank-und-prozess)
 
 ---
@@ -729,8 +753,11 @@ Neu-Folgen desselben Kastens geht durch, solange es sie mitbringt.
 Eigenhand-Streifen BEKOMMT, nie sein Dekoder (der bleibt A45):
 Beschriftungszonen (Vorgabe seit 2026-09-24, aus mit `--no-mask-labels`),
 Plattenmaßstab (`--resample-plate`) und Saat-Registrierung
-(`--register-seed`), die beiden letzten aus. Jede Stufe muss den Plattenpfad
-stehen lassen (Platten-Wächter). `core/eigenhand/follower_input.py`.
+(`--register-seed {k,ky}`: `k` nur die x-Skala, `ky` dazu x-Höhe und
+Grundlinie), die beiden letzten aus. Jede Stufe muss den Plattenpfad
+stehen lassen (Platten-Wächter); die Saat-Registrierung läuft darum nur auf
+Bogen-Streifen (`origin` `eigenhand:`, das Stufe-3-Tor).
+`core/eigenhand/follower_input.py`.
 → [§5](glossar.md#5-werkbank-und-prozess) · messjournal.md §14 „Folger-Eingabe-Leiter `sep24`"
 
 **Span-Zuordner** — setzt die Buchstabengrenzen einer Bahn, hinter der keine
@@ -805,6 +832,13 @@ Theme in seine drei MUI-Regeln gereicht. Wer ein eigenes fokussierbares
 Element baut (ein nacktes `<button>`), nimmt `focusRingSx` daraus — nie einen
 handgeschriebenen `outline`.
 → [§5](glossar.md#5-werkbank-und-prozess) · design-system.md §9.1
+
+**Fußzeilen-Lift** *(`useFooterLift`)* — am Seitenende hebt sich die
+schwebende Rückkehr an den Seitenanfang (`BackToTop`) um die Strecke, die der
+Footer ins Bild reicht, und steht so über ihm statt auf seiner Linkzeile — bei
+jeder Breite. Dass nichts Schwebendes ein Ziel verdeckt, prüft
+`npm run touch-targets` in einem zweiten Durchgang am Seitenende.
+→ [§5](glossar.md#5-werkbank-und-prozess) · design-system.md §7, §9.3
 
 ---
 

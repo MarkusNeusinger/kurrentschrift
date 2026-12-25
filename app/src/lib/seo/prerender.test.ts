@@ -32,6 +32,10 @@ import {
   escapeHtml,
   KENNWERTE_LEGEND,
   kennwerte,
+  LEGACY_OG_IMAGE,
+  OG_PAGES,
+  type OgPage,
+  ogImageFor,
   ORIGIN,
   PAGES,
   PRERENDER_MARKER,
@@ -49,6 +53,8 @@ const appDir = fileURLToPath(new URL('../../../', import.meta.url));
 const sitemap = readFileSync(join(appDir, 'public/sitemap.xml'), 'utf8');
 const rendered = renderAll(sitemap);
 const publicRoutes = Object.values(paths).filter((v): v is string => typeof v === 'string');
+const noindexRoutes = new Set(PAGES.filter((s) => s.route !== null && s.noindex).map((s) => s.route));
+const indexedRoutes = publicRoutes.filter((r) => !noindexRoutes.has(r));
 
 function leaves(node: unknown, path: string, out: Array<{ path: string; value: string }>) {
   if (typeof node === 'string') {
@@ -106,22 +112,60 @@ describe('crawler prerender', () => {
       expect(html.startsWith(PRERENDER_MARKER), spec.file).toBe(true);
       expect(html).toContain(`<title>${escapeHtml(spec.title)}</title>`);
       expect(html).toContain(`<meta name="description" content="${escapeHtml(spec.description)}">`);
-      if (spec.route === null) {
+      if (spec.route === null || spec.noindex) {
+        // The 404 and the noindex pages (/statistik) declare no canonical.
         expect(html).toContain('<meta name="robots" content="noindex,follow">');
         expect(html).not.toContain('rel="canonical"');
+        expect(html).not.toContain('Kanonische Fassung');
       } else {
         const url = spec.route === '/' ? `${ORIGIN}/` : `${ORIGIN}${spec.route}`;
         expect(html).toContain(`<link rel="canonical" href="${url}">`);
         expect(html).toContain(`<meta property="og:url" content="${url}">`);
         expect(html).not.toContain('noindex');
       }
-      for (const route of publicRoutes.filter((r) => r !== '/')) {
+      // The noindex pages are not part of the crawler nav: /statistik is
+      // reached from the Impressum's counting paragraph, as in the SPA, where
+      // only the footer and that sentence link it (statistik-seite.md §7).
+      for (const route of indexedRoutes.filter((r) => r !== '/')) {
         expect(html, `${spec.file} nav lacks ${route}`).toContain(`href="${ORIGIN}${route}"`);
       }
       expect(html).toContain('ai-train=yes');
       expect(html).toContain('gesondert vorbehalten');
       expect(html).toContain('<html lang="de">');
     }
+  });
+
+  it('keeps /statistik low-key: noindex, reached from the Impressum, whose anchors match the SPA', () => {
+    // statistik-seite.md §7 + §8.2: no nav entry, no canonical; the Impressum's
+    // counting sentence links the page, and the two paragraphs the tiles jump
+    // to carry the same ids as ImpressumView.
+    const spec = PAGES.find((s) => s.route === paths.statistik)!;
+    expect(spec.noindex).toBe(true);
+    const imprint = rendered.get('impressum.html')!;
+    expect(imprint).toContain(`href="${ORIGIN}${paths.statistik}"`);
+    expect(imprint).toContain('<p id="zaehlung">');
+    expect(imprint).toContain('<p id="geteilte-links">');
+    expect(rendered.get('index.html')).not.toContain(`href="${ORIGIN}${paths.statistik}"`);
+  });
+
+  it('previews every keyed page with its own counted card on the API host, the rest with the legacy card', () => {
+    // The key table itself is pinned against api/shared_links.py by
+    // tests/test_shared_links.py; this checks the head actually uses it.
+    const keyed = new Set<string>(Object.values(OG_PAGES));
+    for (const spec of PAGES) {
+      const html = rendered.get(spec.file)!;
+      const key = (Object.keys(OG_PAGES) as OgPage[]).find((k) => OG_PAGES[k] === spec.route);
+      const image = key ? `${PUBLIC_API}/og/${key}.png` : `${ORIGIN}/og.png`;
+      expect(key !== undefined, `${spec.file}: keyed`).toBe(spec.route !== null && keyed.has(spec.route));
+      expect(html, spec.file).toContain(`<meta property="og:image" content="${image}">`);
+      expect(html, spec.file).toContain(`<meta name="twitter:image" content="${image}">`);
+    }
+    // Only the Impressum and the 404 stay on the uncounted apex card — the
+    // counter's key list leaves them out on purpose (statistik-seite.md §5).
+    expect(PAGES.filter((s) => ogImageFor(s.route) === LEGACY_OG_IMAGE).map((s) => s.file)).toEqual([
+      'impressum.html',
+      '404.html',
+    ]);
   });
 
   it('restates the API host and public source the SPA uses', () => {
@@ -188,7 +232,8 @@ describe('crawler prerender', () => {
   });
 
   it('calls a <lastmod> stale only when the rendered page is newer', () => {
-    const routed = PAGES.filter((p) => p.route !== null);
+    // The pages with a <loc>: neither the 404 nor a noindex page has one.
+    const routed = PAGES.filter((p) => p.route !== null && !p.noindex);
     const clean = { sitemapXml: sitemap, dirty: new Set<string>(), today: '2026-09-03' };
     // The committed state: every date sits at or above its file's own history.
     expect(staleLastmods(PAGES, { ...clean, newestCommit: () => '2000-01-01' })).toEqual([]);
@@ -224,7 +269,7 @@ describe('crawler prerender', () => {
     // Without history (a shallow clone, an unpacked tarball) the guard keeps
     // only the working-tree half instead of raising ten false alarms.
     expect(staleLastmods(PAGES, { ...clean, newestCommit: () => null })).toEqual([]);
-    // The 404 has no <loc>, so it can never be reported.
+    // The 404 and /statistik have no <loc>, so they can never be reported.
     expect(staleLastmods(PAGES, { ...clean, newestCommit: () => '2099-01-01' }).map((s) => s.route)).toEqual(
       routed.map((p) => p.route),
     );

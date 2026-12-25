@@ -212,6 +212,55 @@ def test_mean_stats_pools_the_worse_letter_fit_residual():
     assert "resid" not in aggregate_pair_instances([_row([0.4, 0.0])])[0][("n", "e")]["mean_stats"]
 
 
+def test_mean_stats_pools_the_coupling_as_median_with_its_own_count():
+    """Issue #274: heights 0.2 / 0.3 / 0.7 → median 0.3, deviations
+    0.1 / 0.0 / 0.4 → MAD 0.1. The fourth row shows no ink between the letters,
+    so it carries no height — and `n` says 3 while the group counts 4."""
+    rows = [
+        _row([0.4, 0.0], measurements={"fit_ok": True, "tail_adapt": 0.0, "real_depart_y": 0.2}),
+        _row([0.5, 0.0], measurements={"fit_ok": True, "tail_adapt": 0.0, "real_depart_y": 0.7}),
+        _row([0.6, 0.0], measurements={"fit_ok": True, "tail_adapt": 0.4, "real_depart_y": 0.3}),
+        _row([0.6, 0.0], measurements={"fit_ok": True, "tail_adapt": 0.0}),
+    ]
+    aggregate = aggregate_pair_instances(rows)[0][("n", "e")]
+    assert aggregate["n_instances"] == 4
+    stats = aggregate["mean_stats"]
+    assert stats["real_depart_y"] == {"median": 0.3, "mad": 0.1, "n": 3}
+    # A measured 0 is a value (the pen kept the letter's shape), not a gap.
+    assert stats["tail_adapt"] == {"median": 0.0, "mad": 0.0, "n": 4}
+    # What no row measured is left out rather than claimed as 0.
+    assert "real_arrive_y" not in stats and "head_adapt" not in stats
+
+
+def test_coupling_heights_off_a_ductus_fit_need_that_letters_converged_trace():
+    """Each `target_*` height hangs on ONE letter's trace: a failed neighbour
+    must not cost the pair its good side, and a failed own trace vouches for
+    nothing. The ink heights ask no trace at all."""
+    height = {"target_exit_y": 0.5, "target_entry_y": 0.6, "real_arrive_y": 0.55}
+    rows = [
+        _row(
+            [0.4, 0.0], measurements={"fit_ok": True, **height, "a_trace_converged": True, "b_trace_converged": False}
+        ),
+        _row([0.5, 0.0], measurements={"fit_ok": True, **height, "a_trace_converged": False}),
+    ]
+    stats = aggregate_pair_instances(rows)[0][("n", "e")]["mean_stats"]
+    assert stats["target_exit_y"] == {"median": 0.5, "mad": 0.0, "n": 1}
+    assert "target_entry_y" not in stats
+    assert stats["real_arrive_y"]["n"] == 2
+
+
+def test_coupling_stats_ignore_a_bool_and_a_failed_dissection():
+    """`True` is an int in Python, and a `fit_ok: false` row never reaches the
+    group — neither may shift a median."""
+    rows = [
+        _row([0.4, 0.0], measurements={"fit_ok": True, "head_adapt": 0.2}),
+        _row([0.5, 0.0], measurements={"fit_ok": True, "head_adapt": True}),
+        _row([0.6, 0.0], measurements={"fit_ok": False, "head_adapt": 1.2}),
+    ]
+    stats = aggregate_pair_instances(rows)[0][("n", "e")]["mean_stats"]
+    assert stats["head_adapt"] == {"median": 0.2, "mad": 0.0, "n": 1}
+
+
 def test_mean_stats_omits_missing_inputs_instead_of_writing_nulls():
     rows = [{**_row([0.4, 0.0]), "kind": None, "specimen_id": None} for _ in range(2)]
     assert aggregate_pair_instances(rows)[0][("n", "e")]["mean_stats"] == {}

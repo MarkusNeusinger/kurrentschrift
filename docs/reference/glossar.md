@@ -1,8 +1,12 @@
 # Glossar — Fachbegriffe und Repo-Redewendungen
 
-> **Status (2026-09-04): lebend.** Nachschlagewerk über die Begriffe, die
-> in `docs/`, in Issues/PRs und in der Admin-Oberfläche vorkommen — über
-> 300 Einträge, rund 57 000 Token.
+> **Status (2026-12-10): lebend.** Nachschlagewerk über die Begriffe, die
+> in `docs/`, in Issues/PRs und in der Admin-Oberfläche vorkommen — rund
+> 380 Einträge (knapp 470 Begriffe im Schnellindex), rund 107 000 Token.
+> Am 2026-12-10 gegen den Baum nachgelesen: die Pfad-, Konstanten- und
+> Routen-Anker lösen auf (ausgenommen Arbeitsnamen geplanter Einträge und
+> gitignorte Laufzeit-Wurzeln); seit dem 2026-09-25 ruhte der Code bis auf
+> Abhängigkeits-Updates.
 >
 > **Diese Datei liest man nicht am Stück.** Sie ist die
 > **Nachschlage-Instanz**: Einstieg ist der alphabetische
@@ -12,13 +16,19 @@
 > Werkbank & Prozess · **§6** Extern/Forschung · **§7** Öffentliche
 > Seiten). Für den Einstieg in eine Sitzung steht seit 2026-09-04 die
 > Kurzfassung [`kurzglossar.md`](kurzglossar.md) auf der Pflichtlektüre —
-> 98 Einträge, je ein bis zwei Sätze, jeder mit dem Sprung hierher; sie
+> Kurzeinträge, je ein bis zwei Sätze, jeder mit dem Sprung hierher; sie
 > ersetzt dieses Glossar nicht, sie ersetzt nur das Am-Stück-Lesen.
 >
 > **Was ein Eintrag verspricht.** Einen allgemeinverständlichen Teil ohne
 > Vorkenntnisse und, wo es etwas zu verankern gibt, den Modul-, Formel-
 > oder Konstantennamen zum Weitergraben. Kein API-Verzeichnis: aufgenommen
 > ist, was ein Leser in Prosa, Issue oder UI antrifft.
+>
+> **Was offen ist:** Ein Eintrag mit „(geplant)“ benennt einen Plan, keinen
+> Code — gesammelt vor allem im Unterblock
+> [Admin-Redesign](#admin-redesign-geplant-2026-09-17) von §5 (die Pläne
+> `admin-redesign.md` und `freigabe-maschine.md`); die Marke fällt in dem
+> PR, der den Begriff in Code bringt.
 >
 > **Nachzieh-Pflicht: jedes Doc und jeder PR, der einen neuen Fachbegriff
 > oder eine neue Kennzahl prägt, legt im selben Zug einen Eintrag hier an**
@@ -58,29 +68,29 @@ Die Ziffer nennt den Themenblock unten: **§1** Schrift & Paläografie ·
 **§6** Extern/Forschung · **§7** Öffentliche Seiten.
 
 - **A** — `add_header`-Vererbungsfalle §2 · Alltagswelle (Eigenhand) §5 · Anker · Sample · Schritt §4 · Abdeckungsmatrix §4 · abgeschnittener Anstrich §4 · Absetzen §1 · Absprung (Lotse) §4 · Arm-Datei (humanbench) §4 · Abstandsprofil (Werkbank) §5 · Abzugs-Linse §5 · Abzugsstelle §5 · Abzugs-Token §5 · Aggregat §2 · AIoU §6 · Allograph §1 · Analysis-by-Synthesis §2 · Änderungsprotokoll der Applies (→ Laufform-Stand) §5 · Anker §2 · Anker im leeren Papier §4 · Anheftung (Eigenhand) §5 · Anstrich/Auslauf §1 · Apex-Übergabe (`apex_handover`) §2 · Apply-Guard (Eigner-Regel) §2 · Arbeitslinie (→ Laufform-Stand) §5 · Arbeitsliste §5 · Auftragskorb §5 · Auftragskorb-Protokoll §5 · Ausbau-Quote (→ Bestandsbericht) §5 · Ausgangsschrift §1 · Auslieferung (→ Auslieferungs-Zeiger) §5 · Auslieferungs-Nummer (→ Auslieferungs-Zeiger) §5 · Auslieferungs-Zeiger (geplant) §5 · Ausreißer §4 · Austritts-Trim (`exit_trim`) §2 · authored-Span (→ Span-Herkunft) §5
-- **B** — Bahn §5 · Bahn-Archivkette §5 · Bahn-Arm (humanbench) §4 · Bahn-Deckung (geplant) §5 · Bahn-Marke §5 · Bahn-Unstetigkeit (vorregistriert) §4 · Band-Basis (→ Varianten-Band) §5 · Band-Regel (→ Varianten-Band) §5 · Bandzugfeder §1 · Bbox §2 · Beleg (Eigenhand) §5 · Belegleiste (geplant) §5 · bench_loss §4 · Bereich daneben §4 · Berührung (Struktur-Zähler) §4 · Beschriftungszonen (→ Eingabestufen) §5 · Bestandsbericht §5 · Bestätigung A/B (→ Referenzsatz) §4 · Bewertungsdurchgang §4 · Bézier-Handle-Floor §3 · Biasing §6 · Bibliothekseinheit §2 · bindend §5 · Binnenflächen-Bedingung §3 · blinde Wiederholung §4 · Bogen (Eigenhand) §5 · Bogen-Kappe §4 · bogengleich §3 · Bot-Site (`bot_fetch`) §2 · Bowl-Exit-Tuck §2 · Buchstabengrenzen einer Bahn §5
-- **C** — CER §6 · Chamfer-Distanz §4 · Changelog-Fragment §5 · Chart §2 · Chart-Saat §4 · Chor (geplant) §4 · Chronik (tracebench) §4 · Cusp-Connector §3
+- **B** — Bahn §5 · Bahn-Archivkette §5 · Bahn-Arm (humanbench) §4 · Bahn-Deckung (geplant) §5 · Bahn-Marke §5 · Bahn-Unstetigkeit (vorregistriert) §4 · Band-Basis (→ Varianten-Band) §5 · Band-Regel (→ Varianten-Band) §5 · Bandzugfeder §1 · Bbox §2 · Beleg (Eigenhand) §5 · Belegleiste (geplant) §5 · bench_loss §4 · Bereich daneben §4 · Berührung (Struktur-Zähler) §4 · Beschriftungszonen (→ Eingabestufen) §5 · Bestandsbericht §5 · Bestätigung A/B (→ Referenzsatz) §4 · Bewertungsdurchgang §4 · Bézier-Handle-Floor §3 · Biasing §6 · Bibliothekseinheit §2 · bindend §5 · Binnenflächen-Bedingung §3 · blinde Wiederholung §4 · Body-Grenze (`body_limit`) §2 · Bogen (Eigenhand) §5 · Bogen-Kappe §4 · bogengleich §3 · Bot-Site (`bot_fetch`, abgelöst) §2 · Bowl-Exit-Tuck §2 · Buchstabengrenzen einer Bahn §5
+- **C** — CER §6 · Chamfer-Distanz §4 · Changelog-Fragment §5 · Chart §2 · Chart-Saat §4 · Chor (geplant) §4 · Chronik (tracebench) §4 · Cloudflare-Urteil §2 · Cusp-Connector §3
 - **D** — dconn §4 · Deckung §3 · Deckungslücke §3 · Doppel-X-Duplikat §4 · Doppelstrich-Evidenz (→ Strang-Dekodierung) §3 · Drei Rollen (Tafel · Platte · Eigenhand) §2 · Duell-Ansicht §4 · Duell-Namen §4 · degenerierte Solves §3 · Degeneriewächter §3 · d_end (verworfen) §4 · Dice §4 · Dissektion §2 · doff §4 · dspan §4 · DTW §6 · dtw_xh §4 · Duktus §1 · Duktus-Prior §1 · Durchstoß-Kriterium §4
-- **E** — Ebenen-Token §5 · Echtheitsfrage §4 · Ecke statt Bogen (→ Strang-Dekodierung) §3 · EDT §3 · Eigenhand-Buchführung §5 · Eigenhand-Erfassung §5 · Eigner-Regel (→ Apply-Guard) §2 · Eingabestufen (Streifen-Folger) §5 · Einrichtungs-Wizard §5 · Endblende (Laufform) §2 · Entdrillung §4 · Entwurfsnetz des Wizards §5 · Ernte §2 · Ernte-Fixpunkt §4 · Erstbeleg-Quote (→ Bestandsbericht) §5 · extrapoliertes Landmark-Ziel §3
-- **F** — Fassung (Eigenhand) §5 · Fleckenmaske §5 · Feder-Entfaltung §3 · Formglätte §3 · Federprobe §7 · Federtypen §1 · Federwinkel §1 · Fehler-Taxonomie §4 · Fehlerschicht (`apiErrorText`) §5 · Feinschliff (geplant) §4 · Fenster-Versatz §4 · FID §6 · Fokusring (`focusRing`) §5 · Fixture-Wurzel §4 · Folger-Schalter der Ernte (`--follower`) §4 · Form-Abstand (Laufform) §2 · Frame-Gate (`frame_stale`) §4 · Freigabe-Maschine (geplant) §5 · Fremdtinte §3 · Frozen-Reference-Regel §4 · Fuge §1 · Fußwende §2
-- **G** — Gate-Status (geplant) §5 · Gauß-Verschiebung §3 · G1-/G2-Stetigkeit §6 · gefüllte Ringe §4 · gen_chamfer §4 · grid_step_crop_px §4 · Gewackel §4 · Girlande §2 · Glätte-Sensor §2 · Gleichzug §1 · Gleichzug-Audit §4 · glyph_key §2 · Gradientenzerlegung §4 · Grauwert-Stopp (→ Strang-Dekodierung) §3 · Grundstrich/Haarstrich §1 · Grundtafel §7 · Grundwortschatz (Eigenhand) §5 · gut (`G`) §4 · Gute-Fortsetzung §4
+- **E** — Ebenen-Token §5 · Echtheitsfrage §4 · Ecke statt Bogen (→ Strang-Dekodierung) §3 · EDT §3 · Eigenhand-Buchführung §5 · Eigenhand-Erfassung §5 · Eigner-Regel (→ Apply-Guard) §2 · Eingabestufen (Streifen-Folger) §5 · Einrichtungs-Wizard §5 · Endblende (Laufform) §2 · Engagierter Besuch §2 · Entdrillung §4 · Entwurfsnetz des Wizards §5 · Ernte §2 · Ernte-Fixpunkt §4 · Erstbeleg-Quote (→ Bestandsbericht) §5 · extrapoliertes Landmark-Ziel §3
+- **F** — Fassung (Eigenhand) §5 · Fleckenmaske §5 · Feder-Entfaltung §3 · Formglätte §3 · Federprobe §7 · Federtypen §1 · Federwinkel §1 · Fehler-Taxonomie §4 · Fehlerschicht (`apiErrorText`) §5 · Feinschliff §4 · Fenster-Versatz §4 · FID §6 · Fokusring (`focusRing`) §5 · Fixture-Wurzel §4 · Folger-Schalter der Ernte (`--follower`) §4 · Form-Abstand (Laufform) §2 · Frame-Gate (`frame_stale`) §4 · Freigabe-Maschine (geplant) §5 · Fremdtinte §3 · Frozen-Reference-Regel §4 · Fuge §1 · Fußwende §2 · Fußzeilen-Lift (`useFooterLift`) §5
+- **G** — Gate-Status (geplant) §5 · Gauß-Verschiebung §3 · G1-/G2-Stetigkeit §6 · gefüllte Ringe §4 · gemessene Kopplungshöhe §3 · Geteilter Link §2 · gen_chamfer §4 · grid_step_crop_px §4 · Gewackel §4 · Girlande §2 · Glätte-Sensor §2 · Gleichzug §1 · Gleichzug-Audit §4 · glyph_key §2 · Gradientenzerlegung §4 · Grauwert-Stopp (→ Strang-Dekodierung) §3 · Grundstrich/Haarstrich §1 · Grundtafel §7 · Grundwortschatz (Eigenhand) §5 · gut (`G`) §4 · Gute-Fortsetzung §4
 - **H** — H0–H5 §5 · Haken-Spitze (→ Strang-Dekodierung) §3 · Hand §2 · Hand-Stil-Kopplung §5 · Hand-Überschuss §4 · HTG §6 · HTR §6 · Huber-Kappung §3 · humanbench §4 · HWD §6
 - **I** — IndexNow §2 · Ink gap §3 · Instance §2 · Isochronie §6 · Iterationsdeckel §3
 - **J** — Junction-Pinch §4 · Junction-Verschiebung §3
 - **K** — k0-Protokoll §4 · Karten-Abdrift §4 · Karten-Soll-Vollständigkeit §4 · Kettenfit §3 · Kill-Kriterium §3 · klassenbewusste Korrespondenz §3 · Klassenregel §2 · Knick §4 · Knick am Rand §4 · komplett daneben §4 · Komposition §2 · Komposition voller Länge §2 · Konnektor §2 · Kopf-Gate (Laufform) §2 · Kopplungshöhe §1 · Kopplungs-Stub §3 · Korb-Notiz §5 · Korrespondenz-Kappe §3 · Kreuzungs-Landmarke §3 · Kreuzungsflucht §4 · Kompromisswinkel §2 · Kringel-Exit §2 · Kringel-Landmarke §4 · Kurzglossar §5 · Kurzsehne (→ Bahn-Unstetigkeit) §4 · Kurztasten-Schalter §5
 - **L** — Labs §4 · Landmarken-Auftrag §5 · Landmarken-Erkennung §5 · Landmarken-Linse §5 · Landmarken-Term §3 · Laufform §2 · Laufform-Lücke §2 · Laufform-Stand (geplant) §5 · Laufform-Topologie-Wächter §3 · Lineal-Soll-Budget §4 · Lotse (Arbeitstitel) §4 · laufform_dev_xh §4 · L-BFGS-B §6 · LDTW §6 · lebend §5 · Lese-Budget §5 · like-for-like Gate §3 · Lesart §1 · Lesart prüfen §7 · Lesart-Schlüsselversion §1 · Lese-Quiz §7 · Lesefalle §1 · Lesetafel §7 · Ligatur §1 · Lineatur §1 · loss §4
-- **M** — M1–M4 (Kettenfit-Kennzahlen) §3 · M0–M7 (MVP-Meilensteine) §5 · M4-Fit §3 · MAD §4 · Marke §4 · Marken-Claim-Trennung §3 · Marken-endständige Assembly §4 · matched arc §3 · MDN §6 · meas §4 · Messboden §4 · Messjournal §5 · Mindestbelegung (Eigenhand) §5 · Mittellinien-Öffnungsweite (`D0`) §4
-- **N** — Nachbarbindung §4 · Nachfahr-Liste §5 · Nachfahr-Stand §5 · Nachmessung (`pfad --messen`) §5 · Naht §3 · Naht-Anteil §3 · Nahtverhandlung (`seam_negotiation`) §2 · Naht-Winkel (`seam_deg`) §4 · Natürlichkeitsmetrik §4 · Nib-gekoppelte Clearance §2 · Nicht-Hover-Regel §5 · Normalen-Fit (→ Strang-Dekodierung) §3 · Nullprobe §4
+- **M** — M1–M4 (Kettenfit-Kennzahlen) §3 · M0–M7 (MVP-Meilensteine) §5 · M4-Fit §3 · MAD §4 · Marke §4 · Marken-Claim-Trennung §3 · Marken-endständige Assembly §4 · matched arc §3 · Maschinenlese-Zeile §2 · MDN §6 · meas §4 · Messboden §4 · Messjournal §5 · Mindestbelegung (Eigenhand) §5 · Mittellinien-Öffnungsweite (`D0`) §4
+- **N** — Nachbarbindung §4 · Nachfahr-Liste §5 · Nachfahr-Stand §5 · Nachmessung (`pfad --messen`) §5 · Naht §3 · Naht-Anteil §3 · Nahtverhandlung (`seam_negotiation`) §2 · Naht-Winkel (`seam_deg`) §4 · Natürlichkeitsmetrik §4 · Negative Kurz-Speicherung (→ Statistik-Cache) §2 · Nib-gekoppelte Clearance §2 · Nicht-Hover-Regel §5 · Normalen-Fit (→ Strang-Dekodierung) §3 · Nullprobe §4
 - **O** — Offen (Streifen-Kasten) §5 · Offenbacher §1 · Öffnungsweite (→ Mittellinien-Öffnungsweite) §4 · ohne Ort (Abzugs-Linse) §5 · Open-Core-Moat §2 · Origin-Geheimnis §2 · Ortsmarker §4 · Ortsprüfung §4 · Override §2
 - **P** — Paar-Aggregat §2 · Paar-Editor §5 · paariger Blindvergleich §4 · pair_loss §4 · Papier-Strecke §4 · Papier-Umkehr §4 · Passmarken §5 · Pfad-Form (`/write/word/{text}`) §2 · Pfeilhöhe (Sagitta) §3 · Plateau-Anker §4 · Platte (→ Drei Rollen) §2 · Plattenmaßstab (→ Eingabestufen) §5 · Platten-Wächter §5 · Platzierungsschranke §3 · Postkarte (Federprobe) §7 · Prerender-Pfad (Crawler) §2 · Prior-Landerichtung §2 · Priming §6 · Produktions-Init (`connector_init`) §4 · Provenance §2 · Provenienz-Stempel §4 · Prüfstein §4
 - **Q** — Quelle §2 · Query-String-Verlust (`no_query_string`) §2
-- **R** — R1–R5 §5 · Radierer §5 · Rastersuchlauf §3 · Ratsche (Ratschen-Budget) §3 · Re-Baseline §4 · Rechteck-Reparatur §5 · Referenzsatz (nachgefahren) §4 · Referenzwörter (Eigenhand) §5 · Registrierung §2 · Regel-Fix vor Override §5 · Render-Kontext §2 · Report-Only-Woche §2 · Report-Spalte §4 · reproduced §5 · Reservierungs-Veto §4 (→ Lineal-Soll-Budget) · Residualprofil §4 · Rückfahrt statt Absetzen (→ Strang-Dekodierung) §3 · resolution §5 · Restart-Klasse (`CAP_RESTART_BASES`) §2 · Retrace §1 · Retrace-Guard §3 · Retrace-Segment §4 · Rettungsweg §5 · Rohzahlen-Chip §5 · Rollen-Spalte (geplant) §5 · Rollen-Token §5 · Route G §4 · Roving-Liste §5 · Rückgabe an Autor §5 · Rückhaltemenge §4 · Rückhaltemenge (Eigenhand) §5
-- **S** — Saat-Abstand §3 · Saat-Form §3 · Saat-Korrespondenz §3 · Saat-Rampe (→ Saat-Form) §3 · Saat-Registrierung, Streifen (→ Eingabestufen) §5 · Saat-Rest (→ Saat-Abstand) §3 · Saat-Überschuss (→ Saat-Abstand) §3 · Saat-Versatz (→ Saat-Abstand) §3 · Same-Hand-Disziplin §4 · Säulenabgang (`stem_depart`) §2 · Schienen-Auslauf §3 · Schlange (Folger) §3 · Schräglage §1 · Schreib-Karte §2 · Schreibtafel §7 · Schriftgrößen-Leiter §7 · Schriftkunde (Seite) §7 · Schleifenbereich §2 · Schleifen-Registrierung §2 · Schleifen-Schluss (→ Zwei-Züge-Modell) §4 · Schleifen-Sehne §4 · Strichart-Regel §5 · Strichtrennung (`stroke_separation`, → Zwei-Züge-Modell) §4 · Schnittband §5 · Schnittmarken §5 · Schwellzug §1 · Scope-Leiste §5 · Score §4 · Segment-Attribution §4 · Sehnen-Schwelle §3 · Sektion §2 · Selbstsprung (→ Strang-Dekodierung) §3 · Shaping §2 · Sichtbarkeitsschwelle §4 · Sieb-Disziplin (→ Siebung) §5 · Siebung §5 · Sigma-Lognormal §6 · Skelett §3 · Skip-Eintrag §5 · Slant-Spalte §4 · Slot §2 · Span-Herkunft §5 · Span-Zuordner §5 · Specimen §2 · Spike-Verhältnis §4 · Spitzfeder §1 · Spitzen-Lesung (→ Strang-Dekodierung) §3 · Spline-Basis-Median §2 · Sprung-Gate (Laufform) §2 · `stage` (work_items) §5 · Stamm-Rückpass §2 · Stand (Laufform, → Laufform-Stand) §5 · Stand-Block §5 · Status-Vokabular §5 · Stehendes Setup §5 · Streifen (Eigenhand) §5 · Streifen-Editor §5 · Streifenkartei §5 · Streifenplan §5 · Stiftmarke §5 · Streifen-Befund §5 · Streifen-Pfad §5 · St-Ligatur §1 · Strang §3 · Strang-Dekodierung §3 · Stub §3 · Stummel-Filter (→ Strang-Dekodierung) §3 · Stufen-Doktrin §5 · Style §2 · Subjekt-Stepper §5 · Sütterlin §1
-- **T** — t-Brücke §3 · Tafel §2 · tail_adapt/head_adapt §3 · tail_stub_delta §3 · Template §2 · Tikhonov-Regularisierung §3 · Tintenabstand §4 · Tintenboden §7 · Tinten-Brücke (→ Strang-Dekodierung) §3 · Tinten-Evidenz-Maske §3 · Tintenfolger §3 · Tintenpfad (→ Strang-Dekodierung · Duell-Namen) §3 · Tintentreue §5 · Tintentreue-Kalibrierung §5 · Tinten-Klammer §3 · Tintenlücke §3 · Tinten-Soll §3 · Tinten-Zuweisung per Strecke §3 · Topologie-Reparatur §3 · Topologie-Verlust (Kringel) §4 · Topologie-Wächter §3 · tracebench §4 · Trainingsmenge (nachgefahrene Bahnen) §5 · Trainingssatz (Eigenhand) §5 · Trajektorien-Recovery §6 · Trefferfläche (`hitArea`) §5 · Triage-Pflicht §5 · Typo-Boden §5
+- **R** — R1–R5 §5 · R-gate (→ Eingabestufen) §5 · R-split (→ Eingabestufen) §5 · Radierer §5 · Rastersuchlauf §3 · Ratsche (Ratschen-Budget) §3 · Re-Baseline §4 · Rechteck-Reparatur §5 · Referenzsatz (nachgefahren) §4 · Referenzwörter (Eigenhand) §5 · Registrierung §2 · Regel-Fix vor Override §5 · Render-Kontext §2 · Report-Only-Woche §2 · Report-Spalte §4 · reproduced §5 · Reservierungs-Veto §4 (→ Lineal-Soll-Budget) · Residualprofil §4 · Rückfahrt statt Absetzen (→ Strang-Dekodierung) §3 · resolution §5 · Restart-Klasse (`CAP_RESTART_BASES`) §2 · Retrace §1 · Retrace-Guard §3 · Retrace-Segment §4 · Rettungsweg §5 · Rohzahlen-Chip §5 · Rollen-Spalte (geplant) §5 · Rollen-Token §5 · Route G §4 · Roving-Liste §5 · Rückgabe an Autor §5 · Rückhaltemenge §4 · Rückhaltemenge (Eigenhand) §5
+- **S** — Saat-Abstand §3 · Saat-Form §3 · Saat-Korrespondenz §3 · Saat-Rampe (→ Saat-Form) §3 · Saat-Registrierung, Streifen (→ Eingabestufen) §5 · Saat-Rest (→ Saat-Abstand) §3 · Saat-Überschuss (→ Saat-Abstand) §3 · Saat-Versatz (→ Saat-Abstand) §3 · Same-Hand-Disziplin §4 · Säulenabgang (`stem_depart`) §2 · Schienen-Auslauf §3 · Schlange (Folger) §3 · Schräglage §1 · Schreib-Karte §2 · Schreibtafel §7 · Schriftgrößen-Leiter §7 · Schriftkunde (Seite) §7 · Schleifenbereich §2 · Schleifen-Registrierung §2 · Schleifen-Schluss (→ Zwei-Züge-Modell) §4 · Schleifen-Sehne §4 · Strichart-Regel §5 · Strichtrennung (`stroke_separation`, → Zwei-Züge-Modell) §4 · Schnittband §5 · Schnittmarken §5 · Schwellzug §1 · Scope-Leiste §5 · Score §4 · Segment-Attribution §4 · Sehnen-Schwelle §3 · Sektion §2 · Selbstsprung (→ Strang-Dekodierung) §3 · Shaping §2 · Sichtbarkeitsschwelle §4 · Sieb-Disziplin (→ Siebung) §5 · Siebung §5 · Sigma-Lognormal §6 · Skelett §3 · Skip-Eintrag §5 · Slant-Spalte §4 · Slot §2 · Span-Herkunft §5 · Span-Zuordner §5 · Specimen §2 · Spike-Verhältnis §4 · Spitzfeder §1 · Spitzen-Lesung (→ Strang-Dekodierung) §3 · Spline-Basis-Median §2 · Sprung-Beweis §2 · Sprung-Gate (Laufform) §2 · `stage` (work_items) §5 · Stamm-Rückpass §2 · Stand (Laufform, → Laufform-Stand) §5 · Stand-Block §5 · Statistik-Cache §2 · Statistik-Seite §7 · Status-Vokabular §5 · Stehendes Setup §5 · Streifen (Eigenhand) §5 · Streifen-Editor §5 · Streifenkartei §5 · Streifenplan §5 · Stiftmarke §5 · Streifen-Befund §5 · Streifen-Pfad §5 · St-Ligatur §1 · Strang §3 · Strang-Dekodierung §3 · Strichenden im Duktus-Fit (→ gemessene Kopplungshöhe) §3 · Stub §3 · Stummel-Filter (→ Strang-Dekodierung) §3 · Stufe-3-Tor (→ Eingabestufen) §5 · Stufen-Doktrin §5 · Style §2 · Subjekt-Stepper §5 · Sütterlin §1
+- **T** — t-Brücke §3 · Tafel §2 · Tagesstreifen §7 · tail_adapt/head_adapt §3 · tail_stub_delta §3 · Template §2 · Tikhonov-Regularisierung §3 · Tintenabstand §4 · Tintenboden §7 · Tinten-Brücke (→ Strang-Dekodierung) §3 · Tinten-Evidenz-Maske §3 · Tintenfolger §3 · Tintenpfad (→ Strang-Dekodierung · Duell-Namen) §3 · Tintentreue §5 · Tintentreue-Kalibrierung §5 · Tinten-Klammer §3 · Tintenlücke §3 · Tinten-Soll §3 · Tinten-Zuweisung per Strecke §3 · Topologie-Reparatur §3 · Topologie-Verlust (Kringel) §4 · Topologie-Wächter §3 · tracebench §4 · Trainingsmenge (nachgefahrene Bahnen) §5 · Trainingssatz (Eigenhand) §5 · Trajektorien-Recovery §6 · Trefferfläche (`hitArea`) §5 · Triage-Pflicht §5 · Typo-Boden §5
 - **U** — Umbruch der Federprobe §7 · Unantastbare Lineatur §7 · Unstetigkeits-Preis §3 · Unstetigkeits-Sensor §4 · Unteransicht (Eigenhand) §5 · Unvollständige Wortprobe §5
 - **Ü** — Übergabekarte §5 · Übergang §2 · Übergangs-Generator §2 · Übergangsraum §5 · Überlappungsterm §3 · Übungsblatt §7 · understanding §5
 - **V** — Variante §2 · Varianten-Band (geplant) §5 · Verbinder-Mitschnitt §4 · Vergleichsstreifen (geplant) §5 · Vereinfachungs-Gate §5 · Verfahrensseite §4 · Vier Augen (geplant) §4 · Vereinigungsfenster §3 · Verlässlichkeitsschranke §4 · Verschmelzungs-Anzeiger §4 · Verworfen §5 · Vorkommensschranke §2 · Vorlage §2 · Vorregistrierung §4 · Vorschlag (Streifen-Befund) §5 · Vorschub-Kalibrierung §2 · Vorschrift §1
-- **W** — W1–W6 §5 · Wachstumsschleife (Eigenhand) (geplant) §5 · Wackler §4 · Warp §3 · Wellen-Basis §3 · Werkbank §5 · wordbench/glyphbench/pairlab/chainbench §4 · work_items §5 · Wort-Ausschnitt (Eigenhand) §5 · Wortkasten (Admin-Redesign, geplant) §5 · Wort-Editor §5 · Wortrunde (humanbench) §4 · Wort-Tintenlücke §2 · Wort-Trace §2 · Wortvorrat §5 · Wurzel-Digest (`root_digest`) §4
+- **W** — W1–W6 §5 · Wachstumsschleife (Eigenhand) (geplant) §5 · Wächter-Ausgang §4 · Wackler §4 · Warp §3 · Wellen-Basis §3 · Werkbank §5 · wordbench/glyphbench/pairlab/chainbench §4 · work_items §5 · Wort-Ausschnitt (Eigenhand) §5 · Wortkasten (Admin-Redesign) §5 · Wort-Editor §5 · Wortrunde (humanbench) §4 · Wort-Tintenlücke §2 · Wort-Trace §2 · Wortvorrat §5 · Wurzel-Digest (`root_digest`) §4
 - **X** — x-Höhe (`xh`) §1
 - **Z** — Zeichenbreiten-Mittel (`AVG_ADVANCE_UNITS`) §7 · Zeilen-Gate (Laufform) §2 · Zeilenmarke §7 · Zelle einsetzen §5 · Ziehung (→ Rückhaltemenge (Eigenhand)) §5 · zirkuläres Kriterium §4 · zonale Rückweisung (`zonal`) §3 · „Zug um Zug“ §7 · Zwei Stillen (Leerzustands-Regel) §5 · Zwei-Drittel-Gesetz §6 · Zwei-Züge-Modell §4 · Zögling (geplant) §4
 
@@ -758,7 +768,8 @@ Selbstkreuzung auf (die die Tafel bei 1,17 schreibt), sondern reitet
 die **Säule** des d — dessen eigene, schon geschriebene Tinte — bis auf
 die gemessene Abgangshöhe 0,96 hinunter und startet dort. 0,96 ist der
 Median der 17 von pairlab verfolgten Platten-Abgänge (Band 0,824–1,118,
-elf verschiedene Folger); dass er über alle Folger konstant ist, ist
+elf verschiedene Folger; seit 2026-12-25 misst pairlab sie mit der
+Registrierung des Worts und liest 0,851–1,137, Median 0,968); dass er über alle Folger konstant ist, ist
 das Argument für den Generator und gegen eine Variantentrennung
 verbunden/terminal — eine gespeicherte Bigramm-Tabelle müsste elf
 Folger aufzählen, um dasselbe zu sagen. **Gemessen `sep04`: alle Gates
@@ -1035,7 +1046,8 @@ Query-Form. Sie existiert, weil Query-Strings zwischen Agent und API
 verloren gehen — → Query-String-Verlust —, und ein Pfad das übersteht.
 Gleicher Eingabevertrag, gleiche Antwort, gleicher enger Bucket
 (`WORD_PATHS` fängt sie, `composition_cost` liest den Text vom Pfad), und
-die Bot-Telemetrie zählt sie unter denselben Assets (`classify_asset`). Ein
+die Maschinenlese-Zeile führt sie unter denselben Routennamen wie die
+Query-Form (`word`, `word_svg`) — den Text schreibt sie nie. Ein
 Text mit Schrägstrich oder auf `.svg` endend bleibt der Query-Form
 vorbehalten — `.svg` am Ende ist in der Pfad-Form immer die Bildform.
 → write-api.md „Endpunkte“, `api/routers/write.py`
@@ -1094,6 +1106,37 @@ braucht dort nichts, weil er jeden Pfad an den API-Host schickt.
 `app/origin-gate.conf.template`, `tests/test_app_origin_gate.py`.
 → frontend-stack.md §5, quellen-und-rechte.md §5, infra/cloudflare/README.md
 
+**Body-Grenze (`body_limit`)** — die Schranke für jeden Request-Body, VOR dem
+Router (seit 2026-12-10, nach anyplots `api/body_limit.py`, #13172/#13178).
+FastAPI liest und parst den Body einer Route mit Body-Modell, bevor eine
+Dependency läuft — `require_admin` eingeschlossen —, jede Größenprüfung in
+Route oder Gate kam also zu spät: Ein anonymer 30-MB-Body hob den Prozess vor
+der 401 von 168 auf 413 MB, auf EINER Instanz mit 512 MiB. Jeder Body darf
+**64 KiB**; ein erklärtes `Content-Length` darüber bekommt **413 ungelesen**,
+ein Body ohne Länge wird beim Lesen gezählt und an der Grenze abgebrochen (die
+App erfährt „Client weg", ihr eigener 400 geht nirgendwohin). **Mehr nur mit
+Admin-Credential** — die bewusste Abweichung von anyplot, dessen große Routen
+öffentlich sind und deshalb nur wenige große Bodies zugleich nehmen: Hier ist
+jede Route mit größerer Grenze admin-gegatet, und JSON billigster Form
+(`[[],[],…]`) kostet geparst ~24-mal seine Größe, eine anonym gewährte
+Megabyte-Grenze gäbe also einer einzigen Anfrage den ganzen Speicherspielraum.
+Die Middleware fragt deshalb dieselbe Entscheidung wie das Gate
+(`api.auth.admin_refusal`), bevor sie mehr als 64 KiB zulässt. Zwei Arten von
+Grenzen: **hergeleitet**, wo das Schema das eine wachsende Feld deckelt
+(Streifen: `MAX_STRIP_BYTES` als Base64; Lesart-Wortladung: 20 000 Wörter ×
+`WORD_MAX` Zeichen außerhalb der BMP, je zwei `\uXXXX`; Laufform: 4096
+Anker), je plus 64 KiB für den Rest; **offen**, wo es die Größe offen lässt
+(Ernte-Batches, Bbox, Trace, Eigenhand-Sync, -Bogen, -Pfade, Übergangsraum):
+32 MiB, die Grenze von Cloud Run selbst — eine kleinere wäre für die
+Ernten und den Sync, die ihren Batch in EINER Anfrage nach eigenen Writes
+schicken, ein neuer Abbruch mitten im Lauf; die Werkzeuge messen ihre
+Batches deshalb vor dem ersten Schreiben. Die echten Bodies lagen am
+2026-12-10 weit darunter (Wort-Traces 1,7 MB). Jede Nicht-GET-Route
+braucht eine ausdrückliche Entscheidung (`tests/test_api_body_limit.py`).
+*Technisch:* `api/body_limit.py`, `api/body_bounds.py`,
+`api/auth.py::admin_refusal`.
+→ frontend-stack.md §5 „Body-Grenze“
+
 **Report-Only-Woche** — die Woche, in der eine neue
 Content-Security-Policy als `Content-Security-Policy-Report-Only`
 ausgeliefert wird: Sie **blockiert nichts**, sondern lässt den Browser jede
@@ -1110,7 +1153,7 @@ Verletzung ist ein Befund, der vor dem Scharfschalten in die Policy gehört
 naheliegende Fassung deklariert daneben `report-to` (Reporting-API) — und
 genau das ließ Chromium im Durchgang vom 2026-09-02 `report-uri` ignorieren
 und dann gar nichts liefern. *Für diese Seite ist sie vorbei:* Sie lief vom
-2026-09-02 bis zum 2026-09-05 (davon 40 Stunden auf dem Nonce-Pfad), erzeugte
+2026-09-02 bis zum 2026-09-05 (davon rund 30 Stunden auf dem Nonce-Pfad), erzeugte
 keine Meldung aus dem eigenen Code, und die Policy ist seit dem 2026-09-05
 scharf — `report-uri` blieb stehen, das Feld `disposition` trennt seither
 `report` von `enforce`.
@@ -1135,7 +1178,9 @@ Server-Block **und** in jedem `location` mit eigenem `add_header` per
 bekommen je öffentliche Route eine zur Build-Zeit aus dem Locale-Katalog
 gerenderte HTML-Seite statt der leeren SPA-Hülle; Menschen bekommen
 unter derselben URL die App. Erkannt am User-Agent (`$is_bot`-Map in
-`app/nginx.conf`, wortgleich mit anyplot), bedient vom API-Host
+`app/nginx.conf`, wortgleich mit anyplot; ein Eintrag nennt den
+Vorschau-Fetcher einer App, nie die App, denn deren In-App-Browser trägt
+den App-Namen auch und gehört einem Menschen), bedient vom API-Host
 (`/seo-proxy/{route}` liest `app/prerender/*.html`). Jede Seite trägt
 Head (Canonical, OG, JSON-LD), den Text in DOM-Reihenfolge, die
 Site-Nav, Stand (Sitemap-`lastmod`) und den Rechtehinweis in-band; erste
@@ -1144,7 +1189,8 @@ Zeile ist der Marker `<!-- kurrentschrift.ink prerender -->`. Löste am
 2026-08-27, eine Seite) ab. *Technisch:* `app/src/lib/seo/prerender.ts`
 (Renderer) + `app/scripts/build-prerender.mjs` (prebuild) +
 `api/routers/seo.py`; Wächter `prerender.test.ts`,
-`tests/test_api_seo_proxy.py` und täglich
+`tests/test_api_seo_proxy.py`, `tests/test_app_crawler_path.py` (die Map
+gegen In-App-Browser und Vorschau-Fetcher) und täglich
 `.github/workflows/bot-serving-check.yml`. → frontend-stack.md §6,
 crawler-richtlinie.md §3
 
@@ -1161,7 +1207,15 @@ Sitemap die natürliche Einheit ist. Seit 2026-09-02, auf Empfehlung der
 Bing Webmaster Tools. *Technisch:*
 `.github/workflows/indexnow-submit.yml`. → crawler-richtlinie.md §3
 
-**Bot-Site (`bot_fetch`)** — die zweite Plausible-Site
+**Bot-Site (`bot_fetch`)** *(abgelöst 2026-12-19)* — **abgelöst durch die
+Maschinenlese-Zeile:** die Site sah nachweislich fast nichts (18 Events in
+14 Tagen, Plausible verwirft Rechenzentrums-Adressen), bekam die
+Crawler-IP und schickte mit `asset_fetch.key` den angefragten Worttext an
+einen Dritten. Der Code ist entfernt (`track_bot_fetch`,
+`track_asset_fetch`, `classify_asset`, `visitor_ip`,
+`plausible_bots_domain`, `BOT_ANALYTICS`), die Historie ohne Export
+aufgegeben (Eigner); die Site selbst löscht der Eigner (Plan §9 S10). Bis
+dahin galt: die zweite Plausible-Site
 `bots.kurrentschrift.ink`, auf der die Seitenabrufe von Crawlern und
 KI-Assistenten landen — nie auf der Besucher-Site, weil jedes
 Plausible-Event einen „Besucher" erzeugt und die menschlichen Zahlen
@@ -1170,7 +1224,8 @@ sonst aufblähen würde (anyplots Befund: ~40 % zu viel). Ein Event
 API-Middleware, mit den Eigenschaften `assistant` (Anbieter: claude,
 chatgpt, gemini, google …), `kind` (**warum** abgerufen wurde —
 `user_directed` = ein Mensch hat seinen Assistenten gebeten, die Seite
-zu öffnen, also ein Leser; `index`, `search`, `training`, `inspection` =
+zu öffnen, also ein Leser; `index`, `search`, `training`, `inspection`
+und seit 2026-12-10 `seo` (die Crawler der SEO-Werkzeuge) =
 Maschinen bauen einen Korpus), `path` und `status` (der Abruf wird
 aufgezeichnet, nicht der erfolgreiche Lesevorgang — eine 404 ist ein
 Signal, kein Seitenaufruf). Dazu seit 2026-08-28 das Event
@@ -1186,10 +1241,126 @@ Google-Cloud-Adressen, und genau die ist auf dem Crawler-Pfad
 durch, `visitor_ip` nimmt die ERSTE gültige weitergeleitete Adresse) —
 und der Edge-Cache (→ `/seo-proxy` antwortet `no-store`, sonst zählt
 nur der erste Abruf). Taxonomie `AI_AGENTS` wortgleich mit
-anyplot. *Technisch:* `api/analytics.py`, `api/request_context.py`, die
-Middleware `record_bot_fetch` in `api/main.py`; aktiv nur in Produktion
-(`BOT_ANALYTICS` überschreibt). → frontend-stack.md §6,
-crawler-richtlinie.md §3
+anyplot. *Technisch, bis 2026-12-19:* `api/analytics.py`,
+`api/request_context.py`, die Middleware `record_bot_fetch` in
+`api/main.py`; aktiv nur in Produktion (`BOT_ANALYTICS` überschreibt). Von
+alledem bleibt nur `AI_AGENTS`, jetzt die Anbieter-Tabelle der
+Maschinenlese-Zeile. → frontend-stack.md §6, crawler-richtlinie.md §3
+
+**Cloudflare-Urteil** *(verified bot category)* — ob Cloudflare
+einen Abrufer als den Bot bestätigt hat, der er zu sein behauptet (IP/ASN
+und User-Agent oder Signatur), und in welche Kategorie es ihn einordnet.
+**Verifiziert** ist eine Bestätigung; **nicht verifiziert** ist kein Urteil
+gegen den Abruf — WhatsApp und Signal holen eine Link-Vorschau vom Telefon
+des Absenders, das kann niemand bestätigen. Ein Etikett, kein Filter.
+Werte: Cloudflares 17 Kategorien, `verified` (das Free-Plan-Regelpaar
+setzt keinen Kategorie-Namen; die Publikums-Faltung fällt dann auf `kind`
+zurück) und `other` für einen Kategorie-String, den Cloudflare später
+einführt. *Technisch:* die Transform-Rule `verified-bot-category` setzt
+`X-Verified-Bot-Category` aus `cf.verified_bot_category` (S2, seit
+2026-12-19); nginx kopiert es auf dem Crawler-Sprung in
+`X-Prerender-Bot-Category`, aber nur neben einem `live`-Abruf
+(`$hop_bot_category`, geschlossen über `$machine_category`; abseits der
+Kante schreibt der Aufrufer den Header selbst) und neben dem
+Sprung-Beweis; der gespiegelte Apex-Worker löscht die Urteils- und
+Sprung-Header (wirksam nach S4). Gelesen von `api/verdict.py`
+(`verified_category`) für die Maschinenlese-Zeile. → proposals/statistik-seite.md §3,
+frontend-stack.md §6
+
+**Sprung-Beweis** *(hop proof)* — der Header
+`X-Prerender-Proof`, den nginx auf seinem Crawler-Sprung zur API mitschickt,
+gefüllt aus dem eigenen Geheimnis `SEO_HOP_SECRET`. Nur mit ihm glaubt die
+API die Sprung-Header `X-Prerender-Bot-Category` und `X-Prerender-Source`;
+ohne ihn gilt ein `/seo-proxy`-Abruf als `synthetic` und zählt nie
+öffentlich. Nötig, weil `/seo-proxy` vom Origin-Gate ausgenommen ist; das
+Origin-Geheimnis taugt nicht, die Kante stempelt es auf jede Anfrage. anyplot
+hat ihn nicht. *Technisch:* gesendet seit 2026-12-19 (`app/nginx.conf`
+`@seo_proxy`, Wert aus `app/seo-hop.conf.template` als `$seo_hop_proof`,
+ohne Geheimnis kein Header); geprüft von `api/verdict.py` (`hop_proven`,
+zeitkonstant über `secret_matches()`; ein leeres oder fehlendes
+Geheimnis passt nie, ein Byte ≥ 0x80 im Header macht `synthetic`, keine
+500). Der Wert steht in keiner Zeile und keinem Log.
+→ proposals/statistik-seite.md §3, frontend-stack.md §6
+
+**Maschinenlese-Zeile** *(machine read line)* — eine
+inhaltsfreie JSON-Zeile je Anfrage eines Crawlers oder KI-Assistenten,
+geschrieben von der API oder von nginx (wer antwortet, schreibt): Anbieter,
+Art (`kind`), Cloudflare-Urteil, Fläche, geschlossener Routenname, Status,
+Herkunft (`live`/`synthetic`), auf einer bedienten Antwort die
+geschlossenen Ids `source_id` und `glyph_key` — nie IP, User-Agent, Query,
+Roh-Pfad oder das angefragte Wort. Einen HEAD-Vorabruf schreibt keiner.
+Sie löst die Bot-Site ab. Öffentlich zählen (ab PR 5) nur `live`,
+verifizierte, bediente Seiten-, Hüllen- und Asset-Abrufe in drei Publika,
+dazu eine Zahl „nicht verifiziert". *Technisch (seit 2026-12-19):*
+`api/machine_reads.py` (Modell `MachineRead`, Logger, `AUDIENCE_SQL`) mit
+der Middleware `record_machine_read` in `api/main.py`, nur in Produktion;
+`log_format machine_read` und die Maps `$machine_*` in `app/nginx.conf`;
+anyplots Kette — stdout → Senke `machine-reads` → Log-Bucket (3650 Tage)
+→ BigQuery `kurrentschrift.machine_reads_logs` → Views
+`api/telemetry/views/` (S8). Gelesen (seit 2026-12-20, PR 5) von
+`api/machine_reads_query.py` über BigQuerys REST-Weg, dedupliziert wie
+die Basis-View (nginx' Zeile zuerst), für `GET /stats/machine-readers` und
+die Anbieter-Matrix in `GET /stats/detail` (→ Statistik-Cache).
+→ proposals/statistik-seite.md §4, frontend-stack.md §6
+
+**Geteilter Link** *(link share)* — ein ausgeliefertes
+Vorschaubild, das ein Messenger oder soziales Netz holt, wenn jemand einen
+Link auf die Seite teilt; gezählt je Tag, Plattform (geschlossene Liste),
+Cloudflare-Urteil, Seite und Herkunft. KI-Abrufer zählen als
+Maschinenleser, nicht als Teilung; ein HEAD-Vorabruf zählt nicht, eine
+304 schon. Öffentlich zählen nur `live`-Abrufe, nie die eigenen Proben
+über den Roh-Origin. *Technisch (seit 2026-12-19, PR 4a):*
+`https://api.kurrentschrift.ink/og/{page}.png` (`api/routers/og.py`,
+`page` ein **Seiten-Schlüssel** aus `OG_PAGES` — `home`, `vergleichen`
+für `/lesen/vergleichen` usw., kein Pfad) mit `Cache-Control: private,
+no-store`, Tabelle `link_shares` (Migration `0033`, Modell `LinkShare`),
+`api/shared_links.py` (`share_platform`, `record_share`; anyplot #13055).
+Seit PR 4b (2026-12-20) zeigt `og:image` darauf: jede vorgerenderte Seite
+auf ihren Schlüssel (`OG_PAGES` in `app/src/lib/seo/prerender.ts`, vom
+Test gegen die Python-Tabelle gehalten), die SPA-Hülle auf `home`;
+Impressum und 404 behalten das ungezählte `/og.png` des Apex. Gelesen
+(seit 2026-12-20, PR 5) von `GET /stats/shared-links`: Hauptzahl sind die
+verifizierten Abrufe, die unverifizierten stehen in einer eigenen Zahl und
+werden nie hineingerechnet; `other` und `synthetic` nur in
+`GET /stats/detail`. → proposals/statistik-seite.md §5
+
+**Statistik-Cache** *(stats cache)* — wie lange die Zahlen der
+Statistik-Routen gehalten werden, an zwei Stellen. An der Kante und im
+Browser `STATS_CACHE` (`public, max-age=300,
+stale-while-revalidate=3600`, `api/http.py`), aber nur auf einer
+`ok`-Antwort; `not_configured` und `unavailable` gehen `private, no-store`
+hinaus. Im Prozess `api/stats_cache.py` (Port von anyplots
+`get_or_set_cache`): eine Kachel 1 h, danach die alte Antwort sofort und
+eine Erneuerung im Hintergrund, nach 6 h verfallen; das Admin-Detail
+600 s; je Schlüssel eine Abfrage zugleich, auf die ein kalter Abruf
+höchstens 5 s wartet (`WAIT_S`); ein neuer UTC-Tag erneuert im
+Hintergrund wie eine abgelaufene Stunde. Dazu die **negative
+Kurz-Speicherung**: ein Fehler wird 45 s gemerkt (`RETRY_AFTER_S`, eine
+nicht fertig gewordene BigQuery-Abfrage 5 min, ein von Plausible
+abgewiesene Anfrage — 4xx außer 408 — 10 min, eine Ratenbremse so lange
+`Retry-After` sagt),
+so lange antwortet jeder Abruf `unavailable`, ohne BigQuery, Plausible
+oder die Datenbank erneut zu fragen — anyplot merkt sich keinen Fehler.
+Die Besuche-Kachel erneuert am neuen Tag der Plausible-Site-Zeitzone statt
+am UTC-Tag.
+→ proposals/statistik-seite.md §7, frontend-stack.md §6
+
+**Engagierter Besuch** *(engaged visitor)* — ein Besucher, der
+zehn Sekunden mit der Seite im Vordergrund war UND etwas getan hat (Maus
+bewegt, gedrückt, geklickt, berührt, getippt, Mausrad), in beliebiger
+Reihenfolge. Gezählt wird ja/nein und die Art, nie Inhalt. *Technisch:*
+Plausible-Event `stayed_10s` mit `input=yes|no` und `actions`,
+nicht-interaktiv, gesendet von `app/src/lib/analytics/plausible.ts` mit
+`stay.ts`/`useStay.ts` aus anyplot (#13100, #13277); nichts auf `/admin*`.
+Gelesen (seit 2026-12-20, PR 6) von `GET /stats/visitors`
+(`api/plausible_visitors.py`): je Tag der Plausible-Site-Zeitzone die
+eindeutigen Besucher mit `input=yes`, höchstens die Tagesbesucher. Ein Tag
+vor `ENGAGED_SINCE` (2026-12-20, der erste volle Tag des Events) ist
+**nicht gezählt** (`engaged: null`, nicht 0), ebenso jeder Tag, wenn die
+Abfrage scheitert; die Summen zählen nur gezählte Tage
+(`totals.counted_days`). Gezeigt (seit 2026-12-20, PR 7) in der
+Besuche-Kachel der Statistik-Seite (§7), in endgültiger Form vom ersten Tag
+an. → proposals/statistik-seite.md §6, frontend-stack.md §6
 
 ---
 
@@ -1414,7 +1585,7 @@ Entscheid: fit-erfundene Kreuzungen sind nie richtig (→ Duell-Namen).
 *Technisch:* `tools/pairlab/chain.py` + `chainbench.py`
 → uebergaenge-befund.md §5c · Issue #278
 
-**Tintenfolger** *(ink follower)* — die geplante Verfeinerungsstufe ÜBER
+**Tintenfolger** *(ink follower)* — die Verfeinerungsstufe ÜBER
 dem Kettenfit: der Kettenfit liefert Topologie, Strichfolge und
 Kreuzungsauflösung als Initialisierung, dann wird die Form-Regularisierung
 Richtung Vorlage GELÖST (der Tikhonov-Term wird im Rebuild zum
@@ -1425,8 +1596,9 @@ Tinte, Ordnung ganz aus dem Prior“. Maßstab ist der nachgefahrene
 GPU, kein Fremdmodell; Ausgabe ist eine Wortbahn (Inspektionsschicht),
 nie eine Messung. *Technisch:* `tools/pairlab/follow.py`
 (`follow_word_chain`/`follow_case`, Gewichte PROVISORISCH bis zur
-§14-Arm-Kalibrierung) → proposals/tintenfolger.md ·
-bildsynthese-und-stiftbahn.md §6
+§14-Arm-Kalibrierung) — gebaut, heute die Route Kette; Standard-Folger der
+Kampagne ist seit A45 (2026-09-12) der Tintenpfad (→ Duell-Namen)
+→ proposals/tintenfolger.md · bildsynthese-und-stiftbahn.md §6
 
 **Strang** *(strand)* — eine maximale glatte Kette des Skeletts, ohne
 Prior: die Kanten des Skelettgraphen (`core.skeleton_graph`) nach dem
@@ -2012,7 +2184,28 @@ baut ein „Shelf“ ins Wortbild. Gemessene Ersatzlänge 0,2–0,4 xh je Seite.
 für den Übergang umschreibt: die Bogenlänge (in xh) ab der Verbindung, über
 die der letzte Strich von A bzw. der erste Strich von B von der
 Template-Form abweicht (Schwelle 0,12 xh). Die Zahl beantwortet die Frage
-„ist der Fehler im Verbinder oder schon im Buchstabenende?“.
+„ist der Fehler im Verbinder oder schon im Buchstabenende?“. 0 heißt: Die
+Feder hat die Form behalten — das ist ein Messwert, keine Lücke. Seit
+2026-12-25 je Vorkommen gespeichert (`pair_instances.measurements`) und je
+Paar als Median gepoolt; der Admin schreibt „Für den Übergang umgeformt“.
+
+**Gemessene Kopplungshöhe** *(`real_depart_y` · `real_arrive_y`)* — auf
+welcher Höhe über der Grundlinie die *echte* Feder den linken Buchstaben
+verlässt (Abgang) und den rechten erreicht (Ankunft), in xh, gelesen aus der
+Tinte im Spalt zwischen den beiden. Das Gegenstück zur Kopplungshöhe der
+Klassenregel (§1): dort steht, was der Generator schreibt, hier, was die Hand
+tat. Berühren sich die Buchstaben, gibt es keinen Spalt und keinen Wert.
+Daneben stehen die **Strichenden im Duktus-Fit** (`target_exit_y` ·
+`target_entry_y`): wo der letzte Strich des eingepassten linken Buchstabens
+endet und der erste des rechten beginnt. Sie zählen nur, wenn der Fit DIESES
+Buchstabens konvergiert ist, und sind **nur dort eine Kopplungshöhe, wo der
+Übergang am Strichende ansetzt**. Beim langen ſ endet der letzte Strich unten
+in der Unterlänge, beim S oben im Zierstrich; der Übergang geht anderswo ab,
+und die beiden Zeilen klaffen auseinander, ohne dass am Fit etwas falsch wäre.
+Erst wo diese Erklärung ausfällt, liegt der Fit neben der Tinte, oder die
+Säulengrenze schneidet den Strich nicht dort, wo der Buchstabe endet.
+*Technisch:* `tools/pairlab/harvest.py::COUPLING_KEYS`, gepoolt von
+`core/aggregate.py::_coupling_stats` als Median, MAD und eigene Fallzahl.
 
 **tail_stub_delta** — die Kennzahl des zugehörigen Kill-Kriteriums: wächst
 dieser Wert unter einem neuen Verfahren systematisch, zieht das Verfahren
@@ -2355,8 +2548,10 @@ deren Buchstabengrenzen (`letter_spans`), `chain` ist der Stand davor und
 bleibt byte-gleich. Der Schalter bewegt, was die Ernte ZEIGT, und sonst
 nichts — die Vorkommen, die Mediane und jedes Gate werden weiter am
 Buchstabenfit abgelesen; eine Laufform-Zeile ist ein ANKERSATZ, der
-Tintenpfad dekodiert eine BAHN, und die Anker-Zuordnung dazwischen gibt es
-noch nicht (offener Arm „Vorkommen aus der Tintenpfad-Bahn",
+Tintenpfad dekodiert eine BAHN, und die Anker-Zuordnung dazwischen ist
+bisher nur ein nicht schreibbarer Messarm (→ Saat-Korrespondenz,
+`--occurrences tintenpfad`, A48 `sep13`: ehrliches Negativ an der Deckung;
+offener Arm „Vorkommen aus der Tintenpfad-Bahn",
 proposals/tintenfolger.md §7.11). Das ist dasselbe Muster wie K-A/K-B/A1:
 erst ändern, was die Bahn zeigt, dann, was die Ernte misst. Ein
 `--apply`-Lauf muss seinen Folger ausdrücklich nennen — ein bewegter
@@ -2705,17 +2900,17 @@ rekonstruieren konnte (die **undeklarierte Re-Baseline**). Hausregel:
 **jede genannte Headline nennt `exported_at` + die ersten 12 Hex daneben**;
 `--expect-root <Präfix>` macht die erwartete Grundlage zur Vorbedingung und
 bricht *vor* dem Messen ab.
-*Technisch:* `tools/wordbench/roots.py` — EINE Umsetzung für alle Bänke
-(`root_digest`, `check_expected_roots`, `announce_roots`, der Flag-Helfer
+*Technisch:* `tools/wordbench/roots.py` — EINE Umsetzung für alle, die ihn
+tragen (`root_digest`, `check_expected_roots`, `announce_roots`, der Flag-Helfer
 `add_expect_root_argument`), Kopfzeilen `root:` / `digest=`, volle Digests
 im `--json`-Report unter `roots`; im Wordbench prüft derselbe Vorspann
 zusätzlich das `page_sha256` des Manifests gegen die Tafel-Bytes.
-Seit `sep05` tragen den Sensor **alle** Messeinstiege, die eine
-Fixture-Wurzel lesen: `tools.wordbench.run`, `tools.tracebench.run` ·
-`.k0eval` · `.view` · `.excursions`, `tools.pairlab` selbst sowie
-`.follow` · `.spanmeas` · `.chainbench` · `.bindab` · `.gradlab` ·
-`.peaklab` · `.landmarklab` · `.harvest` — vorher maßen die
-Duell-Werkzeuge stumm gegen die Wurzel, die gerade auf der Platte lag.
+Neben `tools.wordbench.run` trägt den Sensor seit `sep05` jeder Einstieg
+in `tools/tracebench` und `tools/pairlab`, der eine Fixture-Wurzel liest —
+vorher maßen die Duell-Werkzeuge stumm gegen die Wurzel, die gerade auf
+der Platte lag —, dazu `tools.laufform.harvest` und
+`tools.eigenhand.spans --check`. Wer ihn **nicht** trägt, steht in
+werkzeuge.md, „Die Wurzel-Angabe“ (`--expect-root`).
 Dazu die zweite Hälfte, `check_compared_roots`: der Kopf nagelt den Lauf
 fest, nicht das, wogegen verglichen wird — `--compare`, `--rows` und
 `--base` lesen darum den `roots`-Block der gespeicherten Datei und
@@ -3231,11 +3426,14 @@ Wächter heißt **Kette-frei** und ist ein Diagnose-Arm, nie Duell-
 Kandidat, weil er Tinte deckt, indem er Struktur zerstört) · **InkSight** (Small-p, derender-Prompt; der text-Prompt
 war Diagnose und ist von der Seite genommen) · **Nullprobe** (die
 prior-freie Kontrolle, technisch Route G/`tools/routeg` — die Probe
-ohne Wirkstoff). Geplant: **Zögling** (eigenes Trajektorien-Modell auf
+ohne Wirkstoff) · **Lotse** (Arbeitstitel: Skelett direkt fahren, Duktus
+als Karte an Abzweigungen; `tools/inkpilot`, eigene Seite
+verfahren-lotse.md). Geplant: **Zögling** (eigenes Trajektorien-Modell auf
 Engine-Paaren, Route B2) · **Vier Augen** (Fusion beider Routen) ·
-**Feinschliff** (Natürlichkeitsfilter als zweite Stufe) · **Chor**
-(ordnungs-bewusste Auswahl unter Varianten) · **Lotse** (Arbeitstitel:
-Skelett direkt fahren, Duktus als Karte an Abzweigungen). Was der
+**Chor** (ordnungs-bewusste Auswahl unter Varianten). **Feinschliff**
+(Natürlichkeitsfilter als zweite Stufe) ist als Mess-Arm verworfen (§14
+„Lotse v0.6" `aug16`, als Kandidaten-Knopf `aug20` geschlossen) und nur
+noch der Schalter „Feinschliff (nur Anzeige)" der Duell-Ansicht. Was der
 Tintenpfad als STANDARD-FOLGER mitbringt (A45, `sep12`): seine erklärte
 Acht-Schalter-Konfiguration ist die Vorgabe des Werkzeugs, neue Arme
 werden gegen ihn gemessen, und die Kette wird zum Baustein. Technische
@@ -3262,7 +3460,10 @@ falschen Folger gemessen. *Technisch:*
 
 **Verfahrensseite** — die Register-Seite eines Duell-Verfahrens unter
 `docs/reference/` (`verfahren-kette.md` · `verfahren-lotse.md` ·
-`verfahren-inksight.md` · `verfahren-nullprobe.md`): Steckbrief
+`verfahren-inksight.md` · `verfahren-nullprobe.md` · seit 2026-09-11
+`verfahren-tintenpfad.md`; dazu seit A43 vom 2026-09-09
+`verfahren-uebergaenge.md` für die Route Übergänge, die selbst nicht im
+Duell antritt): Steckbrief
 (Anzeige-Name, Code-Heimat, aktuell adoptierte Konstanten) plus
 Versions-/Arm-Ledger mit Verdikt und §14-Anker. Die Konvention (eine
 Versionsnummer je vorregistriertem Arm; Stand = Menge der adoptierten
@@ -3933,7 +4134,7 @@ und seine Registerzeile bekommt nur den Dateinamen vor das `#`-Fragment.
 CI-Job „Docs-Register“. → messjournal.md · qualitaetsmetrik.md
 
 **Kurzglossar** *(short glossary)* — die Datei
-[`kurzglossar.md`](kurzglossar.md) (seit 2026-09-04): 95 Einträge zu je ein
+[`kurzglossar.md`](kurzglossar.md) (seit 2026-09-04): Kurzeinträge zu je ein
 bis zwei Sätzen, je mit dem Sprung in den Themenblock dieses Glossars.
 Ausgewählt in zwei nachvollziehbaren Schritten: **gezählt** — ein
 Eintragstitel wird Kandidat, wenn er mit Wortgrenzen in mindestens zwei von
@@ -3944,9 +4145,9 @@ benannter Klassen: Wortfalle (der Treffer stammt aus gewöhnlicher Prosa),
 schon abgedeckt (der Inhalt steht dort unter einem anderen Eintrag) und
 Ein-Arm-Etikett (ein Messname, den genau ein §14-Abschnitt benutzt). Die
 Klassen mit ihren Titeln stehen im Kopf des Kurzglossars; 77 bleiben. Grund:
-dieses Glossar kostet über 56 000 Token und stand damit als Pflichtlektüre
-in `CLAUDE.md`; die Kurzfassung ist die Pflichtlektüre, das volle Glossar
-bleibt die Nachschlage-Instanz und behält seinen Schnellindex.
+dieses Glossar kostete am 2026-09-04 über 56 000 Token und stand damit als
+Pflichtlektüre in `CLAUDE.md`; die Kurzfassung ist die Pflichtlektüre, das
+volle Glossar bleibt die Nachschlage-Instanz und behält seinen Schnellindex.
 → kurzglossar.md · glossar.md
 
 **Lese-Budget** *(reading budget)* — die Obergrenze dessen, was eine Sitzung
@@ -3961,7 +4162,9 @@ Komposita geteilt, mal einem Kalibrierungsfaktor) — die Budgets stehen in
 Proxy-Einheiten, damit Gleiches mit Gleichem verglichen wird; der Abgleich
 gegen `tiktoken` `o200k_base` steht im Modul-Docstring. Ein Budget wird
 bewusst gehoben, mit Begründung im PR, nie stillschweigend. Dasselbe Gate
-prüft Stand-Blöcke, die eine Zeile je Datei in der Karte und jeden Anker.
+prüft die Form der Stand-Blöcke, die eine Zeile je Datei in der Karte und
+jeden Anker — das **Alter** eines Stand-Blocks seit 2026-12-10 nicht mehr
+(→ Stand-Block).
 *Technisch:* `tools/docs_budget` (`BUDGETS`, `PATHS`, `proxy_tokens`).
 → werkzeuge.md § docs_budget · docs/index.md
 
@@ -3972,7 +4175,23 @@ zusammenfassende Satz mit dem Anker seines Abschnitts. Er ist das, was eine
 KI-Sitzung liest, statt die Datei zu laden; Muster sind
 `proposals/tintenfolger.md` und `reference/qualitaetsmetrik.md`. Nicht zu
 verwechseln mit dem gewöhnlichen Status-Kopf, den jedes Doc trägt.
-→ docs/dokument-status.md · `/write-docs`
+Zwei Pflichten hängen an ihm, und sie werden an zwei Orten geprüft. Die
+**Form** — datiert, 12 bis 40 Zeilen — ist eine Eigenschaft des Diffs und
+bleibt im PR-Gate (→ Lese-Budget). Das **Alter** — bei einem `lebend`-Doc
+höchstens 30 Tage — ist eine Eigenschaft des Kalenders; solange das
+PR-Gate es prüfte, stand dieses nach der Pause ab 2026-09-25 vom
+2026-10-05 an auf jeder PR rot, auch auf denen von Dependabot, über Docs,
+die keine davon berührt hatte. Seit dem Autor-Entscheid vom 2026-12-10
+fragt ein wöchentlicher Lauf das Alter ab
+(`.github/workflows/docs-freshness.yml`, lokal
+`uv run python -m tools.docs_budget fresh`) und führt **ein** Issue mit den
+fälligen Docs, das sich schließt, sobald keines mehr fällig ist. Fällig
+heißt: gegen den Code nachlesen, berichtigen, **dann** neu datieren — ein
+nur hochgesetztes Datum macht die Prüfung wertlos.
+*Technisch:* `tools/docs_budget` (`check_stand_blocks` für die Form,
+`stand_block_dates` · `stale_stand_blocks` für das Alter,
+`STAND_BLOCK_MAX_AGE_DAYS`).
+→ docs/dokument-status.md · werkzeuge.md § docs_budget · `/write-docs`
 
 **Changelog-Fragment** *(`changelog.d/<slug>.md`)* — der Changelog-Beitrag
 einer PR als EIGENE Datei statt als Bullet unter `[Unreleased]` der
@@ -4109,9 +4328,31 @@ nicht an der berechneten Größe, sondern an der echten Trefferfläche:
 `npm run touch-targets` fragt per `elementFromPoint` in 22 px Abstand vom
 Mittelpunkt nach — das fängt den stillen Bruch, bei dem ein `overflow: hidden`
 das Pseudo-Element beschneidet und das Ziel bei unveränderter Zeichnung
-zurückschrumpft.
+zurückschrumpft. Seit 2026-12-10 fragt ein zweiter Durchgang am Seitenende
+außerdem, ob eine schwebende Ebene ein Ziel verdeckt (→ Fußzeilen-Lift).
 → concepts/design-system.md §9.3 · `app/src/styles/hitArea.ts` ·
 `app/scripts/touch-targets.mjs`
+
+**Fußzeilen-Lift** *(footer lift, `useFooterLift`)* — das Anheben der
+schwebenden Rückkehr an den Seitenanfang (`BackToTop`) über den Footer, sobald
+er ins Bild kommt: Der Knopf hebt sich um die Strecke, die der Footer in den
+Viewport reicht, abzüglich des Safe-Area-Insets, das der Footer schon trägt,
+und steht so 16 px über dessen Haarlinie statt auf der Linkzeile. Anlass war
+die Messung vom 2026-12-10: Bei 390 px verdeckte der Knopf am Seitenende 40 der
+73 px des Impressum-Links samt Mitte, ein Tipp darauf scrollte nach oben; eine
+Teilüberdeckung reichte bis rund 1304 px Breite. Übernommen aus anyplot (PR
+#11843), dort mit einer 600-px-Schwelle, die hier entfällt, weil die Linkzeile
+bei jeder Breite in der Ecke des Knopfs endet. Kein Gate hatte den Fehler
+gesehen — der Touch-Sweep misst synchron, bevor die erst beim Scrollen
+erscheinende Ebene sichtbar ist; seither prüft er jeden Bildschirmzustand
+zusätzlich am Seitenende auf schwebende Verdeckung.
+*Technisch:* `app/src/hooks/useFooterLift.ts` (gemessen per
+`requestAnimationFrame` auf `scroll`/`resize` und per `ResizeObserver` auf
+`#root`, ersatzweise `body` — nicht auf `body` allein: `index.html` setzt
+ihn auf `height: 100%`, seine Box wächst mit dem Inhalt nicht mit), angewandt in `components/BackToTop` als
+`translateY(min(0px, env(safe-area-inset-bottom) - …px))`; der Durchgang am
+Seitenende ist `END_SWEEP` in `app/scripts/touch-targets.mjs`.
+→ concepts/design-system.md §7 · §9.3
 
 ### Eigenhand-Erfassung
 
@@ -4464,7 +4705,10 @@ auf dem alten Format" eine Listenfrage ist.
 nur noch bei einem Format, das dieses Abbild nicht kennt. Das ist die erste
 Hälfte des Lockstep: die API nimmt die neue Form einen Release VOR dem
 ersten Schreiber an, `PFAD_FORMAT` bleibt derweil die Zahl, die dieses
-Abbild SCHREIBT — die beiden Zahlen sind bewusst nicht dieselbe. Was
+Abbild SCHREIBT — die beiden Zahlen sind bewusst nicht dieselbe. Die zweite
+Hälfte steht seit #641 (ebenfalls 2026-09-20): `PFAD_FORMAT` ist 2, und das
+Werkzeug schreibt Skip-Einträge und die zwei Sensoren Exkursion und AIoU
+mit (`tools/eigenhand/pfad.py::STORED_SENSORS`). Was
 Format 2 trägt, sind drei echte Schema-Änderungen (nicht die Sensoren 4/5:
 `meta` ist ein freier Dict, zwei Zahlen darin sind additiv und
 formatneutral): der → Skip-Eintrag, die → Span-Herkunft und der
@@ -4504,7 +4748,17 @@ geklemmt). Nicht zu verwechseln mit der Saat-Registrierung der Kette
 (`--chain-seed grid`, → Saat-Abstand), die je Buchstaben-Slot sucht; diese
 hier registriert das ganze Wort auf die Lineatur der Hand. Die ersten beiden
 sind auf jedem Plattenwort No-ops per Konstruktion, die dritte ist eine
-Registrierung und bewegt jede Saat (→ Platten-Wächter).
+Registrierung und bewegt jede Saat (→ Platten-Wächter). Die dritte hat seit
+`sep24b` zwei Formen (**R-split**): `k` liest nur die x-Skala, gegen die
+x-Höhe des Falls, Grundlinie und x-Höhe bleiben gedruckt; `ky` ist die ganze
+anisotrope Registrierung von `sep24`. Und sie steht hinter dem
+**Stufe-3-Tor** (**R-gate**): sie läuft nur auf einem Fall, der aus einem
+Bogen-Streifen geschnitten ist (`origin` beginnt mit `eigenhand:`); jeder
+andere Fall — ein Plattenwort trägt `fixture:` oder `live:` — kommt
+unverändert zurück, den Grund in den `readings` von `adapt_case`. Damit ist
+der Platten-Wächter auch für die dritte Stufe Byte-Identität per Konstruktion,
+mit der Kehrseite,
+dass sie dem Platten-Lineal entzogen statt dort als harmlos bewiesen ist.
 Anlass war die Eigenhand-Diagnose vom 2026-09-24: Beschriftung als Tinte
 gefahren, Pixelpreise mit 0,44× ihrer Plattenreichweite, die Saat auf der
 gedruckten statt der geschriebenen Lineatur. Die Beschriftungszonen sind
@@ -4515,9 +4769,11 @@ anderen beiden bleiben aus, bis eine vorregistrierte Runde sie trägt. Alle
 drei aus ist der Lauf, mit dem jede Bahn vor diesem Tag gefolgt wurde.
 *Technisch:* `core/eigenhand/follower_input.py` (`label_zones_px` ·
 `ink_of` · `resample_to_plate` · `CropToStrip` · `register_seed` ·
-`PLATE_MODE_CALIBRATION` · `scale_composed_x`), `tools/eigenhand/pfad.py`
-(`FollowerInput` · `STANDARD_INPUT` · `adapt_case`, `--mask-labels` /
-`--no-mask-labels` · `--resample-plate` · `--register-seed`),
+`register_seed_width` · `PLATE_MODE_CALIBRATION` · `scale_composed_x`),
+`tools/eigenhand/pfad.py` (`FollowerInput` · `STANDARD_INPUT` ·
+`adapt_case` · `STRIP_ORIGIN_PREFIX` · `SEED_REGISTRATIONS`,
+`--mask-labels` / `--no-mask-labels` · `--resample-plate` ·
+`--register-seed {k,ky}`),
 `WordCase.seed_x_scale`; im gespeicherten Eintrag
 `konfiguration.input` + `meta.input`.
 → Streifen-Pfad; Schnittband; Saat-Abstand; Platten-Wächter
@@ -4558,15 +4814,18 @@ echte Folger-Arbeit ist. Die Liste ist GESCHLOSSEN — ein freier String
 verschmölze die vier binnen eines Monats wieder —, und der Eintragstyp
 steht in DERSELBEN Liste statt in einer zweiten daneben, weil ein Kasten
 genau einen Zustand hat und zwei Listen sich irgendwann widersprechen.
-Geschrieben wird er vom Werkzeug, das heute an diesen vier Stellen bloß
-`continue` sagt. Ein Skip darf NIE `verfahren: "authored"` behaupten: diese
+Geschrieben wird er seit PFAD_FORMAT 2 (#641) vom Werkzeug an drei der vier
+Stellen (`no_geometry` · `unauthored` · `gave_up`); `not_selected` schreibt
+es absichtlich nie, weil `--box` nur einen LAUF verengt und der volle Ersatz
+sonst den Rest der Zeile überschriebe. Ein Skip darf NIE
+`verfahren: "authored"` behaupten: diese
 Herkunft heißt „eine Bahn, die der Autor GEZEICHNET hat", und alles
 dahinter setzt eine voraus — der 409 sperrt den Kasten, `pull --pfade`
 archiviert ihn, `--replace-authored` verlangt ihn zuvor archiviert. Ein
 authored Skip wäre eine Phantom-Zeichnung, aus der nie etwas verloren
 gehen kann. *Technisch:* `core/eigenhand/pfad.py` (`STATUS_VALUES` ·
 `SKIP_REASONS` · `MAX_DETAIL`), `api/schemas.py` (`PfadStatus` ·
-`PfadGrund`). → Streifen-Pfad; Nachfahr-Triage;
+`PfadGrund`). → Streifen-Pfad; Nachfahr-Liste;
 proposals/admin-redesign.md §6.3, §6.4
 
 **Span-Herkunft** *(authored-Span)* — woher eine → Buchstabengrenze einer
@@ -5000,8 +5259,10 @@ proposals/freigabe-maschine.md §4
 
 **Rohzahlen-Chip** — die gespeicherten Sensoren eines Wortkastens
 (`ink_unvisited_share`, `paper_lifts`, `jumps`, `hairpins`) als Zahl ohne
-Farbe, Etikett „Zahl, kein Urteil" — Phase 0 des Plans; die
-Tintentreue-Ampel folgt später an derselben Stelle. Eine einzelne fehlende
+Farbe, Etikett „Zahl, kein Urteil" — Phase 0 des Plans; die →
+Tintentreue-Ampel steht seit Phase 2 nicht hier, sondern in der →
+Nachfahr-Liste und auf den Wort-Ausschnitten der Galerie (der ganze
+Streifen trägt keine). Eine einzelne fehlende
 Zahl steht als Strich da, eine Bahn ganz ohne Sensoren als „nicht gemessen"
 — keine von beiden als Null: `ink_unvisited_share: 0` ist die beste Lesung,
 die eine Bahn bekommen kann, und der Folger legt jeden Sensor, den er nicht
@@ -5141,6 +5402,31 @@ PFAD_FORMAT 1 bleiben grau, weil Exkursion und AIoU auf ihnen nie
 gerechnet wurden. → Rohzahlen-Chip; Offen (Streifen-Kasten);
 messjournal.md §14 „Tintentreue `sep20`";
 proposals/admin-redesign.md §6.3
+
+**Tintentreue-Kalibrierung** *(der Streifen-Modus)* — die EINE blinde Runde
+je Hand, die die geborgten, „vorläufig“ etikettierten Schwellen der →
+Tintentreue durch an dieser Hand gemessene ersetzt (Q10 b): 30 Wortkästen,
+je genau EINE Stufe (folgt · folgt teils · folgt nicht) plus beliebig viele
+Merkmale, die die Stufe nicht löschen, sondern den Sensor benennen, der sie
+hätte sehen müssen. Die Abbildung ist nicht interpretativ: die Stufe, die
+der Mensch setzt, IST die, gegen die die Ampel gehalten wird. Gezogen wird
+nach der vorläufigen Stufe geschichtet — die Prävalenz der Runde sagt also
+nichts über die Hand —, ausgewertet in vorregistrierter Reihenfolge, und
+geschnitten nach einer Regel ohne freien Parameter: die grüne Grenze eines
+Sensors ist das 90-%-Quantil seiner Lesungen über die als „folgt“
+beurteilten Kästen, die gelbe dasselbe über „folgt“ und „folgt teils“ (bei
+AIoU, wo größer besser ist, von unten; der Absetzer folgt einer eigenen
+Ganzzahl-Regel), gerundet auf zwei Stellen in die strengere Richtung, weil
+ein falsches Grün die einzige Fehlersorte ist, die Arbeit am falschen Ort
+erzeugt. Die Seite trägt reservierte Pixel und bleibt lokal; die gemessenen
+Schwellen schreibt ein eigener, datierter Commit des Autors, nie das
+Werkzeug. Gebaut ist das Instrument (#649); die Runde ist ein
+Autorenschritt und noch nicht gelaufen (`SCHWELLEN_JE_HAND` leer).
+*Technisch:* `tools/eigenhand/tintentreue_calibration.py` (`build` ·
+`analyse`, liest nur über die Admin-API; Schnitt `GREEN_QUANTILE`, Rundung
+`ROUND_DIGITS`), Kategorien `tools/humanbench/page.py::STRIP_CATEGORIES`.
+→ menschliche-bewertung.md §8b; messjournal.md §14
+„Tintentreue-Kalibrierung `sep20`“
 
 **Offen (Streifen-Kasten)** — ob ein Wortkasten eines Streifens noch
 Nachfahr-Arbeit ist, serverseitig aus der → Tintentreue abgeleitet und
@@ -5388,10 +5674,11 @@ kann" —, die Platte bleibt Maßstab und „so ok". Das Cockpit der Phase 4 und
 die Arbeitslisten ordnen sich nach ihr. *Technisch:* nichts gebaut.
 → proposals/admin-redesign.md §4.5 (Leitsatz 2), §15.1
 
-**Wortkasten (Admin-Redesign, geplant)** — der Name, den der Plan für die
+**Wortkasten (Admin-Redesign)** — der Name, den der Plan für die
 Wortkiste in der Oberfläche vorschlägt („Kasten"): die Ortsangabe eines
-Wortes auf dem Streifen. Bis zur Umsetzung heißt das Feld in
-`eigenhand-erfassung.md` Wortkiste. *Technisch:* `boxes[]` der
+Wortes auf dem Streifen. Umgesetzt seit der → Nachfahr-Liste (#643,
+2026-09-20); in `eigenhand-erfassung.md` heißt das Feld meist weiter
+Wortkiste. *Technisch:* `boxes[]` der
 Streifen-Liste, `rect_px`. → Wort-Ausschnitt (Eigenhand);
 proposals/admin-redesign.md §5.0
 
@@ -5668,6 +5955,25 @@ Mittellänge etwa 18 Zeichen“ statt der früheren pauschalen 60 (das war bloß
 die Obergrenze des Eingabefeldes). Es beantwortet „wie viel passt ungefähr“,
 nie „diese Zeile passt“: Das Urteil über eine konkrete Zeile fällt an ihrer
 eigenen Komposition. `lib/uebungstext.ts` `maxCharsPerLine`.
+
+**Statistik-Seite** *(„Die Seite in Zahlen“, `/statistik`)* — die
+öffentliche, bewusst leise Seite über die Website selbst: drei Kacheln über
+die letzten 28 Tage, Besuche (engagierte Besuche, §2) · Maschinenleser
+(Maschinenlese-Zeile, §2) · Geteilte Links (Vorschau-Abrufe). Verlinkt nur
+im Footer und aus dem Zählungs-Satz des Impressums, `noindex`, in keiner
+Sitemap; `/stats` leitet per 301 dorthin. Jede Kachel holt ihre Route
+selbst und verfällt für sich (**Verfallsregel**: lädt → reservierte Höhe;
+Abruf scheitert oder fremde Form → „nicht verfügbar“; leer → Böden und ein
+Satz). `app/src/sections/statistik/`. → proposals/statistik-seite.md §7
+
+**Tagesstreifen** *(day strip)* — das Bild einer Statistik-Kachel: ein
+Balken je Tag des Fensters, EIN Farbton, ein Tag ohne Zahl als
+durchgezogener Boden, ein nicht gezählter Tag als gepunkteter Boden
+(Strichart statt Farbe). Ein `role="img"` mit genau einem Namen (Zeitraum,
+stärkster Tag, Zahl ungezählter Tage); die Zahlen je Tag stehen sichtbar in
+der Aufklapp-Tabelle „Tageswerte“, nie im Tooltip — der Gegenentwurf zu
+anyplots `DayStrip` mit fokussierbaren Balken. `sections/statistik/strip.ts`.
+→ proposals/statistik-seite.md §7, design-system.md §6
 
 **„Zug um Zug“** — das Leitmotiv der öffentlichen Texte und zugleich eine
 inhaltliche Zusage: Was die Seite zeigt, ist die **Bewegung der Feder** in

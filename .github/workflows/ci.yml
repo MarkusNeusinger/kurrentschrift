@@ -49,7 +49,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
 
@@ -57,22 +57,31 @@ jobs:
         run: uv python install
 
       - name: Install dependencies
+        id: deps
         run: uv sync --extra dev --extra test --frozen
 
+      # Lint, format and tests each report a verdict of their own: once the
+      # dependencies are in, the format check and pytest run whatever the step
+      # before them found, and any red step still fails the job. Chained by
+      # the implicit success(), a lint failure skipped the suite, so the
+      # fourteen other updates in the group PR that brought ruff 0.17 (#687)
+      # were never tested in CI.
       - name: Ruff lint
         run: uv run ruff check --output-format=github .
 
       - name: Ruff format
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: uv run ruff format --check .
 
       - name: Pytest
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: uv run pytest --cov=core --cov=api --cov-report=xml
 
       - name: Upload coverage to Codecov
         # Skip on fork PRs (CODECOV_TOKEN is not exposed to them). fail_ci_if_error
         # stays false so a missing token / codecov hiccup never reds CI.
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage.xml
@@ -105,7 +114,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
 
@@ -150,7 +159,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # 22 = active LTS (Node 20 reached end-of-life 2026-04-30).
           node-version: 22
@@ -172,7 +181,7 @@ jobs:
 
       - name: Upload frontend coverage to Codecov
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./app/coverage/coverage-final.json
@@ -209,7 +218,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Set up Python
         run: uv python install
@@ -239,7 +248,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Set up Python
         run: uv python install
@@ -265,9 +274,16 @@ jobs:
     # 2026-09-04 that number was 110 997 tokens — grown one paragraph at a time,
     # noticed only when somebody measured it. #521 and #524 brought it to 53 865;
     # this job is what keeps it there. It also checks the three things that make
-    # the cheap path actually cheap: a large `lebend` doc carries a Stand block
-    # with a date no older than a month, the map in docs/index.md has exactly one
-    # row per file, and every relative link and `#anchor` in the repo resolves.
+    # the cheap path actually cheap: a large `lebend` doc carries a dated Stand
+    # block of 12 to 40 lines, the map in docs/index.md has exactly one row per
+    # file, and every relative link and `#anchor` in the repo resolves.
+    #
+    # What it does NOT check, since 2026-12-10, is how OLD that Stand block is:
+    # a date crosses its 30-day limit because the calendar moved, not because a
+    # diff did, so a gate on it goes red for every pull request at once. The age
+    # is asked once a week by .github/workflows/docs-freshness.yml, which keeps
+    # an issue; the incident behind the move is rule 5 of tools/docs_budget's
+    # docstring.
     #
     # Standard library only (it ships its own token proxy rather than pulling
     # tiktoken, which would download its BPE table on every run), so nothing is
@@ -276,12 +292,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Set up Python
         run: uv python install
 
-      - name: Reading paths inside their budget, Stand blocks fresh, every jump landing
+      - name: Reading paths inside their budget, Stand blocks well-formed, every jump landing
         run: uv run --no-project python -m tools.docs_budget check
 
       # Printed unconditionally: the table is what someone reads when the gate
@@ -306,14 +322,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # push: false — nothing here reaches a registry; Cloud Build still owns the
       # published image. load: true puts the result into the local daemon so the
       # smoke below can actually run it. The GHA cache keeps the repeat builds of
       # an unchanged Dockerfile at seconds instead of minutes.
       - name: Build the API image
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: api/Dockerfile
@@ -365,6 +381,15 @@ jobs:
           docker exec api test -f /app/alembic.ini
           docker exec api test -d /app/alembic
           docker exec api test -d /app/data/sources
+          # The link-preview card /og/{page}.png serves: without it every
+          # preview 404s and no share is ever counted — quietly, because a
+          # messenger just shows no image. Checked as a file AND served.
+          docker exec api test -f /app/app/public/og.png
+          og=$(curl -fsS -o /dev/null -w '%{http_code} %{content_type}' localhost:8000/og/home.png)
+          if [ "$og" != "200 image/png" ]; then
+            echo "::error::/og/home.png answered '$og', expected '200 image/png'"
+            exit 1
+          fi
           echo "COPY list OK"
 
       # The measurement the two local rounds of 2026-09-04/05 named as their one
@@ -453,12 +478,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Its own cache scope: this image shares no layer with the API's, and one
       # shared scope would have them evicting each other.
       - name: Build the app image
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: app
           file: app/Dockerfile
@@ -535,7 +560,10 @@ jobs:
           if grep -qF "$SECRET" denied.html; then
             echo "::error::the 403 body carries the secret"; exit 1
           fi
-          if docker logs gate-on 2>&1 | grep -qF "$SECRET"; then
+          # Captured first: `docker logs | grep -q` under pipefail can fail by
+          # SIGPIPE exactly when grep finds the secret, and pass as clean.
+          docker logs gate-on > gate-on.log 2>&1
+          if grep -qF "$SECRET" gate-on.log; then
             echo "::error::the container logged the secret"; exit 1
           fi
           echo "OK: the secret is in neither the refusal nor the logs"
@@ -554,10 +582,103 @@ jobs:
           want "armed, no secret: empty header too"   "$(code -H 'X-Origin-Secret;' localhost:8083/)" 403
           want "armed, no secret: /_health exempt"    "$(code localhost:8083/_health)"   200
 
+      # The crawler hop's proof (app/seo-hop.conf.template), the second secret
+      # this image renders. The hop itself goes to the real API host, so what a
+      # runner can check is the half a text test cannot: that the image boots
+      # WITHOUT the secret (every container above did, none of them set it) and
+      # renders it as nothing, and that with it the rendered config validates
+      # and carries the value while no log line does.
+      - name: Hop proof (absent / present)
+        run: |
+          set -euo pipefail
+          # A throwaway value of a real one's length (`openssl rand -hex 32`).
+          HOP="fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+          RENDERED=/etc/nginx/conf.d/01-seo-hop.conf
+
+          # Absent: the gate-off container from the step above set no
+          # SEO_HOP_SECRET, so the image default rendered an empty proof, which
+          # proxy_set_header turns into no header at all.
+          docker exec gate-off grep -qF 'default  "";' "$RENDERED" \
+            || { echo "::error::without SEO_HOP_SECRET the proof did not render as the empty string"; exit 1; }
+          docker exec gate-off nginx -t
+          echo "OK: no secret, an empty proof, a valid config"
+
+          docker run -d --name hop-on -p 8084:8080 -e SEO_HOP_SECRET="$HOP" kurrentschrift-app:ci >/dev/null
+          for _ in $(seq 30); do
+            if curl -fsS localhost:8084/_health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS localhost:8084/ -o /dev/null \
+            || { echo "::error::the container with SEO_HOP_SECRET never served the shell"; exit 1; }
+          # `grep -q`, `nginx -t`: the value is checked without being printed —
+          # `nginx -T` or a plain grep would write it into this log.
+          # The whole line, `-x`: the value has to arrive as one quoted map value.
+          docker exec hop-on grep -qxF "    default  \"$HOP\";" "$RENDERED" \
+            || { echo "::error::SEO_HOP_SECRET did not reach the rendered config as a quoted value — is it in NGINX_ENVSUBST_FILTER?"; exit 1; }
+          docker exec hop-on nginx -t
+          # Logs to a file first, never `docker logs | grep -q`: under pipefail
+          # grep -q exits at the first match, docker logs dies of SIGPIPE, the
+          # pipeline fails — and the `if` would read a found secret as clean.
+          docker logs hop-on > hop-on.log 2>&1
+          if grep -qF "$HOP" hop-on.log; then
+            echo "::error::the container logged the hop secret"; exit 1
+          fi
+          echo "OK: the proof is rendered, the config validates, the logs are clean"
+
+      # The machine-read lines nginx writes itself (app/nginx.conf `log_format
+      # machine_read`, docs/proposals/statistik-seite.md §4). The text tests in
+      # tests/test_machine_reads_nginx.py evaluate the maps; only the running
+      # image can say that the line reaches stdout as ONE JSON object — the
+      # form Cloud Run stores as jsonPayload, which the log sink's filter needs —
+      # that a browser writes none, and that a crawler writes exactly one.
+      - name: Machine-read lines (browser none, crawler one)
+        run: |
+          set -euo pipefail
+          BROWSER="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0 Safari/537.36"
+          CRAWLER="Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+          docker run -d --name lines -p 8085:8080 kurrentschrift-app:ci >/dev/null
+          for _ in $(seq 30); do
+            if curl -fsS localhost:8085/_health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          count() { docker logs lines > lines.log 2>&1; grep -c '"log_type":"machine_read"' lines.log || true; }
+
+          for path in / /robots.txt /quiz "/federprobe?text=wortprobe"; do
+            curl -fsS -A "$BROWSER" -o /dev/null "localhost:8085$path"
+          done
+          got="$(count)"
+          if [ "$got" != "0" ]; then echo "::error::a browser wrote $got machine-read line(s)"; exit 1; fi
+          echo "OK: a browser writes no line"
+
+          curl -fsS -A "$CRAWLER" -o /dev/null localhost:8085/robots.txt
+          got="$(count)"
+          if [ "$got" != "1" ]; then echo "::error::a crawler on robots.txt wrote $got lines, expected 1"; exit 1; fi
+          # The line parses as one JSON object with the keys the sink and the
+          # views read, and carries no raw value of the requests above.
+          grep '"log_type":"machine_read"' lines.log | python3 -c '
+          import json, sys
+          [raw] = sys.stdin.read().splitlines()
+          line = json.loads(raw)
+          want = {"log_type": "machine_read", "writer": "nginx", "service": "kurrentschrift-app",
+                  "assistant": "google", "kind": "search", "surface": "machine_file", "route": "robots",
+                  "source": "synthetic", "method": "GET", "status": 200}
+          bad = {k: line.get(k) for k, v in want.items() if line.get(k) != v}
+          assert not bad, bad
+          for leaked in ("Googlebot", "wortprobe", "/robots.txt", "172.17."):
+              assert leaked not in raw, leaked
+          print("OK: one line, a JSON object:", raw)
+          '
+          # A HEAD probe and a static asset write nothing.
+          curl -fsS -I -A "$CRAWLER" -o /dev/null localhost:8085/robots.txt
+          curl -s -A "$CRAWLER" -o /dev/null localhost:8085/favicon.ico
+          got="$(count)"
+          if [ "$got" != "1" ]; then echo "::error::a HEAD probe or a static asset wrote a line ($got in all)"; exit 1; fi
+          echo "OK: neither a HEAD probe nor an asset writes a line"
+
       - name: Container logs on failure
         if: failure()
         run: |
-          for c in gate-off gate-on gate-shut; do
+          for c in gate-off gate-on gate-shut hop-on lines; do
             echo "=== $c ==="
             docker logs "$c" 2>&1 || true
           done

@@ -137,37 +137,32 @@ async def test_a_preflight_is_never_refused(api: Harness, armed):
     assert refused.headers["access-control-allow-origin"] == "https://kurrentschrift.ink"
 
 
-async def test_a_refusal_never_reaches_the_bot_counter(api: Harness, armed):
-    """The gate has to sit OUTSIDE the analytics middleware, not just outside
-    the rate limiter.
+async def test_a_refusal_never_reaches_the_machine_read_lines(api: Harness, armed, machine_lines, production):
+    """The gate has to sit OUTSIDE the machine-read middleware, not just
+    outside the rate limiter.
 
-    An asset path plus a crawler User-Agent makes the counter fire an outbound
-    Plausible request per request. If the gate were inside it, a caller on the
-    direct `run.app` URL could turn each of its OWN refusals into one of those
-    — unthrottled, because the rate limiter sits further in still (Copilot
-    review, PR #493). A refused request must cost nothing at all.
+    An asset path plus a crawler User-Agent writes a line per request. If the
+    gate were inside it, a caller on the direct `run.app` URL could turn each
+    of its OWN refusals into a line in the bucket — unthrottled, because the
+    rate limiter sits further in still (Copilot review, PR #493, when the
+    counter still sent a Plausible request each time). A refused request must
+    cost nothing at all, and the unverified count must only hold reads that
+    passed the edge's Transform Rule.
     """
-    from unittest.mock import patch
-
-    import api.main as api_main
-
     style_id, source_id = await api.seed_style_and_source()
     await api.seed_template(style_id, source_id, "n", "n")
     crawler = {"User-Agent": "Mozilla/5.0 (compatible; Claude-User/1.0)"}
     asset = f"/sources/{source_id}/write/glyphs/n.svg"
 
-    with patch.object(api_main, "track_asset_fetch") as assets, patch.object(api_main, "track_bot_fetch") as pages:
-        assert (await api.client.request("GET", asset, headers=crawler)).status == 403
-        assert (await api.client.request("GET", "/seo-proxy/nope", headers=crawler)).status in (200, 404)
-        assert assets.call_count == 0
-        # …while the exempt crawler path is still counted exactly as before.
-        assert pages.call_count == 1
+    assert (await api.client.request("GET", asset, headers=crawler)).status == 403
+    assert (await api.client.request("GET", "/seo-proxy/nope", headers=crawler)).status in (200, 404)
+    # Only the exempt crawler path is written — as `synthetic`, without a hop proof.
+    assert [(line["surface"], line["source"]) for line in machine_lines.lines] == [("page", "synthetic")]
 
     # And with the header the asset read counts again — the gate suppresses a
     # refusal, not the measurement.
-    with patch.object(api_main, "track_asset_fetch") as assets:
-        assert (await api.client.request("GET", asset, headers=crawler | _edge())).status == 200
-        assert assets.call_count == 1
+    assert (await api.client.request("GET", asset, headers=crawler | _edge())).status == 200
+    assert [line["route"] for line in machine_lines.lines] == ["other", "glyph_svg"]
 
 
 async def test_health_reports_the_verdict_for_the_request_it_was_asked_with(api: Harness, armed):
@@ -182,6 +177,33 @@ async def test_health_reports_the_verdict_for_the_request_it_was_asked_with(api:
     assert await verdict(_edge()) == "ok"
     assert await verdict() == "missing"
     assert await verdict({ORIGIN_SECRET_HEADER: "wrong"}) == "mismatch"
+
+
+# The secret with its last byte swapped for 0xE9 — same length, one byte above
+# 0x7F. Sent as raw bytes: the header value a hostile caller puts on the wire,
+# which the app sees latin-1-decoded as a `str` holding "é".
+NON_ASCII = SECRET[:-1].encode() + b"\xe9"
+
+
+async def test_a_non_ascii_header_is_a_403_not_a_500(api: Harness, armed):
+    """`secrets.compare_digest` raises `TypeError` for a `str` with a character
+    above U+007F, so one such byte turned the gate's cheap 403 into an
+    unhandled 500 — available to anyone without a credential, and logged with
+    a traceback every time. The compare runs on bytes now
+    (`api/secret_compare.py`)."""
+    await api.seed_style_and_source()
+
+    res = await api.client.request("GET", "/styles", headers={ORIGIN_SECRET_HEADER: NON_ASCII})
+    assert res.status == 403
+    assert res.headers["cache-control"] == "private, no-store"
+
+
+async def test_health_calls_a_non_ascii_header_a_mismatch_not_a_500(api: Harness, armed):
+    """`/health` is exempt from the gate but reports its verdict for the request
+    it was asked with — the same compare, so it raised the same 500."""
+    res = await api.client.request("GET", "/health", headers={ORIGIN_SECRET_HEADER: NON_ASCII})
+    assert res.status == 200
+    assert res.json()["origin_gate"] == "mismatch"
 
 
 async def test_a_trailing_newline_in_the_secret_cannot_lock_everyone_out(monkeypatch, api: Harness):

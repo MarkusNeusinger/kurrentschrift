@@ -1,13 +1,14 @@
 # Verfahrensseite Kette
 
-> **Status (2026-09-13): lebend.** Register-Seite des Verfahrens „Kette“
+> **Status (2026-12-10): lebend.** Register-Seite des Verfahrens „Kette“
 > (Konvention: [`verfahren.md`](verfahren.md)).
 >
 > **Was gilt.** Formulierungs-Stand **v5** (`aug26`): der
 > K0-S-Wächter-Stack — Kompositions-Soll, Ratsche, Zone 0,55 — IST der
 > Default, ein `pairlab.follow`-Lauf ohne Flags ist die Kette. Zahlen
 > nachgemessen am `sep12` auf der Wurzel `c7f2efd9cf37…`: dev-19 dtw
-> **0,045772** med · p90 0,088356 · aiou 0,7660 · 63er-Soll-Abstand 81.
+> **0,045772** med · p90 0,088356 · aiou 0,7660 · 63er-Soll-Abstand 81 —
+> seither keine Kette-Runde.
 > **Rolle seit dem Autor-Entscheid A45 (2026-09-12): Baustein, nicht mehr
 > Standard, weiter messbar** — der Tintenpfad hat sie gepaart geschlagen
 > (15 : 4) und ist der Standard-Folger
@@ -17,8 +18,8 @@
 >
 > **Was offen ist.** Die offenen Kette-Arme und Rettungswege führt
 > [`../proposals/tintenfolger.md`](../proposals/tintenfolger.md) §7.9 und
-> §7.11 — nicht diese Seite; ungemergt liegen die zwei Physik-Bauten
-> Wellen-Basis und Schlange.
+> §7.11 — nicht diese Seite; die zwei Physik-Bauten Wellen-Basis und
+> Schlange sind seit `sep13` im Repo, Vorgabe AUS.
 >
 > **Wo die Details wohnen.** Jede Zahl hier ist ein datiertes Zitat; ihr
 > Beleg steht im genannten §14-Eintrag in
@@ -26,7 +27,7 @@
 > zu einem Kette-Arm (adoptiert oder verworfen) ergänzt hier seine
 > Ledger-Zeile; eine adoptierte Formulierungsänderung bumpt die Version
 > und aktualisiert „Aktueller Stand“. Das Gate dazu ist
-> `tools.docs_register check` (CI-Job „Docs-Register“).
+> `tools.docs_register check`.
 
 ## Steckbrief
 

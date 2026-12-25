@@ -21,12 +21,17 @@ report to inspect.
 Usage:
     uv run python -m tools.pairlab.harvest [--style suetterlin] [--sets pairs]
         [--ids Bi,Du] [--out temp/pair_harvest.json]
-        [--apply] [--store-occurrences] [--api http://127.0.0.1:8000]
+        [--apply] [--store-occurrences] [--no-drafts] [--api http://127.0.0.1:8000]
         [--source suetterlin-1922] [--approve B:i,D:u]
 
 ``--store-occurrences`` (with ``--apply``) additionally persists EVERY
 dissected join occurrence as a `pair_instances` row (handmodell plan H2 —
 occurrences, not just the best override draft; never affects rendering).
+
+``--no-drafts`` leaves `glyph_pairs` alone, so the run writes the occurrences
+and nothing else — the way to refresh the statistics. Without it the drafts go
+up too, and a draft is an UPSERT: it replaces a stored override of the same pair
+and takes its approval away.
 
 ``--approve`` marks the named left:right pairs approved in the SAME upsert —
 use only after eyeballing the draft (pair editor or wordlab): approved rows
@@ -46,7 +51,7 @@ from scipy.ndimage import distance_transform_edt
 
 from core.compose import _key_base
 from core.shaping import is_registry_glyph_key
-from tools.pairlab.analyze import JoinDissection, _edt_at, dissect_occurrence
+from tools.pairlab.analyze import JoinDissection, _edt_at, dissect_occurrence, summary_row
 from tools.wordbench.roots import add_expect_root_argument, announce_roots
 from tools.wordlab.cases import DEFAULT_FIXTURES_DIR, WordCase, _load_dotenv, _root_for, iter_fixture_word_cases
 
@@ -57,6 +62,14 @@ MAX_CONNECTOR_POINTS = 60
 # Residual (xh) above which an independent letter fit is too poor to trust the
 # derived placement — the occurrence is reported but flagged.
 MAX_FIT_RESID_UNITS = 0.14
+# What the join does to the LETTERS (issue #274), stored beside the QC under the
+# names `summary_row` prints them: how much of A's tail and B's head the pen
+# re-shapes (arc length, xh), the coupling heights read off the ink between the
+# letters (`real_*`), and where A's last and B's first body stroke end in the two
+# ductus traces (`target_*`). The latter two agree only where the join attaches
+# at the stroke end — not on a long s, not on a capital with a final ornament.
+# The aggregation pools all six (`core.aggregate`).
+COUPLING_KEYS = ("tail_adapt", "head_adapt", "real_depart_y", "real_arrive_y", "target_exit_y", "target_entry_y")
 
 
 def _smooth_open(points: np.ndarray) -> np.ndarray:
@@ -105,6 +118,16 @@ def connector_points(
 
 def _px_to_units(pt: tuple[float, float], xh: float, tx: float, ty: float, baseline_row: float) -> tuple[float, float]:
     return ((pt[0] - tx) / xh, (baseline_row + ty - pt[1]) / xh)
+
+
+def coupling_measurements(d: JoinDissection) -> dict[str, float]:
+    """The `COUPLING_KEYS` this occurrence actually measured.
+
+    A key is LEFT OUT where there was nothing to read — no ink between touching
+    letters (`real_*`), no trace (`target_*`) — because an absent measurement is
+    not a measured zero."""
+    row = summary_row(d)
+    return {key: row[key] for key in COUPLING_KEYS if row[key] is not None}
 
 
 def harvest_geometry(d: JoinDissection) -> dict:
@@ -163,6 +186,11 @@ def harvest_geometry(d: JoinDissection) -> dict:
             "gen_chamfer": round(d.gen_chamfer, 3),
             "harvest_chamfer": round(harvest_chamfer, 3),
             "trace_converged": bool(d.a_trace and d.b_trace and d.a_trace.converged and d.b_trace.converged),
+            # Per letter as well: each `target_*` height hangs on ONE trace, and
+            # a failed neighbour must not cost a pair its only measurement.
+            "a_trace_converged": bool(d.a_trace and d.a_trace.converged),
+            "b_trace_converged": bool(d.b_trace and d.b_trace.converged),
+            **coupling_measurements(d),
         },
     }
 
@@ -217,15 +245,13 @@ def harvest_all(
     return best, occurrences
 
 
-def apply_occurrences(
-    occurrences: list[dict], api: str, source_id: str, token: str, hand_id: str, hand_label: str, *, replace: bool
-) -> None:
-    """Persist EVERY dissected join occurrence as a `pair_instances` row
-    (`PUT /sources/{id}/pair-instances`, one batch). Flagged fits are stored
-    too — `measurements.fit_ok` lets consumers filter; the rows never affect
-    rendering. `replace` must only be true for a FULL harvest (all sets, no
-    --ids restriction) — a subset run with replace would wipe the source's
-    stored occurrences and re-insert only the subset."""
+def occurrences_body(occurrences: list[dict], hand_id: str, hand_label: str, *, replace: bool) -> bytes:
+    """EVERY dissected join occurrence as `pair_instances` rows, one batch as it
+    goes on the wire. Flagged fits are stored too — `measurements.fit_ok` lets
+    consumers filter; the rows never affect rendering. `replace` must only be
+    true for a FULL harvest (all sets, no --ids restriction) — a subset run
+    with replace would wipe the source's stored occurrences and re-insert only
+    the subset."""
     items = []
     for entry in occurrences:
         qc = dict(entry["qc"])
@@ -241,9 +267,14 @@ def apply_occurrences(
             }
         )
     body = {"hand": {"id": hand_id, "label": hand_label, "era": "1922"}, "replace": replace, "items": items}
+    return json.dumps(body).encode()
+
+
+def apply_occurrences(body: bytes, api: str, source_id: str, token: str) -> None:
+    """PUT the occurrence batch (`PUT /sources/{id}/pair-instances`)."""
     req = urllib.request.Request(
         f"{api}/sources/{source_id}/pair-instances",
-        data=json.dumps(body).encode(),
+        data=body,
         headers={"Content-Type": "application/json", "X-Admin-Token": token},
         method="PUT",
     )
@@ -295,6 +326,11 @@ def main() -> None:
         action="store_true",
         help="with --apply: additionally persist EVERY dissected occurrence as a pair_instances row",
     )
+    parser.add_argument(
+        "--no-drafts",
+        action="store_true",
+        help="with --apply --store-occurrences: write the occurrences only, never glyph_pairs",
+    )
     parser.add_argument("--api", default="http://127.0.0.1:8000")
     parser.add_argument("--source", default="suetterlin-1922")
     parser.add_argument("--hand-id", default="suetterlin-1922-norm")
@@ -302,6 +338,10 @@ def main() -> None:
     parser.add_argument("--approve", help="left:right pairs to approve in the same write (e.g. B:i,D:u)")
     add_expect_root_argument(parser)
     args = parser.parse_args()
+    if args.no_drafts and not args.store_occurrences:
+        parser.error("--no-drafts without --store-occurrences leaves nothing to write")
+    if args.no_drafts and args.approve:
+        parser.error("--approve approves a draft, and --no-drafts writes none")
 
     sets = tuple(s.strip() for s in args.sets.split(",") if s.strip())
     only_ids = {s.strip() for s in args.ids.split(",")} if args.ids else None
@@ -345,7 +385,7 @@ def main() -> None:
                 if not left or not right:
                     raise SystemExit(f"--approve entry {spec!r}: expected left:right (e.g. B:i)")
                 approve.add((left, right))
-        apply_drafts(harvested, args.api.rstrip("/"), args.source, token, approve)
+        body = None
         if args.store_occurrences:
             # Replace only on a FULL harvest — a subset run (--ids, or fewer
             # fixture sets than words+pairs) upserts instead, so it can never
@@ -353,9 +393,16 @@ def main() -> None:
             full = only_ids is None and {"words", "pairs"} <= set(sets)
             if not full:
                 print("  subset harvest -> upsert-only (no replace)")
-            apply_occurrences(
-                occurrences, args.api.rstrip("/"), args.source, token, args.hand_id, args.hand_label, replace=full
-            )
+            body = occurrences_body(occurrences, args.hand_id, args.hand_label, replace=full)
+            # Built and checked before the drafts go up, so a batch the
+            # platform would refuse stops the run before its first write.
+            from tools.laufform.harvest import refuse_oversized_batches  # noqa: PLC0415
+
+            refuse_oversized_batches({"pair-instances": body})
+        if not args.no_drafts:
+            apply_drafts(harvested, args.api.rstrip("/"), args.source, token, approve)
+        if body is not None:
+            apply_occurrences(body, args.api.rstrip("/"), args.source, token)
 
 
 if __name__ == "__main__":

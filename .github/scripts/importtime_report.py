@@ -51,10 +51,11 @@ RUNS = 5
 
 # Verbatim from `serve-image-importgraph-2026-09-04.md` §(c) — the import cache
 # makes the exact module list and its order material to the difference, which is
-# why that note wrote them down instead of describing them.
+# why that note wrote them down instead of describing them. One difference:
+# orjson left the list when it left the dependencies (2026-12).
 BARE = "pass"
 SERVE = (
-    "import fastapi, jwt, httpx, orjson, PIL.Image; "
+    "import fastapi, jwt, httpx, PIL.Image; "
     "import core.database, core.template, core.widths, core.compose, core.shaping, core.rounding"
 )
 BOTH = SERVE + (

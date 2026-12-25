@@ -202,6 +202,14 @@ cython_debug/
 !/data/corpora/*/SOURCE.md
 !/data/corpora/*/fetch_*.py
 /data/derived/from-nc-sa/
+# Laufform harvest: the drafts, occurrences and word records are learned
+# geometry, reserved outside the MIT grant (docs/reference/quellen-und-rechte.md
+# §5), and `tools.laufform.harvest` writes them into the directory it was started
+# from, usually the repo root. The CSV is its gate diagnostics under the
+# documented name. No leading slash, so a harvest started in a subdirectory is
+# covered too. The same two names stand in .gcloudignore and .dockerignore.
+laufform_*.json
+laufform_*.csv
 # Human bench: the judgement passes over the fits. Committable is only what a
 # human produced and no rerun can recreate — the result texts (`*-urteile.txt`)
 # and the prose around them (SOURCE.md, the per-round provenance stamp, the
@@ -261,7 +269,10 @@ cython_debug/
 /tools/glyphbench/runs/
 
 # Word bench: same contract (regenerate via tools/wordbench/export_fixtures.py).
-/tools/wordbench/fixtures/
+# `fixtures` without a trailing slash: a rule for directories matches neither a
+# symlink, which it may be in a worktree (tools/routeg/README.md), nor a missing
+# path, which tests/test_tool_output_paths.py asks about in a fresh clone.
+/tools/wordbench/fixtures
 /tools/wordbench/runs/
 
 # …and the run directory the bench READMEs actually produce. Both benches are

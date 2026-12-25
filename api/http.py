@@ -23,7 +23,8 @@ NO_STORE = "private, no-store"
 # Assets that exist for assistants and crawlers — the written letter or word
 # as SVG. Cached in the browser only, never at the edge: Cloudflare caches this
 # host by rule, and a cached copy never reaches the middleware that counts the
-# fetch (api/analytics.py asset_fetch) — verified 2026-08-28, three of four
+# fetch (api/machine_reads.py, surface `asset`; until 2026-12-19 the bot site's
+# `asset_fetch`) — verified 2026-08-28, three of four
 # assistant fetches were edge HITs and vanished from the count. The SPA never
 # requests these, so nothing human-facing loses the edge cache. The JSON and
 # crop reads keep CACHE_CONTROL: the Tafel, the hero word and the quiz ride
@@ -38,6 +39,19 @@ BROWSER_ONLY_CACHE = "private, max-age=300"
 # signal that arrives after the window it describes is no signal. One row, so
 # the origin can afford the misses.
 STATUS_CACHE = "public, max-age=30"
+
+# The statistics tiles (`/stats/machine-readers`, `/stats/shared-links`): five
+# minutes in the browser and at the edge, then served stale for up to an hour
+# while one revalidation runs — the numbers are per day, and the process keeps
+# its own answer for an hour anyway (api/stats_cache.py). Worst case, when every
+# refresh fails: the process serves an answer up to six hours old before it
+# expires, and the edge's stale phase adds an hour on top, so a visitor can see
+# numbers about seven hours old — never older. Not CACHE_CONTROL,
+# whose `s-maxage=86400` would freeze a day's numbers at the edge for a day.
+# ONLY on an `ok` answer: `not_configured` and `unavailable` go out NO_STORE,
+# so a passing outage is never what the edge hands the next visitor for five
+# minutes (anyplot stamps by path, whatever the status; not taken over).
+STATS_CACHE = "public, max-age=300, stale-while-revalidate=3600"
 
 # The routes that have a PATH form beside their query form, with the hint
 # `no_query_string_body` gives for each: what to fetch instead when the query

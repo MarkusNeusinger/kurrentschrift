@@ -141,7 +141,7 @@ async def seo_proxy(route: str = "") -> HTMLResponse:
         return _not_found()
     # Never edge-cached: Cloudflare caches this host's responses by rule, and
     # a cached page never reaches the middleware that counts the read
-    # (api/analytics.py) — verified 2026-08-28: `cf-cache-status: HIT` and a
-    # single bot_fetch for twenty crawler requests. The page is an 8 KB file
+    # (api/machine_reads.py) — verified 2026-08-28: `cf-cache-status: HIT` and a
+    # single count for twenty crawler requests. The page is an 8 KB file
     # lookup; a crawler paying the API round trip is the price of the count.
     return HTMLResponse(body, headers={"Cache-Control": NO_STORE})
