@@ -901,7 +901,10 @@ def test_chain_converges_on_synthetic_ink() -> None:
         options={"maxiter": DEFAULT_MAX_ITER, "maxfun": 50 * DEFAULT_MAX_ITER},
     )
     elapsed = time.perf_counter() - started
-    assert elapsed < 10.0, f"one pair-chain solve took {elapsed:.1f}s"
+    # The iteration count is the cost bound that means the same on every machine; the clock only catches a single
+    # evaluation that has become absurdly slow, far above what a loaded runner adds to the 0.1 s this takes.
+    assert res.nit < DEFAULT_MAX_ITER, f"the solve spent its whole budget of {DEFAULT_MAX_ITER} iterations"
+    assert elapsed < 30.0, f"one pair-chain solve took {elapsed:.1f}s"
 
     segments = problem.report_energies(res.x)
     assert len(segments) == 3
