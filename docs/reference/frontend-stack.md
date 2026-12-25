@@ -685,12 +685,15 @@ Admin-Zugang — Anmeldung bzw. Token prüfen."
   wenn das 40 Minuten dauert oder wenn er die Build-Liste nicht lesen kann. Das
   Build-Konto braucht dafür `roles/cloudbuild.builds.viewer`. Wer einen alten
   Build von Hand neu startet, stellt ihn hinten an und bringt damit den alten
-  Stand live.
+  Stand live. Ein `gcloud builds submit` von Hand braucht
+  `--region=europe-west4`, sonst bricht er am Warteschritt ab.
 - **Was live ist:** `https://api.kurrentschrift.ink/health` nennt unter
-  `revision` die laufende Revision der API. Ihr Name endet auf die ID des
-  Cloud Builds, der sie deployt hat; dieselbe ID steht am Check `deploy-api`
-  des Commits. `version` taugt dafür nicht, sie ändert sich nur mit einem
-  Release.
+  `revision` die laufende Revision der API. Endet ihr Name auf die ID des
+  Cloud Builds am Check `deploy-api` eines Commits, ist genau dieser Stand
+  live. Endet er anders, fehlt der Commit deshalb nicht: Ein neuerer Deploy
+  enthält ihn auch, und eine Revision von Hand (Origin-Gate scharf schalten,
+  §5) trägt gar keine Build-ID. `version` taugt dafür nicht, sie ändert sich
+  nur mit einem Release.
 - **Region:** europe-west4 — niedrige Latenz für deutschsprachige
   Hauptzielgruppe.
 - **Min instances (Stand 2026-08-30):** API **1**, App **0**. Die frühere

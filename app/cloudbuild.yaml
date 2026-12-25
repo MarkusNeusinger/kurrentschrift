@@ -13,6 +13,8 @@ substitutions:
   _SERVICE_NAME: "kurrentschrift-app"
   _RUNTIME_SA: "kurrentschrift-runtime@kurrentschrift.iam.gserviceaccount.com"
 
+# Every step but `wait-turn` has its own `timeout`, so that a hung one cannot hold
+# the queue longer than the build behind it waits (api/cloudbuild.yaml).
 steps:
   - name: "gcr.io/cloud-builders/docker"
     args:
@@ -27,6 +29,7 @@ steps:
         "app",
       ]
     id: "build-image"
+    timeout: "600s"
 
   # Only the build-specific tag goes up here — it is the one the deploy pulls.
   # `:latest` waits for the promote step (see push-latest at the bottom): a
@@ -37,6 +40,7 @@ steps:
       - "push"
       - "europe-west4-docker.pkg.dev/$PROJECT_ID/kurrentschrift/${_SERVICE_NAME}:$BUILD_ID"
     id: "push-image"
+    timeout: "180s"
     waitFor: ["build-image"]
 
   # One deploy of this service at a time, oldest first: the same step as in
@@ -47,7 +51,7 @@ steps:
     args:
       - "infra/cloudbuild/wait_turn.py"
       - "--build=$BUILD_ID"
-      - "--region=$LOCATION"
+      - "--region=${_REGION}"
       - "--max-wait=2400"
     id: "wait-turn"
     waitFor: ["push-image"]
@@ -117,6 +121,7 @@ steps:
       - "--tag=candidate"
       - "--revision-suffix=b$BUILD_ID"
     id: "deploy"
+    timeout: "300s"
     waitFor: ["wait-turn"]
 
   # Pre-traffic smoke against the CANDIDATE revision (tag URL, serving no
@@ -222,6 +227,7 @@ steps:
         esac
         echo "smoke OK"
     id: "smoke"
+    timeout: "420s"
     waitFor: ["deploy"]
 
   # Smoke passed — route 100% of traffic to EXACTLY the revision this build
@@ -238,6 +244,7 @@ steps:
       - "--platform=managed"
       - "--to-revisions=${_SERVICE_NAME}-b$BUILD_ID=100"
     id: "promote"
+    timeout: "180s"
     waitFor: ["smoke"]
 
   # `:latest` means "the image currently serving", so it moves only after the
@@ -247,6 +254,7 @@ steps:
       - "push"
       - "europe-west4-docker.pkg.dev/$PROJECT_ID/kurrentschrift/${_SERVICE_NAME}:latest"
     id: "push-latest"
+    timeout: "120s"
     waitFor: ["promote"]
 
 images:

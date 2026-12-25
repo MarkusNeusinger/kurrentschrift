@@ -49,6 +49,14 @@ MAX_LIST_FAILURES = 6
 # A quiet log for twenty minutes looks like a hung build.
 HEARTBEAT_SECONDS = 60
 
+# "Run it again" alone would be bad advice: a build started again is the newest in
+# the queue and still holds its old commit. "Of this service", because a later
+# commit that touches only the other one starts no build here.
+STOPPED = (
+    "Nothing was deployed. Run this build again only if no newer build of this service has deployed or is "
+    "waiting. A newer one already contains this commit, and this one would put the older state back live."
+)
+
 
 class ListError(Exception):
     """The builds could not be listed, or the answer cannot be right."""
@@ -88,7 +96,7 @@ def same_service(a: Build, b: Build) -> bool:
     """Whether two builds deploy the same service.
 
     The trigger decides for a merge. The service name is there for a build
-    without one, a `gcloud builds submit` by hand.
+    without one, a `gcloud builds submit --region=…` by hand.
     """
     trigger = a.get("buildTriggerId")
     service = a.get("substitutions", {}).get("_SERVICE_NAME")
@@ -101,13 +109,17 @@ def same_service(a: Build, b: Build) -> bool:
 def builds_ahead(build_id: str, unfinished: list[Build]) -> list[Build]:
     """The older unfinished deploys of this build's service, oldest first.
 
-    This build is running, so it has to be in the list itself. If it is not, the
-    list is not the one that was meant (wrong region, wrong project), and "no
-    older build" would be an answer to a different question.
+    This build is running, so it has to be in the list itself. If it is not, it
+    runs somewhere else than the builds it should queue with, and "no older
+    build" would be an answer to a different question. That is what happens to a
+    `gcloud builds submit` without `--region`: it runs in `global`.
     """
     own = next((build for build in unfinished if build["id"] == build_id), None)
     if own is None:
-        raise ListError(f"build {build_id} is running but missing from the list of unfinished builds")
+        raise ListError(
+            f"build {build_id} is missing from the unfinished builds of the region the triggers build in. "
+            "Submitted by hand, it needs that region too: gcloud builds submit --region=…"
+        )
     if not same_service(own, own):
         raise ListError(f"build {build_id} has neither a trigger nor a _SERVICE_NAME, so its queue is unknown")
     return sorted((b for b in unfinished if same_service(own, b) and age(b) < age(own)), key=age)
@@ -139,8 +151,8 @@ def wait_for_turn(
             print(f"could not read the queue ({failures}/{MAX_LIST_FAILURES}): {error}", flush=True)
             if failures == MAX_LIST_FAILURES:
                 print(
-                    "Nothing was deployed. If the message above is about a permission, the account this build runs "
-                    "as needs roles/cloudbuild.builds.viewer. Then run this build again.",
+                    "If the message above is about a permission, the account this build runs as needs "
+                    f"roles/cloudbuild.builds.viewer. {STOPPED}",
                     flush=True,
                 )
                 return False
@@ -153,11 +165,7 @@ def wait_for_turn(
             return True
         names = ", ".join(describe(build) for build in ahead)
         if waited >= max_wait:
-            print(
-                f"Still behind {names} after {waited:.0f} s. Nothing was deployed. "
-                "Look at that build, and run this one again once it has ended.",
-                flush=True,
-            )
+            print(f"Still behind {names} after {waited:.0f} s, so look at that build first. {STOPPED}", flush=True)
             return False
         if names != last_said or clock() - last_said_at >= HEARTBEAT_SECONDS:
             print(f"waiting for {names}", flush=True)
@@ -168,7 +176,7 @@ def wait_for_turn(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Wait until every older deploy of this service has finished.")
     parser.add_argument("--build", required=True, help="id of the running build ($BUILD_ID)")
-    parser.add_argument("--region", required=True, help="region the build runs in ($LOCATION)")
+    parser.add_argument("--region", required=True, help="region the triggers build in")
     parser.add_argument("--max-wait", type=float, required=True, help="seconds after which to give up")
     args = parser.parse_args(argv)
     return 0 if wait_for_turn(args.build, lambda: list_unfinished(args.region), args.max_wait) else 1

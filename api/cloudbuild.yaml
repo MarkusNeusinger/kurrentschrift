@@ -79,6 +79,10 @@ substitutions:
   # `not_configured` instead.
   _MACHINE_READS_DATASET: "kurrentschrift.machine_reads"
 
+# Every step but `wait-turn` has its own `timeout`. The build's limit at the
+# bottom also covers the waiting, so a hung step would hold the queue for an
+# hour, longer than the build behind it waits. Together these limits stay below
+# `--max-wait`. They are generous: a whole build takes about three minutes.
 steps:
   - name: "gcr.io/cloud-builders/docker"
     args:
@@ -91,12 +95,14 @@ steps:
       - "api/Dockerfile"
       - "."
     id: "build-image"
+    timeout: "600s"
 
   - name: "gcr.io/cloud-builders/docker"
     args:
       - "push"
       - "europe-west4-docker.pkg.dev/$PROJECT_ID/kurrentschrift/${_SERVICE_NAME}:$BUILD_ID"
     id: "push-image"
+    timeout: "180s"
     waitFor: ["build-image"]
 
   # One deploy of this service at a time, oldest first. Without it two quick
@@ -104,12 +110,16 @@ steps:
   # so the older commit could end up live. Everything above may overlap, nothing
   # below may. The script fails rather than going on without an answer; why, and
   # which role the build account needs: its docstring.
+  #
+  # `_REGION` (the triggers build in it too), not `$LOCATION`: a `gcloud builds
+  # submit` without `--region` runs in `global`, and there it would find an empty
+  # queue and go on beside the trigger's build. This way it stops.
   - name: "gcr.io/cloud-builders/gcloud"
     entrypoint: "python3"
     args:
       - "infra/cloudbuild/wait_turn.py"
       - "--build=$BUILD_ID"
-      - "--region=$LOCATION"
+      - "--region=${_REGION}"
       - "--max-wait=2400"
     id: "wait-turn"
     waitFor: ["push-image"]
@@ -139,6 +149,8 @@ steps:
       - "--execute-now"
       - "--wait"
     id: "migrate"
+    # Well above --task-timeout: ending this step does not end the job it started.
+    timeout: "480s"
     waitFor: ["wait-turn"]
 
   - name: "gcr.io/cloud-builders/gcloud"
@@ -212,6 +224,7 @@ steps:
       - "--tag=candidate"
       - "--revision-suffix=b$BUILD_ID"
     id: "deploy"
+    timeout: "300s"
     waitFor: ["migrate"]
 
   # Pre-traffic smoke against the CANDIDATE revision (tag URL, serving no
@@ -289,6 +302,7 @@ steps:
         test "$$code" = "401" || { echo "admin gate expected 401, got $$code"; exit 1; }
         echo "smoke OK"
     id: "smoke"
+    timeout: "420s"
     waitFor: ["deploy"]
 
   # Smoke passed — route 100% of traffic to EXACTLY the revision this build
@@ -304,6 +318,7 @@ steps:
       - "--platform=managed"
       - "--to-revisions=${_SERVICE_NAME}-b$BUILD_ID=100"
     id: "promote"
+    timeout: "180s"
     waitFor: ["smoke"]
 
   # `:latest` means "the image currently serving", so it moves only after the
@@ -316,6 +331,7 @@ steps:
       - "push"
       - "europe-west4-docker.pkg.dev/$PROJECT_ID/kurrentschrift/${_SERVICE_NAME}:latest"
     id: "push-latest"
+    timeout: "120s"
     waitFor: ["promote"]
 
 images:

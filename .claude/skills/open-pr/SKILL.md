@@ -375,8 +375,10 @@ deploy of the same service (`infra/cloudbuild/wait_turn.py`), and its log names
 that build.
 
 Whether an API merge is live needs no Google access:
-`https://api.kurrentschrift.ink/health` names the running `revision`, which ends
-in the id of the Cloud Build on the commit's `deploy-api` check.
+`https://api.kurrentschrift.ink/health` names the running `revision`. If it ends
+in the id of the Cloud Build on the commit's `deploy-api` check, the merge is
+live. If not, that alone doesn't mean it isn't: a newer deploy or a revision
+made by hand (arming the origin gate) contains the merge too.
 
 These are reads against the production project, which CLAUDE.md's
 prod-touching rule covers: **name the command and ask in-session before

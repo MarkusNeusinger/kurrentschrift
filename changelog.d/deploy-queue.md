@@ -3,8 +3,8 @@
 - **`/health` names the running revision.** `version` moves only with a
   release, so nobody outside Google Cloud could tell whether a merge was live.
   The new field `revision` ends in the id of the Cloud Build that deployed it,
-  the same id the commit's `deploy-api` check shows. The deploy's smoke test
-  asserts it before traffic moves.
+  the same id the commit's `deploy-api` check shows; only a revision made by
+  hand has none. The deploy's smoke test asserts it before traffic moves.
 
 ### Changed
 
@@ -20,4 +20,5 @@
   and one failed. Both deploys now wait, after building and before anything
   shared is touched, until no older deploy of the same service is left
   (`infra/cloudbuild/wait_turn.py`). If the queue cannot be read, the deploy
-  stops and the old state stays live.
+  stops and the old state stays live. Every step now has its own time limit, so
+  a hung one cannot block the queue for long.

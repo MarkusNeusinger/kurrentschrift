@@ -82,9 +82,11 @@ def test_a_build_by_hand_counts_through_its_service_name():
     assert [b["id"] for b in builds_ahead("own", [by_hand, build("own")])] == ["hand"]
 
 
-def test_a_list_without_the_running_build_is_no_answer():
-    with pytest.raises(ListError, match="missing from the list"):
-        builds_ahead("own", [])
+def test_a_build_outside_the_triggers_region_does_not_go_on():
+    """A `gcloud builds submit` without `--region` runs in `global`: it is not in
+    the list, and nobody it should wait for would see it either."""
+    with pytest.raises(ListError, match="--region"):
+        builds_ahead("own", [build("trigger")])
 
 
 def test_a_build_that_names_no_service_has_no_queue():
@@ -93,6 +95,13 @@ def test_a_build_that_names_no_service_has_no_queue():
 
 
 # ------------------------------------------------------------------ the waiting
+
+
+def assert_warns_about_the_older_commit(out: str) -> None:
+    """A build started again is the newest in the queue and holds its old commit,
+    so a log that only says "run it again" brings the older state back live."""
+    assert "Nothing was deployed" in out
+    assert "only if no newer build of this service has deployed" in out
 
 
 def test_it_waits_until_the_older_build_has_ended(capsys: pytest.CaptureFixture[str]):
@@ -109,7 +118,7 @@ def test_it_gives_up_when_the_older_build_never_ends(capsys: pytest.CaptureFixtu
     unfinished = [build("own", "2025-12-10T22:56:00Z"), build("older")]
     assert not wait_for_turn("own", lambda: unfinished, 2400, clock=clock, sleep=clock.sleep)
     assert clock.now == 2400
-    assert "Nothing was deployed" in capsys.readouterr().out
+    assert_warns_about_the_older_commit(capsys.readouterr().out)
 
 
 def test_one_failed_read_is_not_the_end():
@@ -136,6 +145,7 @@ def test_a_queue_it_cannot_read_stops_the_deploy(capsys: pytest.CaptureFixture[s
     out = capsys.readouterr().out
     assert "PERMISSION_DENIED" in out
     assert "roles/cloudbuild.builds.viewer" in out
+    assert_warns_about_the_older_commit(out)
 
 
 # ------------------------------------------------------------------ the call
@@ -208,16 +218,38 @@ def test_only_building_and_pushing_may_overlap(service: str):
 def test_the_step_runs_the_script_on_this_build(service: str):
     step = steps(service)["wait-turn"]
     assert (ROOT / "infra/cloudbuild/wait_turn.py").is_file()
-    for part in ('"infra/cloudbuild/wait_turn.py"', '"--build=$BUILD_ID"', '"--region=$LOCATION"'):
+    parts = (
+        'entrypoint: "python3"',  # the image's own entrypoint is gcloud
+        '"infra/cloudbuild/wait_turn.py"',
+        '"--build=$BUILD_ID"',
+        '"--region=${_REGION}"',  # not $LOCATION, which lets a build in another region pass
+    )
+    for part in parts:
         assert part in step
+
+
+def max_wait(service: str) -> int:
+    return int(re.search(r"--max-wait=(\d+)", steps(service)["wait-turn"]).group(1))
 
 
 @pytest.mark.parametrize("service", CONFIGS)
 def test_waiting_does_not_eat_the_time_for_the_deploy(service: str):
     """The build's timeout runs on while it queues, so it has to hold both: the
     longest wait and the 20 minutes the build had before there was a queue."""
-    max_wait = int(re.search(r"--max-wait=(\d+)", steps(service)["wait-turn"]).group(1))
     timeout = int(
         re.search(r'^timeout: "(\d+)s"$', CONFIGS[service].read_text(encoding="utf-8"), re.MULTILINE).group(1)
     )
-    assert timeout - max_wait >= 1200
+    assert timeout - max_wait(service) >= 1200
+
+
+@pytest.mark.parametrize("service", CONFIGS)
+def test_a_hung_step_ends_before_the_next_build_gives_up(service: str):
+    """The build's own timeout is an hour because of the waiting. Without a limit
+    per step, a hung build would outlast the wait of the one behind it."""
+    limits = {
+        name: re.search(r'^    timeout: "(\d+)s"$', block, re.MULTILINE)
+        for name, block in steps(service).items()
+        if name != "wait-turn"
+    }
+    assert [name for name, limit in limits.items() if limit is None] == []
+    assert sum(int(limit.group(1)) for limit in limits.values()) <= max_wait(service)
