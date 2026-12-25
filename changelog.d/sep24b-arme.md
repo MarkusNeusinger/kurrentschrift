@@ -28,8 +28,8 @@
   split lets a round tell which of the two scales carries a gain. Either
   way the stage runs only on a case cut from a Bogen strip (its `origin`
   starts with `eigenhand:`). Any other case, a plate word above all, comes
-  back unchanged, and the reason is stored in `meta.input`. So the plate
-  path stays byte-identical by construction rather than by a measurement
-  the registration had failed. A default run stores the same row as before:
-  with the stage off, `konfiguration.input.register_seed` still reads
-  `false`.
+  back unchanged, with the reason in the `readings` that `adapt_case`
+  returns. So the plate path stays byte-identical by construction rather
+  than by a measurement the registration had failed. A default run stores
+  the same row as before: with the stage off,
+  `konfiguration.input.register_seed` still reads `false`.

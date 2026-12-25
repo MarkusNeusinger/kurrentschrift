@@ -1827,13 +1827,17 @@ class TestInputStages:
         # a bare flag or a third spelling must fail loudly rather than pick one.
         from tools.eigenhand import pfad as tool
 
-        with pytest.raises(SystemExit):
-            tool.main(["--hand", "mn-suetterlin", "--strip", "S0001", "--register-seed"])
-        with pytest.raises(SystemExit):
-            tool.main(["--hand", "mn-suetterlin", "--strip", "S0001", "--register-seed", "y"])
+        for flags in (["--register-seed"], ["--register-seed", "y"]):
+            with pytest.raises(SystemExit) as refused:
+                tool.main(["--hand", "mn-suetterlin", "--strip", "S0001", *flags])
+            # argparse's own exit: without it the run would still end in a
+            # SystemExit, only later, at the missing admin token.
+            assert refused.value.code == 2
         with pytest.raises(ValueError, match="register_seed"):
             tool.FollowerInput(register_seed=True)  # type: ignore[arg-type]
         assert tool.FollowerInput(register_seed="k").konfiguration()["register_seed"] == "k"
+        # Stage 3 as the only stage still counts as one, or `follow_row` skips it.
+        assert tool.FollowerInput(mask_labels=False, register_seed="k").active
 
     def test_cleared_labels_are_what_the_follower_is_handed(self, monkeypatch):
         # End to end over a REAL composed Bogen: the printed id, provenance and
@@ -2052,7 +2056,7 @@ class TestInputStages:
         assert adapted.case is case and adapted.case.seed_x_scale == 1.0
         assert adapted.readings["seed"]["applied"] is False and "unreadable" in adapted.readings["seed"]["reason"]
 
-    @pytest.mark.parametrize("named", ["--mask-labels", "--no-mask-labels", "--resample-plate"])
+    @pytest.mark.parametrize("named", ["--mask-labels", "--no-mask-labels", "--resample-plate", "--register-seed=k"])
     def test_the_spans_mode_refuses_a_stage_it_would_never_apply(self, named):
         # Switched on or off, a NAMED stage beside `--spans` is a setting no
         # line of the run reads. The default mask alone is not refused — the

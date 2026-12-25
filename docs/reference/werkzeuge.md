@@ -885,7 +885,7 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   oder ein Maß jenseits der x-Höhen-Toleranz der API lassen die Saat
   unverändert. Die Saat-Registrierung läuft nur auf einem Fall aus einem
   Bogen-Streifen (`origin` `eigenhand:`, das Stufe-3-Tor); ein Plattenfall
-  kommt unverändert zurück, den Grund in `meta.input`. Die Rechnung steht
+  kommt unverändert zurück, den Grund in den `readings`. Die Rechnung steht
   in `core/eigenhand/follower_input.py`; eine gespeicherte Zeile nennt die
   Stufen (`konfiguration.input`) und was sie gemessen haben (`meta.input`).
   Herkunft: die Eigenhand-Diagnose vom 2026-09-24 (Beschriftung als Tinte

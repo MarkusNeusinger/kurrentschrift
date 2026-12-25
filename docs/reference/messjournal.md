@@ -10,7 +10,7 @@
 > eine Zeile je Abschnitt mit Datum, Route, Typ · Verdikt und Befund —, daneben
 > der **Headline-Ledger** mit der Zahlen-Historie samt Fixture-Wurzeln. Beide
 > zusammen kosten rund 29 700 Token, ein Abschnitt im Median rund 2 100,
-> höchstens 5 226 („Stufe 3 gezielt `sep24b`“, die Vorregistrierung): wer aus
+> höchstens 5 324 („Stufe 3 gezielt `sep24b`“, die Vorregistrierung): wer aus
 > dem Register springt, lädt also rund ein Zehntel der Datei.
 >
 > **Was gilt (Stand `sep25`, bis 2026-12-25 kein neuer Eintrag).**
@@ -257,7 +257,7 @@ die DB) — mit seiner Bedingung.
 | sep20 | Eigenhand | [Span-Zuordner — Grenzen ohne Dekodierung](#span-zuordner-sep20--die-zuordnung-über-eine-nachgefahrene-bahn-gegen-die-dekodierung-gemessen) | Pre-Reg (geschwächt) + gemessen · **adoptiert: `dtw`** | Die Buchstabengrenzen einer Bahn, hinter der keine Dekodierung steht (A48: für authored-Bahnen ist die Zuordnung neue Arbeit). Ein Knopf, zwei Arme — monotone Ausrichtung gegen ordnungslos-nächster Saat-Punkt —, gemessen gegen die Zuordnung des Folgers auf 63 Wörtern der eingefrorenen Wurzel `5d4556b87573`, BLAS gepinnt. Beide Arme halten beide Schranken; die Entscheidung fällt am Maximum: die ordnungslose Basis legt ihre schlechteste Naht 2,16 xh daneben (ein ganzer Buchstabe), die monotone 0,34 xh. Ausdrücklich benannte Grenze: die Referenzbahn wurde gegen genau diese Saat dekodiert, die Zahl ist eine obere Schranke — die Messung, die das bricht, läuft auf den nachgefahrenen Bahnen des Autors und bekommt ihre eigene Vorregistrierung. Keine Duell-Route, also keine Verfahrensseite und keine Ledger-Zeile |
 | sep24 | Eigenhand/Tintenpfad | [Folger-Eingabe-Leiter](#folger-eingabe-leiter-sep24--die-eigene-hand-in-drei-sprossen-a1-und-a2-nicht-besser-a3-raus-am-platten-wächter) | Pre-Reg + gemessen (explorativ, n = 7) · **A1/A2 nicht besser, A3 raus** · Beschriftungszonen per Autor-Entscheid Vorgabe | A3 (Saat-Registrierung) hebt die Hand 7 von 7 (cov-Median 0,736 → 0,959) und reißt den dev-19-aiou 0,7929 → 0,7895; Vorregistrierung ohne Vor-Arm-Hash |
 | sep24 | Eigenhand/Tintenpfad | [Stufe 3 gezielt: R-gate + R-split `sep24b`](#stufe-3-gezielt-r-gate--r-split-sep24b--vorregistrierung-bevor-ein-arm-läuft) | Pre-Reg (Fassung 3a, maßgeblich `97962e6`) · (a) gemessen, nächste Zeile · (b) offen | C0 → R-k → R-ky, Stufe 3 nur auf Bogen-Eingabe; (a) die 7 Kästen, (b) 7 `practice`-Kästen der Ziehung vom 2026-09-21 (`mn-suetterlin-2026-09-21`) ab S0182 vom nächsten Bogen B0005 — nichts mehr zu ziehen; Bahn-Unstetigkeit + Kurzsehnen nur berichtend; Nachträge 2026-09-25: Referenz nach dem Merge, verlorener `sep24`-Scratch neu aufgebaut |
-| sep25 | Eigenhand/Tintenpfad | [Stufe 3 gezielt `sep24b`, Stufe (a)](#stufe-3-gezielt-sep24b-stufe-a--r-k-besteht-r-ky-schlägt-r-k-nicht-k-trägt-den-gewinn) | gemessen (explorativ, n = 7) · **R-k besteht, R-ky schlägt R-k nicht** · nominiert für (b): Plattenmaßstab + R-k | R-k gegen C0 7 von 7, cov-Median 0,736 → 0,960 (Δ +0,2481); R-ky gegen R-k 2 von 7, Median-Δ 0; ungetort auf der Platte kostet k allein den aiou-Median nicht (0,7929), sy + Grundlinie schon (0,7895); G1/G2 halten, C0 = A2 und R-ky = A3 reproduziert |
+| sep25 | Eigenhand/Tintenpfad | [Stufe 3 gezielt `sep24b`, Stufe (a)](#stufe-3-gezielt-sep24b-stufe-a--r-k-besteht-r-ky-schlägt-r-k-nicht-k-trägt-den-gewinn) | gemessen (explorativ, n = 7) · **R-k besteht, R-ky schlägt R-k nicht** · nominiert für (b): Plattenmaßstab + R-k | R-k gegen C0 7 von 7, cov-Median 0,736 → 0,960 (Median-Δ +0,2481); R-ky gegen R-k 2 von 7, Median-Δ 0; ungetort auf der Platte kostet k allein den aiou-Median nicht (0,7929), sy + Grundlinie schon (0,7895); G1/G2 halten, C0 = A2 und R-ky = A3 reproduziert |
 
 ### Headline-Ledger (die Wordbench-Zahlen und ihre Wurzeln)
 
@@ -18558,6 +18558,12 @@ Das Lauflog (`folger-arms/sep24b/LOG.md`) nennt jeden Befehl mit HEAD
 `a3579d4d…`, der Sprossen-Code unverändert) und des Sensor-Skripts
 `unstetigkeit.py` (`d04caab8…`), beide vor C0 festgehalten.
 
+**Berichtigt 2026-12-25.** Vor der ersten Sprosse festgelegt sind die Folgen
+1 bis 3; die vierte fiel nach den Sprossen und vor der Regel. Der Nachtrag ist
+erst mit der Buchung committet (`6adade8`), sein Vor-Arm-Stand also nur am
+Lauflog prüfbar, nicht am Commit. Der G1-Basislauf lief nach Folge 3 auf
+`97962e6`, nicht auf `d50f886`.
+
 ### Stufe 3 gezielt `sep24b`, Stufe (a) — R-k besteht, R-ky schlägt R-k nicht: k trägt den Gewinn
 
 Die Messung zur Vorregistrierung darüber (Fassung 3a, maßgeblich `97962e6`),
@@ -18679,9 +18685,9 @@ Grundlinie): (1) **R-sy-Schätzer** — ein anderer Schätzer der x-Höhe (etwa
 das Mittelband-Histogramm der Tinte gegen die komponierte Saat). Seine
 Vorregistrierung ist zuerst auf Plattenwörtern mit sy ≡ 1 zu prüfen: der
 Moden-Schätzer streut dort 0,13–1,37, und das ist der Sensor. (2)
-**R-price** — ty ±4 px in Pixeln; auf 31 px/xh sind das 0,13 xh, genug, um
-einen Grundlinien-Versatz von 3–5 px schon im eingefrorenen Registrieren
-aufzufangen. Dann wäre die Grundlinie eine Doppelung, kein Fehler. (3)
+**R-price** — ty ±4 px in Pixeln; auf 31 px/xh sind das 0,13 xh, womöglich
+genug, um den Grundlinien-Versatz von 3–5 px bis auf den Rest über 4 px schon
+im eingefrorenen Registrieren aufzufangen. Dann wäre die Grundlinie eine Doppelung, kein Fehler. (3)
 **Bestätigung in (b)** auf einer zweiten Sitzung: sy kann erst dort etwas
 tragen, wo die x-Höhe wirklich von der gedruckten abweicht, was auf B0001
 nicht messbar war.
@@ -18689,6 +18695,6 @@ nicht messbar war.
 **Welche Lineale sich nicht bewegt haben.** Kein Edit an `score.py`,
 `core/word_metric.py`, `core/continuity.py`, `tools/pairlab/tintenpfad.py`
 oder `tools/tracebench`. Keine Fixture-Wurzel geschrieben. Gegen die API nur
-GET, nichts nach `data/samples/own-hand` oder ins Archiv. Kein
-Rückhalte-Streifen gefolgt, gewertet oder angesehen, keine Zugehörigkeit
-ausgegeben.
+GET, nichts nach `data/samples/own-hand` oder ins Archiv. Über die sieben
+vorbelasteten Kästen von `sep24` hinaus kein Kasten gefolgt, gewertet oder
+angesehen, keine Zugehörigkeit ausgegeben.

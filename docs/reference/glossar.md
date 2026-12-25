@@ -4733,8 +4733,9 @@ anisotrope Registrierung von `sep24`. Und sie steht hinter dem
 **Stufe-3-Tor** (**R-gate**): sie läuft nur auf einem Fall, der aus einem
 Bogen-Streifen geschnitten ist (`origin` beginnt mit `eigenhand:`); jeder
 andere Fall — ein Plattenwort trägt `fixture:` oder `live:` — kommt
-unverändert zurück, den Grund in `meta.input`. Damit ist der Platten-Wächter
-auch für die dritte Stufe Byte-Identität per Konstruktion, mit der Kehrseite,
+unverändert zurück, den Grund in den `readings` von `adapt_case`. Damit ist
+der Platten-Wächter auch für die dritte Stufe Byte-Identität per Konstruktion,
+mit der Kehrseite,
 dass sie dem Platten-Lineal entzogen statt dort als harmlos bewiesen ist.
 Anlass war die Eigenhand-Diagnose vom 2026-09-24: Beschriftung als Tinte
 gefahren, Pixelpreise mit 0,44× ihrer Plattenreichweite, die Saat auf der
