@@ -3,8 +3,8 @@
 // The release half of the reload guard, one rule per test: which render ends
 // a reload episode, and which of two stacked guards may end it.
 // RouteError.test.tsx drives the same guard through a tab's whole life, where
-// one long test holds most of these rules at once; here a failure names the
-// rule that broke.
+// two long tests hold most of these rules between them; here a failure names
+// the rule that broke.
 //
 // "The record is still there" is only worth something once the guard's effect
 // has run — read too early, it also passes for a guard that releases
