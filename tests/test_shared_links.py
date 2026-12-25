@@ -11,9 +11,9 @@ page key instead of anyplot's spec/library ids and with `source` in the key.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import hashlib
-import importlib.util
 import re
 from collections.abc import Iterator
 from datetime import date
@@ -648,13 +648,29 @@ class TestTheTable:
         assert {column.name for column in columns} == {"day", "platform", "verified", "page", "source", "fetches"}
 
 
-def _migration() -> object:
-    path = ROOT / "alembic" / "versions" / "0033_link_shares.py"
-    spec = importlib.util.spec_from_file_location("migration_0033", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def _migrated_list(constraint: str, name: str) -> tuple[str, ...]:
+    """The list `name` of the newest revision that sets the CHECK `constraint`: what the database accepts.
+
+    An applied revision is never edited, so a new page comes with a new revision that sets the CHECK again and spells
+    its own list. `alembic check` cannot stand in for this: as configured here it does not compare CHECK constraints,
+    and a page the CHECK does not know fails in production, at the counter's first insert.
+
+    The list is read from the source, not from the loaded module: one taken over from `core` would follow the model
+    and compare it with itself."""
+    sets_it = re.compile(rf'(?:\bname=|\bcreate_check_constraint\(\s*)"{constraint}"')
+    versions = (ROOT / "alembic" / "versions").glob("[0-9]*.py")
+    sources = {path.name: path.read_text(encoding="utf-8") for path in versions}
+    newest = max(revision for revision, source in sources.items() if sets_it.search(source))
+    constants = {
+        ast.unparse(node.targets[0]): node.value
+        for node in ast.parse(sources[newest]).body
+        if isinstance(node, ast.Assign)
+    }
+    spelled = constants.get(name)
+    assert isinstance(spelled, ast.Tuple) and all(isinstance(item, ast.Constant) for item in spelled.elts), (
+        f'{newest} sets {constraint}: spell its list out as `{name} = ("…", …)`, as 0033 does'
+    )
+    return ast.literal_eval(spelled)
 
 
 def _paths_ts_routes() -> dict[str, str]:
@@ -668,9 +684,8 @@ class TestOneListOfPages:
     each names a route of the app."""
 
     def test_route_model_migration_and_machine_reads_agree(self) -> None:
-        migration = _migration()
-        assert tuple(OG_PAGES) == SHARE_PAGES == migration.PAGES  # type: ignore[attr-defined]
-        assert SHARE_SOURCES == migration.SOURCES  # type: ignore[attr-defined]
+        assert tuple(OG_PAGES) == SHARE_PAGES == _migrated_list("ck_link_shares_page", "PAGES")
+        assert SHARE_SOURCES == _migrated_list("ck_link_shares_source", "SOURCES")
         assert set(SHARE_PAGES) <= set(get_args(Route))
         assert OG_ROUTES == {page: page for page in SHARE_PAGES}
         for page in SHARE_PAGES:
