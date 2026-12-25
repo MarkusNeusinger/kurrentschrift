@@ -318,7 +318,7 @@ keine Rolle):
 `timestamp >= @since` (Partitionen werden beschnitten), nicht über die Views.
 Der BigQuery-Client ist anyplots kleiner REST-Weg (`jobs.query` über
 google-auths `AuthorizedSession`, `decode_rows`, `DATASET_PATTERN`) — keine
-BigQuery-Bibliothek, kein gRPC im Image; `google-auth` steht schon transitiv
+BigQuery-Bibliothek, kein gRPC auf diesem Weg; `google-auth` steht schon transitiv
 im Venv und wird ausdrücklich gepinnt. `MACHINE_READS_DATASET` kommt über
 die Substitution `_MACHINE_READS_DATASET` in die `--set-env-vars`-Zeile von
 `api/cloudbuild.yaml` (die ersetzt bei jedem Deploy alle einfachen
