@@ -375,6 +375,26 @@ prod-touching rule covers: **name the command and ask in-session before
 running it**, or simply hand the author the two lines to run. Never
 `gcloud run deploy`, never a rollback, from this skill.
 
+**After an `app/` merge, see the live site start.** A green deploy says that
+nginx answers, not that the bundle runs. Once the deploy is done, from a
+checkout of the merged `main` (the expected titles come from its
+`app/prerender/`):
+
+```bash
+gh api repos/MarkusNeusinger/kurrentschrift/commits/<main-sha>/check-runs \
+  --jq '.check_runs[] | select(.name | startswith("deploy-app")) | "\(.status) \(.conclusion)"'
+npm --prefix app run boot-smoke -- --base https://kurrentschrift.ink
+```
+
+`success` is a finished deploy, `neutral` one that had nothing to build. The
+smoke only opens public pages and blocks analytics, so it needs no go-ahead.
+`answered HTTP 403` or `no answer` on every page means that the script did not
+reach the site: try from another address before raising an alarm. A run that
+ends with `fetch failed`, `the browser closed the connection` or a Chrome
+message lost its own browser and says nothing about the site: run it again. Any
+other red means visitors see a broken page now: tell the author at once, with
+the failing lines and the last good commit.
+
 ## Gotchas
 
 - **`isOutdated` ≠ `isResolved`.** A force-push or fix can outdate a
