@@ -31,8 +31,8 @@
 >
 > **Was offen ist.** Gebaut, aber nie geurteilt: der AUSSCHNITT (nur in Runde 11,
 > K-G, die ungeurteilt blieb) und der Streifen-Modus, dessen Runde aussteht — sie
-> braucht 30 unter Format 2 gemessene Kästen, `SCHWELLEN_JE_HAND` ist leer; ob eine
-> gezeichnete Bahn hineingehört, ist Frage 34 in `admin-redesign.md` §15.7. Was ein
+> braucht 30 unter Format 2 gemessene Kästen, `SCHWELLEN_JE_HAND` ist leer; welche
+> Kästen hineingehören, entscheidet Frage 34 in `admin-redesign.md` §15.7. Was ein
 > blinder Durchgang grundsätzlich nicht entscheidet, steht in [§9](#9-bekannte-grenzen);
 > eine Runde, deren Aufbau vom Beschriebenen abweicht, gehört vorher hierhin.
 >
