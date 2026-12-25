@@ -1,6 +1,6 @@
 # Frontend-Stack
 
-> **Status (2026-12-21): lebend.** Ist-Stand von Stack, Routen, i18n-Soll,
+> **Status (2026-12-25): lebend.** Ist-Stand von Stack, Routen, i18n-Soll,
 > Deploy, Admin-Gate und Crawler-Prerender.
 >
 > **Was gilt.** React 19 + Vite + MUI + React Router, EINE SPA für
@@ -17,19 +17,20 @@
 > API-Instanz seit 2026-08-30, weil ein Kaltstart gemessen 9,4 s p50 kostet;
 > `max=1` an der API seit 2026-09-11, weil jedes Hochskalieren ein solcher
 > Kaltstart war ([§6](#6-build--deploy); dort auch die scharfe CSP). Crawler
-> bekommen vorgerenderte Seiten über den `$is_bot`-Pfad der nginx-Config.
+> bekommen vorgerenderte Seiten über den `$is_bot`-Pfad der nginx-Config; in
+> der SPA setzt `usePageMeta` die Meta-Tags je Route ([§4](#4-seo-strategie)).
 > Was bewusst NICHT gemacht wird, steht in [§8](#8-was-wir-nicht-machen).
 >
 > **Was offen ist.** Als **Soll** beschrieben, nicht gebaut: i18n
-> ([§3](#3-i18n) — die Website ist v1 deutsch, Englisch folgt), in §4
-> `react-helmet-async` (gebaut: `usePageMeta` und Prerender), in §5 die
+> ([§3](#3-i18n) — die Website ist v1 deutsch, Englisch folgt) und in §5 die
 > „Frontend-Seite". Die Komponenten-Map ([§7](#7-komponenten-map)) veraltet
 > zuerst: ihr fehlen u. a. die Tastatur-Bausteine, `PathOverlay`,
 > Nachfahr-Liste und Streifen-Editor.
 >
 > **Beschreibungsstände.** Am 2026-12-10 gegen Code und Prod gelesen, samt
 > den Detailregeln aus `CLAUDE.md` (Vier-Flächen-Übersicht, Registrierungs-Regel,
-> Kostenbudget, Cloud-Session-Betrieb); §4 und der Rest von §7 nur auf Pfade.
+> Kostenbudget, Cloud-Session-Betrieb); §4 und der Rest von §7 nur auf Pfade,
+> in §4 seit 2026-12-25 Meta-Tags, Crawler-Verhalten und Sitemap am Code.
 >
 > **Nachzieh-Anlass.** Jede Änderung an `app/package.json`,
 > `app/src/routes/paths.ts`, den Cloudbuild-/nginx-Dateien samt Gate-Vorlage,
@@ -60,7 +61,7 @@ gemeinsam für Endnutzer und Admin, mit Auth-Gate für sensible Routen.
 | **Vite** (mit `@vitejs/plugin-react-swc`) | 8.x | Build-Tool, schneller HMR. |
 | **MUI** + **Emotion** | 9.x | Komponenten-Bibliothek. |
 | **React Router** | 7.x | Client-Side-Routing. |
-| **`react-helmet-async`** | nicht installiert | War für die SEO-Meta-Tags pro Route geplant (P1). Gebaut ist stattdessen der abhängigkeitsfreie Hook `hooks/usePageMeta.ts` (Title, Description, Canonical, Open Graph/Twitter; Texte in `locales/de/seo.ts`). |
+| **Meta-Tags je Route** | eigener Hook, kein Paket | `hooks/usePageMeta.ts` setzt Title, Description, Canonical und Open Graph/Twitter; Texte in `locales/de/seo.ts` ([§4](#4-seo-strategie)). |
 | **`react-i18next`** | geplant (P1) | Internationalisierung DE/EN. Noch nicht installiert (siehe i18n unten). |
 | **TypeScript** | 6.x | Typsicherheit. |
 | **`vite-plugin-compression2`** | geplant (P1) | Gzip + Brotli-Pre-Compression. Noch nicht installiert. |
@@ -80,8 +81,9 @@ eigene Testliste misst, ist schlechter als keine. Die Codecov-Ziele in
 
 - *Astro mit Islands-Architektur* — wäre für die SEO-Inhaltsseite ein
   besserer Fit, aber das jetzige `/app/` ist schon Vite+React+MUI. Ein
-  zweiter Stack wäre Pflegeaufwand. SEO ist mit `react-helmet-async` +
-  Googles JS-Rendering tragbar.
+  zweiter Stack wäre Pflegeaufwand. SEO ist auch ohne ihn tragbar: Crawler
+  bekommen vorgerenderte Seiten, in der SPA setzt `usePageMeta` die
+  Meta-Tags je Route (§4, §6).
 - *Next.js* — Vercel-zentriert, Cloud Run möglich aber Reibung. Größerer
   Footprint. Für uns keine RSC-Bedarfsfall.
 - *Reine SSG* — Inhalt ist teilweise dynamisch (User-Renders, Stil-Analyse,
@@ -237,22 +239,35 @@ i18n
 
 ## 4. SEO-Strategie
 
-### react-helmet-async pro Route
+### Meta-Tags je Route (`usePageMeta`)
 
-**Soll, so nicht gebaut** (gelesen 2026-12-10): `react-helmet-async` ist nicht
-installiert — die Meta-Tags je Route setzt der abhängigkeitsfreie Hook
-`hooks/usePageMeta.ts` (§1), Crawler bekommen den Prerender (§6). Geplant war,
-dass jede Page-Komponente eigene Meta-Tags setzt:
+Jede öffentliche Page-Komponente ruft den Hook `hooks/usePageMeta.ts` mit
+ihrem Eintrag aus `locales/de/seo.ts` auf, die 404 und die Fehlerseite
+(`routes/RouteError.tsx`) ebenso:
 
 ```tsx
-<Helmet>
-  <title>Lese-Hilfe — kurrentschrift.ink</title>
-  <meta name="description" content="Historische Briefe transkribieren …" />
-  <meta property="og:image" content="/og/lesehilfe.png" />
-  <link rel="alternate" hreflang="de" href="https://kurrentschrift.ink/de/lese-hilfe" />
-  <link rel="alternate" hreflang="en" href="https://kurrentschrift.ink/en/reading-help" />
-</Helmet>
+export default function TafelPage() {
+  usePageMeta(de.seo.tafel);
+  return <TafelView />;
+}
 ```
+
+- **Je Route** setzt er `<title>`, `description`, Canonical, `og:title`,
+  `og:description`, `og:url`, `twitter:title` und `twitter:description`.
+  Canonical und `og:url` zeigen immer auf `https://kurrentschrift.ink`; ein
+  Slash am Ende des Pfads fällt weg.
+- **`noindex: true`** im Eintrag tauscht das Canonical gegen
+  `robots: noindex,follow` (404, Fehlerseite, `/statistik`).
+- **Was nicht wechselt**, steht fest in `app/index.html`: `og:image`,
+  `og:type`, `og:site_name`, `og:locale`, `twitter:card`.
+
+Der Hook wirkt nur, wo JavaScript läuft. Den Head der Crawler und
+Link-Vorschauen schreibt der Prerender, aus denselben Texten
+([§6](#6-build--deploy)).
+
+**Ersetzt:** Für diese Aufgabe war `react-helmet-async` geplant (P1). Das
+Paket wurde nie eingebaut; seit 2026-06-24 erledigt sie der Hook, ohne
+Abhängigkeit.
 
 ### Titel und H1 (seit 2026-08-29)
 
@@ -339,24 +354,35 @@ Webmaster Tools anmelden, Sitemap einreichen.
 
 ### Crawler-Verhalten 2026
 
-- **Google:** rendert JavaScript, indexiert SPAs mit aktualisierten
-  Meta-Tags zuverlässig. Reichweite für unsere Hauptzielgruppen (Genealogie
-  + Lernende) gegeben.
-- **Bing, DuckDuckGo, andere:** lesen Meta-Tags ohne JS-Rendering — daher
-  ist `react-helmet-async` Pflicht, nicht Kür.
-- **Social-Sharing (Open Graph):** wird über `react-helmet-async`
-  gleich miterledigt.
+Was ein Crawler zu lesen bekommt, hängt seit 2026-08-28 zuerst davon ab, ob
+ihn die `$is_bot`-Map in `app/nginx.conf` kennt ([§6](#6-build--deploy),
+[`crawler-richtlinie.md`](crawler-richtlinie.md) §3). Ob er JavaScript
+ausführt, zählt nur noch, wenn sie ihn nicht kennt:
+
+- **Gemappt** (Google, Bing, DuckDuckGo und andere Suchmaschinen,
+  KI-Agenten): bekommen je Route die vorgerenderte Seite mit eigenem Head
+  und Text.
+- **Social-Sharing (Open Graph):** Die Vorschau-Fetcher stehen in derselben
+  Map und lesen Titel, Beschreibung und Bild aus derselben Seite.
+- **Nicht gemappt:** bekommt die SPA-Hülle. Mit JavaScript setzt
+  `usePageMeta` die Meta-Tags der Route; ohne bleiben die Startseiten-Werte
+  aus `app/index.html` und dessen Verweis auf `llms.txt`.
 
 ### Sitemap
 
-- `public/sitemap.xml` statisch generieren beim Build (Vite-Plugin
-  `vite-plugin-sitemap` oder eigenes Script).
-- Aufnehmen: alle öffentlichen Routen × beide Sprachen.
+- `app/public/sitemap.xml` ist eine von Hand gepflegte Datei, kein
+  Build-Produkt. `routes/seoCoverage.test.ts` verlangt darin genau die
+  indexierbaren öffentlichen Routen aus `paths.ts` (`/statistik` ist
+  `noindex` und fehlt); die `<lastmod>`-Regel steht oben unter „Titel und
+  H1".
+- Die Sprachpfade `/de/…` und `/en/…` kommen mit der i18n
+  ([§3](#3-i18n)) dazu.
 
 ### Fallback-Pfad bei Bedarf
 
-Sollte sich später herausstellen, dass SEO-Indexierung doch zu schwach
-ist (z.B. niedrige Rankings bei langem Inhalt), Migration möglich auf:
+Sollte sich später herausstellen, dass SEO-Indexierung trotz Prerender zu
+schwach ist (z.B. niedrige Rankings bei langem Inhalt), Migration möglich
+auf:
 
 - **vite-ssg** (statische Pre-Renderung der Inhalts-Routen) — kleine
   Migration, gleicher React-Code.
@@ -1760,7 +1786,7 @@ kommen als je eine
 - [Vite Docs](https://vite.dev/)
 - [MUI v9](https://mui.com/)
 - [React Router 7](https://reactrouter.com/)
-- [react-helmet-async](https://github.com/staylor/react-helmet-async)
+- [react-helmet-async](https://github.com/staylor/react-helmet-async) (durch `usePageMeta` ersetzt, nicht verwendet)
 - [react-i18next](https://react.i18next.com/)
 - [Astro vs Next.js 2026 — alexbobes.com](https://alexbobes.com/programming/astro-vs-nextjs/) (Vergleich, nicht verwendet)
 - [Cloudflare Access](https://www.cloudflare.com/products/zero-trust/access/)
