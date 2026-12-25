@@ -22,9 +22,15 @@
 // the route error page (RouteError.tsx) has a header, a footer and an h1 of its
 // own, so "something rendered" would pass on a crashed page.
 //
-// `--no-api` refuses every request to the API host. In CI the subject is the
-// bundle, and a slow or broken production API must not turn a pull request red.
-// Without the flag the pages talk to the API like a visitor's.
+// `--no-api` refuses every API request, the workbench's same-origin `/api/*`
+// included. In CI the subject is the bundle, and a slow or broken production API
+// must not turn a pull request red. Without the flag the pages talk to the API
+// like a visitor's.
+//
+// Green means the site starts, not that every part of it works. With `--no-api`
+// no page gets data, so a component that breaks while it draws loaded data
+// (written words, statistics) shows in the live run at the earliest. Nothing
+// here clicks.
 //
 // Analytics never leave this browser, whatever the base: a check that runs after
 // every deploy would otherwise be the site's most loyal visitor.
@@ -33,11 +39,11 @@
 // Chrome over the DevTools Protocol. Needs Node 22 (built-in WebSocket) and a
 // Chrome; no `npm ci`.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { launchChrome, openPage, splitFlag } from './browser.mjs';
+import { launchChrome, openPage, PageLost, splitFlag } from './browser.mjs';
 
 const PRERENDER_DIR = fileURLToPath(new URL('../prerender/', import.meta.url));
 const VIEWPORT = { width: 1280, height: 900 };
@@ -51,7 +57,10 @@ const SETTLE_MS = 500;
  *  nowhere without saying why costs the full timeout on every one of them. */
 const MAX_BROKEN_PAGES = 3;
 
-const API_REQUESTS = ['https://api.kurrentschrift.ink/*'];
+// The public pages ask the API host, the workbench its own origin under `/api`
+// (global-config.ts). `vite preview` proxies the latter to a local API, which
+// would read the shared database.
+const API_REQUESTS = ['https://api.kurrentschrift.ink/*', '*://*/api/*'];
 const ANALYTICS_REQUESTS = ['*/js/script.js*', '*/pa/event*'];
 
 /** The one page that shows its boot state instead of an h1 while the API is out
@@ -65,10 +74,10 @@ const ADMIN_PAGE = { route: '/admin', title: 'Werkbank', h1: null };
 
 // ── what to expect ──────────────────────────────────────────────────────────
 
-/** Undo `escapeHtml` of src/lib/seo/prerender.ts, `&amp;` last. */
-function textOf(html) {
+/** Undo `escapeHtml` of src/lib/seo/prerender.ts, `&amp;` last. Titles and h1s
+ *  hold escaped text there and never markup. */
+function unescapeHtml(html) {
   return html
-    .replace(/<[^>]+>/g, '')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
@@ -92,20 +101,22 @@ export function expectedPages(dir = PRERENDER_DIR) {
     if (!title || !h1) throw new Error(`${file} has no <title> or no <h1> to compare with`);
     // The 404 page belongs to no route: any address that is no page shows it.
     const route = file === '404.html' ? '/gibt-es-nicht' : `/${file.replace(/(^|\/)index\.html$|\.html$/, '')}`;
-    return { route, title: textOf(title), h1: textOf(h1) };
+    return { route, title: unescapeHtml(title), h1: unescapeHtml(h1) };
   });
 }
 
 /**
  * Everything wrong with one page, as sentences; empty means it booted.
  * `seen` is what `visit` collected: the HTTP status, the title, the h1 (null
- * when there is none), the page's own text, uncaught exceptions and own files
- * that did not load.
+ * when there is none), the page's own text, uncaught exceptions, own files that
+ * did not load, what the CSP blocked, and why the page was lost, if it was.
  */
 export function judge(expected, seen, { api = true } = {}) {
   const problems = [
+    ...(seen.lost ? [seen.lost] : []),
     ...seen.exceptions.map((text) => `uncaught exception: ${text}`),
     ...seen.failedFiles.map((text) => `did not load: ${text}`),
+    ...seen.blocked.map((text) => `blocked by the browser: ${text}`),
   ];
   if (seen.status !== 200) problems.push(seen.status === null ? 'no answer' : `answered HTTP ${seen.status}`);
   if (!seen.text) problems.push('rendered nothing: #root holds no text');
@@ -144,7 +155,7 @@ async function refuse(cdp, patterns) {
  *  failed for certain, or has run out of time. */
 async function visit(port, base, expected, { api }) {
   const cdp = await openPage(port, VIEWPORT);
-  const seen = { status: null, title: '', h1: null, text: '', exceptions: [], failedFiles: [] };
+  const seen = { status: null, title: '', h1: null, text: '', exceptions: [], failedFiles: [], blocked: [], lost: null };
   const consoleErrors = [];
   const own = new Map();
 
@@ -171,14 +182,25 @@ async function visit(port, base, expected, { api }) {
     if (!own.has(requestId) || canceled || errorText.includes('ERR_BLOCKED_BY_CLIENT')) return;
     seen.failedFiles.push(`${errorText} ${own.get(requestId)}`);
   });
+  // The page renders all the same when the CSP blocks its styles: Emotion injects
+  // every rule at runtime, and a site without any still has its title and h1.
+  cdp.on('Log.entryAdded', ({ entry }) => {
+    // The rest of the text advises on hashes, a different one for every style.
+    if (entry.source === 'security' && entry.level === 'error') seen.blocked.push(entry.text.split(' Either ')[0]);
+  });
 
+  await cdp.send('Log.enable');
   await cdp.send('Network.enable');
   await refuse(cdp, api ? ANALYTICS_REQUESTS : [...ANALYTICS_REQUESTS, ...API_REQUESTS]);
 
   const look = async () => {
-    // A document that is being replaced cannot answer (the route error page
-    // reloads once by itself, staleChunk.ts). Keep the last answer, ask again.
-    Object.assign(seen, await cdp.evaluate(SNAPSHOT).catch(() => ({})));
+    try {
+      Object.assign(seen, await cdp.evaluate(SNAPSHOT));
+    } catch (error) {
+      if (error instanceof PageLost) seen.lost = error.message;
+      // Anything else is a document that is being replaced (the route error page
+      // reloads once by itself, staleChunk.ts). Keep the last answer, ask again.
+    }
   };
 
   const started = Date.now();
@@ -186,15 +208,14 @@ async function visit(port, base, expected, { api }) {
   do {
     await sleep(100);
     await look();
-    // An exception or a missing file is final; waiting on would only make a
-    // broken build slow to report.
-    if (seen.exceptions.length > 0 || seen.failedFiles.length > 0) break;
+    // These are final; waiting on would only make a broken build slow to report.
+    if (seen.lost || seen.exceptions.length > 0 || seen.failedFiles.length > 0 || seen.blocked.length > 0) break;
   } while (judge(expected, seen, { api }).length > 0 && Date.now() - started < BOOT_TIMEOUT_MS);
   const ms = Date.now() - started;
 
   await sleep(SETTLE_MS);
   await look();
-  await cdp.send('Page.close').catch(() => {});
+  await cdp.close();
   // A chunk is asked for twice when the route error page reloads: say it once.
   return { problems: [...new Set(judge(expected, seen, { api }))], consoleErrors: [...new Set(consoleErrors)], ms };
 }
@@ -205,7 +226,9 @@ async function visit(port, base, expected, { api }) {
 // views: they load only once the admin has data. A chunk that breaks while it is
 // evaluated (a circular import the bundler ordered wrongly, for one) needs no
 // data to show it, so every chunk is imported once. The names come from the
-// chunks themselves: static and dynamic imports and Vite's preload lists.
+// chunks themselves: static and dynamic imports and Vite's preload lists. All of
+// them run in one document, so a view that breaks only when it is the first one
+// opened stays unseen.
 const IMPORT_EVERY_CHUNK = `(async () => {
   const queue = [...document.querySelectorAll('script[type=module][src]')].map((s) => s.src);
   const found = new Set(queue);
@@ -234,7 +257,7 @@ async function importEveryChunk(port, base) {
   // The 404 page: it is part of the entry chunk and asks the API for nothing.
   await cdp.goto(`${base}/gibt-es-nicht`);
   const result = await cdp.evaluate(IMPORT_EVERY_CHUNK);
-  await cdp.send('Page.close').catch(() => {});
+  await cdp.close();
   return result;
 }
 
@@ -258,6 +281,11 @@ function parseArgs(argv) {
   return opts;
 }
 
+/** Say where the run stood when it ended early. */
+const during = (what) => (error) => {
+  throw new Error(`${what}: ${error?.message ?? error}`);
+};
+
 async function main() {
   // Red until the last line says otherwise: a run that ends early for a reason
   // nobody thought of must not read as a site that starts.
@@ -274,7 +302,7 @@ async function main() {
     console.log(`boot smoke · ${opts.base} · ${opts.api ? 'with the API' : 'API refused'}\n`);
 
     for (const page of pages) {
-      const { problems, consoleErrors, ms } = await visit(port, opts.base, page, opts);
+      const { problems, consoleErrors, ms } = await visit(port, opts.base, page, opts).catch(during(page.route));
       if (problems.length === 0) {
         console.log(`  ok    ${page.route}  (${ms} ms)`);
         continue;
@@ -289,7 +317,7 @@ async function main() {
       }
     }
 
-    const { count, broken } = await importEveryChunk(port, opts.base);
+    const { count, broken } = await importEveryChunk(port, opts.base).catch(during('importing every chunk'));
     // Each public page is a chunk of its own, the 404 aside. Finding fewer means
     // the bundler writes its imports in a form this no longer reads.
     if (count < publicPages.length) broken.push(`only ${count} chunk(s) found — does IMPORT_EVERY_CHUNK still read this build?`);
@@ -297,7 +325,7 @@ async function main() {
       console.log(`  ok    all ${count} chunks evaluate`);
     } else {
       failed += 1;
-      console.log(`  FAIL  ${broken.length} of ${count} chunks`);
+      console.log(`  FAIL  chunks (${count} found)`);
       // One broken chunk takes down every chunk that imports it.
       for (const problem of broken.slice(0, 5)) console.log(`          ${problem}`);
       if (broken.length > 5) console.log(`          … and ${broken.length - 5} more`);
@@ -310,8 +338,10 @@ async function main() {
   process.exitCode = failed === 0 ? 0 : 1;
 }
 
-// Only when run, not when the test imports `expectedPages` and `judge`.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Only when run, not when the test imports `expectedPages` and `judge`. The real
+// path, because `import.meta.url` is one: through a symlink the two would differ
+// and the script would do nothing, successfully.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main().catch((error) => {
     console.error(String(error?.message ?? error));
     process.exitCode = 2;

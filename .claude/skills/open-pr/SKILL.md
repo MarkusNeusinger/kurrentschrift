@@ -388,8 +388,10 @@ npm --prefix app run boot-smoke -- --base https://kurrentschrift.ink
 
 `success` is a finished deploy, `neutral` one that had nothing to build. The
 smoke only opens public pages and blocks analytics, so it needs no go-ahead.
-Red means visitors see a broken page now: tell the author at once, with the
-failing lines and the last good commit.
+`answered HTTP 403` or `no answer` on every page means that the script did not
+reach the site: try from another address before raising an alarm. Any other red
+means visitors see a broken page now: tell the author at once, with the failing
+lines and the last good commit.
 
 ## Gotchas
 

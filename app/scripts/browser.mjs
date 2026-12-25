@@ -25,6 +25,13 @@ const CHROME_CANDIDATES = [
   '/snap/bin/chromium',
 ];
 
+/** How long one call may stay unanswered. Far beyond any healthy page: a
+ *  renderer stuck in a loop would otherwise keep the script waiting forever. */
+const ANSWER_TIMEOUT_MS = 30_000;
+
+/** The page is beyond answering: crashed, stuck, or its browser is gone. */
+export class PageLost extends Error {}
+
 export class Cdp {
   constructor(socket) {
     this.socket = socket;
@@ -32,6 +39,18 @@ export class Cdp {
     this.pending = new Map();
     /** method → set of listeners, for the protocol's fire-and-forget events. */
     this.listeners = new Map();
+
+    // Rejects once, for good, when the page is lost. Every wait races against
+    // it. Left pending instead, a wait hangs, or, with nothing else to wait
+    // for, lets Node leave the script half-way with exit code 0.
+    const { promise, reject } = Promise.withResolvers();
+    this.lost = promise;
+    this.lose = (reason) => reject(new PageLost(reason));
+    // Nobody may be waiting at that moment; the next call will ask.
+    promise.catch(() => {});
+    socket.addEventListener('close', () => this.lose('the browser closed the connection'));
+    this.on('Inspector.targetCrashed', () => this.lose('the page crashed'));
+
     socket.addEventListener('message', (event) => {
       const msg = JSON.parse(event.data);
       // A message without an id is an event, not a reply to one of our calls.
@@ -44,13 +63,6 @@ export class Cdp {
       this.pending.delete(msg.id);
       if (msg.error) waiter.reject(new Error(msg.error.message));
       else waiter.resolve(msg.result);
-    });
-    // A tab or a browser that is gone answers nothing any more. Left pending,
-    // the call would hang — or, with nothing else to wait for, let Node leave
-    // the script half-way with exit code 0.
-    socket.addEventListener('close', () => {
-      for (const { reject } of this.pending.values()) reject(new Error('the browser closed the connection'));
-      this.pending.clear();
     });
   }
 
@@ -69,13 +81,18 @@ export class Cdp {
    * reply would otherwise be missed.
    */
   once(method) {
-    return new Promise((resolve) => {
+    const next = new Promise((resolve) => {
       const fn = (params) => {
         this.off(method, fn);
         resolve(params);
       };
       this.on(method, fn);
     });
+    const wait = Promise.race([next, this.lost]);
+    // Armed first and awaited later: a page lost in between must fail the call
+    // that is being awaited, not end the script as an unhandled rejection.
+    wait.catch(() => {});
+    return wait;
   }
 
   static async connect(url) {
@@ -89,8 +106,22 @@ export class Cdp {
 
   send(method, params = {}) {
     const id = ++this.seq;
+    const reply = new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
     this.socket.send(JSON.stringify({ id, method, params }));
-    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+    const timer = setTimeout(
+      () => this.lose(`the page stopped answering (${method}, ${ANSWER_TIMEOUT_MS / 1000} s)`),
+      ANSWER_TIMEOUT_MS,
+    );
+    return Promise.race([reply, this.lost]).finally(() => clearTimeout(timer));
+  }
+
+  /** Close the tab, also one that is lost: a renderer left spinning can take the
+   *  next tab down with it. That one gets a second, not the full wait. */
+  async close() {
+    if (this.socket.readyState !== WebSocket.OPEN) return;
+    const closed = new Promise((resolve) => this.socket.addEventListener('close', resolve, { once: true }));
+    this.socket.send(JSON.stringify({ id: ++this.seq, method: 'Page.close' }));
+    await Promise.race([closed, sleep(1000, undefined, { ref: false })]);
   }
 
   async evaluate(expression) {

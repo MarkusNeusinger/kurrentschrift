@@ -674,9 +674,9 @@ Build, Container-Smokes und Bot-Prüfung lesen nur Text, und den liefert nginx
 auch dann mit 200 aus, wenn das Bundle in der ersten Zeile wirft: die Hülle mit
 leerem `#root`. `app/scripts/boot-smoke.mjs` öffnet deshalb jede öffentliche
 Seite in einem echten Chrome und verlangt Titel **und** h1 ihres Prerenders
-(`app/prerender/`), keine unbehandelte Exception und keine fehlende eigene
-Datei. Danach importiert es jeden JS-Chunk einmal; so fallen auch
-Werkbank-Ansichten auf, die erst mit Daten laden.
+(`app/prerender/`), keine unbehandelte Exception, keine fehlende eigene Datei
+und nichts, was die CSP blockiert. Danach importiert es jeden JS-Chunk einmal;
+so fallen auch Werkbank-Ansichten auf, die erst mit Daten laden.
 
 - **Vor dem Merge:** im CI-Job `app-image` gegen das echte Image samt nginx und
   CSP, mit gesperrter API (`--no-api`): Geprüft wird das Bundle, nicht die
@@ -685,11 +685,16 @@ Werkbank-Ansichten auf, die erst mit Daten laden.
   neuen `main`:
   `npm --prefix app run boot-smoke -- --base https://kurrentschrift.ink`.
   Der Lauf braucht die Prerender desselben Stands, sonst meldet er
-  Textänderungen als Fehler. Er bleibt ein Handgriff statt eines Workflows,
-  weil Cloudflare die Adressen der GitHub-Runner mit 403 abweist
-  (`.github/workflows/bot-serving-check.yml`).
-- **Grenzen:** `/quiz` zeigt ohne API keine h1, dort zählt in der CI nur der
-  Titel. Die Werkbank wird live nicht geöffnet, davor steht Cloudflare Access.
+  Textänderungen als Fehler. Er ist vorerst ein Handgriff statt eines
+  Workflows: Cloudflare hat die Adressen der GitHub-Runner mit 403 abgewiesen
+  (`.github/workflows/bot-serving-check.yml`), und seit der Bot Fight Mode aus
+  ist (2026-12-10), hat das niemand nachgemessen.
+- **Grenzen:** Grün heißt „die Seite startet", nicht „alles geht". In der CI
+  bekommt keine Seite Daten der API; ein Fehler in Komponenten, die geladene
+  Daten zeichnen (geschriebene Wörter, Statistik-Kacheln), zeigt sich frühestens
+  im Live-Lauf, und geklickt wird nirgends. `/quiz` zeigt ohne API keine h1,
+  dort zählt in der CI nur der Titel. Die Werkbank wird live nicht geöffnet,
+  davor steht Cloudflare Access.
 
 ### Deploy auf Cloud Run
 

@@ -28,7 +28,16 @@ describe('expectedPages', () => {
 
 describe('judge', () => {
   const page = { route: '/tafel', title: 'Tafel · x', h1: 'Schreibtafel' };
-  const booted = { status: 200, title: page.title, h1: page.h1, text: 'Schreibtafel …', exceptions: [], failedFiles: [] };
+  const booted = {
+    status: 200,
+    title: page.title,
+    h1: page.h1,
+    text: 'Schreibtafel …',
+    exceptions: [],
+    failedFiles: [],
+    blocked: [],
+    lost: null,
+  };
 
   it('passes a page that shows its own title and h1', () => {
     expect(judge(page, booted)).toEqual([]);
@@ -49,6 +58,11 @@ describe('judge', () => {
     expect(judge(page, { ...booted, failedFiles: ['HTTP 404 /assets/x.js'] })).toHaveLength(1);
     expect(judge(page, { ...booted, status: 500 })).toEqual(['answered HTTP 500']);
     expect(judge(page, { ...booted, status: null })).toEqual(['no answer']);
+  });
+
+  it('fails a page whose styles the CSP blocked, or that was lost after it looked right', () => {
+    expect(judge(page, { ...booted, blocked: ['Applying inline style …'] })).toHaveLength(1);
+    expect(judge(page, { ...booted, lost: 'the page crashed' })).toEqual(['the page crashed']);
   });
 
   it('excuses the quiz from its h1 only while the API is refused, and never a wrong h1', () => {
