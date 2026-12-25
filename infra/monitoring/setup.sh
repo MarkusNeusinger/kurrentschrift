@@ -159,19 +159,21 @@ unreachable "Kurrentschrift: the site is down" "$site" \
 unreachable "Kurrentschrift: the API or its database is down" "$api" \
   "https://api.kurrentschrift.ink/health/ready does not answer with ready. If https://api.kurrentschrift.ink/health still answers, the API runs and the database is what is missing. Logs: Cloud Run, service kurrentschrift-api."
 
-# Five errors in ten minutes, counted per service over all revisions. The metric
-# only knows requests that reached a container, so a service that cannot start
-# shows up in the uptime check and not here.
+# More than six errors in ten minutes, counted per service over all revisions.
+# Six is what one failing probe of a deploy's smoke test makes: `--retry 5` in
+# api/cloudbuild.yaml and app/cloudbuild.yaml, against a revision no visitor gets.
+# The metric only knows requests that reached a container, so a service that
+# cannot start shows up in the uptime check and not here.
 policy "Kurrentschrift: server errors" << JSON
 {
   "displayName": "Kurrentschrift: server errors",
   "severity": "ERROR",
   "combiner": "OR",
   "notificationChannels": ["$channel"],
-  "documentation": {"mimeType": "text/markdown", "content": "At least five requests in ten minutes ended with a 5xx. Logs: Cloud Run, the service named above, severity Error."},
+  "documentation": {"mimeType": "text/markdown", "content": "More than six requests in ten minutes ended with a 5xx. The smoke test of a failed deploy and the uptime checks count as well, so look first for an open issue named 'A deploy to production failed' and for a mail about the database. Logs: Cloud Run, the service named above, severity Error."},
   "alertStrategy": {"autoClose": "1800s", "notificationPrompts": ["OPENED", "CLOSED"]},
   "conditions": [{
-    "displayName": "Five 5xx answers in ten minutes",
+    "displayName": "More than six 5xx answers in ten minutes",
     "conditionThreshold": {
       "filter": "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\" AND metric.label.response_code_class=\"5xx\"",
       "aggregations": [{
@@ -181,7 +183,7 @@ policy "Kurrentschrift: server errors" << JSON
         "groupByFields": ["resource.label.service_name"]
       }],
       "comparison": "COMPARISON_GT",
-      "thresholdValue": 4,
+      "thresholdValue": 6,
       "duration": "60s",
       "evaluationMissingData": "EVALUATION_MISSING_DATA_INACTIVE",
       "trigger": {"count": 1}

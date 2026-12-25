@@ -32,8 +32,11 @@ from enum import Enum
 ISSUE_TITLE = "A deploy to production failed"
 
 # The GitHub app that owns the check runs. A name alone could be taken by any
-# workflow in the repository.
+# workflow in the repository. The id is what GitHub filters by, and the filter
+# is needed: main rested on 97962e6 for eleven weeks, scheduled workflows kept
+# adding runs to it, and among 177 of them the two builds were on page two.
 CHECK_APP = "google-cloud-build"
+CHECK_APP_ID = 10529
 
 # Check-run name -> what the alarm calls it. Cloud Build builds the name from
 # the trigger's name and the project id, so renaming a trigger lands here.
@@ -114,22 +117,23 @@ def judge(name: str, commits: Iterable[Commit]) -> Verdict:
     generator that fetches each commit's checks on demand.
     """
     service = SERVICES[name]
-    for position, commit in enumerate(commits):
+    for commit in commits:
         check = commit.checks.get(name)
         if check is None:
-            # Cloud Build builds the commit a push ended on and none of the
-            # others in it. On the newest commit a missing check means the
-            # build has not started (yet); further down it means nothing.
-            if position == 0:
-                return Verdict(service, State.NOT_STARTED, commit)
-        elif check.status != "completed":
+            # Every commit on main is a push of its own (squash merges only), so
+            # each has a check, `neutral` at least. One without was never looked
+            # at, and Cloud Build does not go back for it: a docs merge on top
+            # does not bring it live.
+            return Verdict(service, State.NOT_STARTED, commit)
+        if check.status != "completed":
             return Verdict(service, State.RUNNING, commit, check)
-        elif check.conclusion == "success":
+        if check.conclusion == "success":
             return Verdict(service, State.LIVE, commit, check)
-        elif check.conclusion not in NOT_BUILT:
+        if check.conclusion not in NOT_BUILT:
             return Verdict(service, State.FAILED, commit, check)
-    # Not one build in the whole window: the service runs something older, and
-    # an old deploy that nobody touched since is not a failed one.
+    # Not one build in the whole window. That is no reason for an alarm, and no
+    # proof of a deploy either: `commit` stays empty, so that a caller does not
+    # call off an alarm on the strength of it.
     return Verdict(service, State.LIVE)
 
 
@@ -164,7 +168,7 @@ What to do:
 
 1. Open the build's log and find the step that failed. Traffic moves in the step `promote`: if the build stopped before it, visitors still get the previous version.
 2. If the failure was a passing one, press **Retry** in the build. Otherwise fix it in a new pull request.
-3. If there is no build at all, look at the triggers in Cloud Build and at the connection between GitHub and Google Cloud.
+3. If there is no build at all, look at the triggers in Cloud Build and at the connection between GitHub and Google Cloud. Cloud Build does not catch up on that commit: it goes live with the next merge that builds the same service.
 
 The next push to main checks again and closes this issue once both services are deployed. After a retry, [start the check by hand]({run_url.partition("/actions/runs/")[0]}/actions/workflows/deploy-watch.yml).
 

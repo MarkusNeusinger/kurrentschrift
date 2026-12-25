@@ -13,7 +13,7 @@
 |---|---|---|
 | The site does not answer | uptime check on `https://kurrentschrift.ink/index.html` | 10 to 15 minutes |
 | The API is down, or its database is | uptime check on `https://api.kurrentschrift.ink/health/ready` | 10 to 15 minutes |
-| Pages load, but requests fail with a 5xx | alert on Cloud Run's request count: five errors of one service in ten minutes | a few minutes |
+| Pages load, but requests fail with a 5xx | alert on Cloud Run's request count: more than six errors of one service in ten minutes | a few minutes |
 | A merge did not reach production | `.github/workflows/deploy-watch.yml`, which opens an issue assigned to the owner | when the build ends |
 | Crawlers get a broken page | `.github/workflows/bot-serving-check.yml`, the same way | once a day |
 
@@ -24,6 +24,10 @@ Both uptime checks go through Cloudflare like a visitor, so they also see a
 broken edge or an origin gate that refuses everybody. They ask from three
 regions every five minutes; an alert needs two regions to fail, and to fail
 again on the next round. One lost packet, a restart or a deploy sends nothing.
+
+The count of server errors cannot tell visitors from machines. The smoke test of a
+failed deploy asks a revision that nobody else gets, and with the database gone the
+uptime check's own 503s count too. One cause can therefore send two mails.
 
 ## Setting it up
 
@@ -58,12 +62,21 @@ every region should be green. If they fail while the site opens in a browser:
   `gcloud` 594 reads any value as true.
 
 **Change a threshold in `setup.sh`, not in the console.** Each run overwrites what
-it finds under the same name.
+it finds under the same name. Cloud Shell keeps the first clone, so after the change
+is merged:
 
-The two GitHub alarms need no setup, but one look at the
-[notification settings](https://github.com/settings/notifications): "Email" has to
-be on under "Participating, @mentions and custom", which covers the issues, and
-under "Actions" for the failed runs.
+```bash
+git -C kurrentschrift pull && bash kurrentschrift/infra/monitoring/setup.sh
+```
+
+The two GitHub alarms need no setup, but one test, because the mail depends on the
+account's own settings. Start
+[Deploy Watch](https://github.com/MarkusNeusinger/kurrentschrift/actions/workflows/deploy-watch.yml)
+by hand with `56c0860`, a deploy that failed on 2026-12-10. It opens the issue, and
+the mail should follow within minutes. A second run with `main` closes it. No mail?
+In the [notification settings](https://github.com/settings/notifications), "Email"
+has to be on under "Participating, @mentions and custom", and the repository must
+not be set to "Ignore" in its Watch menu.
 
 ## When a mail comes
 

@@ -31,7 +31,8 @@ RUNNING = ("in_progress", None)
 
 
 def check_run(name: str, state: tuple[str, str | None], url: str, app: str = dw.CHECK_APP) -> dict[str, object]:
-    return {"name": name, "status": state[0], "conclusion": state[1], "details_url": url, "app": {"slug": app}}
+    ids = {"slug": app, "id": dw.CHECK_APP_ID if app == dw.CHECK_APP else 15368}
+    return {"name": name, "status": state[0], "conclusion": state[1], "details_url": url, "app": ids}
 
 
 class GitHub:
@@ -44,6 +45,8 @@ class GitHub:
         self.comments: dict[int, list[str]] = {}
         self.asked: list[str] = []
         self.failing_calls = 0
+        # The next writing call of this method fails once, and the world does not change.
+        self.failing_write: str | None = None
 
     @staticmethod
     def sha(position: int) -> str:
@@ -57,19 +60,25 @@ class GitHub:
         if self.failing_calls:
             self.failing_calls -= 1
             raise cli.GitHubError(f"{method} {path}: simulated")
+        if method == self.failing_write:
+            self.failing_write = None
+            raise cli.GitHubError(f"{method} {path}: simulated")
         url = urlsplit(path)
         query = parse_qs(url.query)
         parts = url.path.removeprefix(f"repos/{REPO}/").split("/")
         self.asked.append(f"{method} {url.path}")
         match method, *parts:
             case "GET", "commits":
-                return [
-                    {"sha": self.sha(i), "commit": {"message": f"Commit {i}\n\nbody"}} for i in range(len(self.commits))
-                ]
+                listed = range(len(self.commits))[: int(query["per_page"][0])]
+                return [{"sha": self.sha(i), "commit": {"message": f"Commit {i}\n\nbody"}} for i in listed]
             case "GET", "commits", sha, "check-runs":
                 position = int(sha, 16)
-                runs = [check_run(n, s, self.build(position, n)) for n, s in self.commits[position].items()]
-                return {"check_runs": [check_run("Lint", FAILURE, "", "github-actions"), *runs]}
+                # In front of the builds, as on a commit that main has rested on for weeks.
+                runs = [check_run("Lint", FAILURE, "", "github-actions")] * 120
+                runs += [check_run(n, s, self.build(position, n)) for n, s in self.commits[position].items()]
+                if "app_id" in query:
+                    runs = [r for r in runs if str(r["app"]["id"]) == query["app_id"][0]]
+                return {"check_runs": runs[: int(query["per_page"][0])]}
             case "GET", "issues":
                 creator = unquote(query["creator"][0])
                 return [i for i in self.issues if i["state"] == "open" and i["user"]["login"] == creator]
@@ -140,9 +149,10 @@ def run(github: GitHub, *flags: str) -> int:
         ([{API: SUCCESS}, {API: FAILURE}], dw.State.LIVE),
         ([{API: SUCCESS}, {API: ("completed", "cancelled")}], dw.State.LIVE),
         ([{API: FAILURE}, {API: SUCCESS}], dw.State.FAILED),
-        # No check yet on the commit just pushed; none ever on the middle of a push.
+        # A commit Cloud Build never looked at is not live, and a docs merge on top does not change that.
         ([{}, {API: SUCCESS}], dw.State.NOT_STARTED),
-        ([{API: NEUTRAL}, {}, {API: SUCCESS}], dw.State.LIVE),
+        ([{API: NEUTRAL}, {}, {API: SUCCESS}], dw.State.NOT_STARTED),
+        ([{API: SUCCESS}, {}, {API: SUCCESS}], dw.State.LIVE),
         # Nothing built in the whole window: an old deploy, not a failed one.
         ([{API: NEUTRAL}, {API: NEUTRAL}], dw.State.LIVE),
     ],
@@ -266,6 +276,48 @@ def test_the_first_healthy_run_closes_the_issue() -> None:
     assert [call for call in github.asked[before:] if not call.startswith("GET")] == []
 
 
+def test_an_alarm_is_not_called_off_without_a_build_to_show_for_it() -> None:
+    github = GitHub({API: FAILURE, SITE: SUCCESS})
+    run(github, "--wait", "45", "--issue")
+    # So many docs merges later that the failed build is no longer among the commits looked at.
+    github.commits = [{API: NEUTRAL, SITE: NEUTRAL}] * cli.WINDOW + github.commits
+    assert run(github, "--wait", "45", "--issue") == 0
+    assert github.issues[0]["state"] == "open"
+
+
+@pytest.mark.parametrize("method", ["POST", "PATCH"])
+def test_one_bad_answer_neither_loses_an_alarm_nor_repeats_it(method: str) -> None:
+    github = GitHub({API: FAILURE, SITE: SUCCESS})
+    github.failing_write = method
+    assert run(github, "--wait", "45", "--issue") == 1
+    assert len(github.issues) == 1
+    github.commits[0] = {API: SUCCESS, SITE: SUCCESS}
+    github.failing_write = method
+    assert run(github, "--wait", "45", "--issue") == 0
+    assert github.issues[0]["state"] == "closed"
+    assert len(github.comments.get(100, [])) <= 1
+
+
+def test_the_run_names_the_failed_build_even_if_no_issue_can_be_written(capsys: pytest.CaptureFixture[str]) -> None:
+    github = GitHub({API: FAILURE, SITE: SUCCESS})
+
+    def refuses_to_write(path: str, *, method: str = "GET", body: dict | None = None) -> object:
+        if method != "GET":
+            raise cli.GitHubError("simulated")
+        return github(path)
+
+    clock = Clock()
+    flags = ["--repo", REPO, "--wait", "45", "--issue"]
+    assert cli.main(flags, api=refuses_to_write, clock=clock, sleep=clock.sleep) == 2
+    assert f"::error::**API**: the [build]({github.build(0, API)})" in capsys.readouterr().err
+
+
+def test_the_issue_is_only_kept_by_a_run_that_waits() -> None:
+    # Without the wait a build still running is no failure, and the open issue would be closed over it.
+    with pytest.raises(SystemExit):
+        run(GitHub({API: RUNNING, SITE: SUCCESS}, {API: FAILURE}), "--issue")
+
+
 def test_somebody_elses_issue_of_the_same_title_is_left_alone() -> None:
     # The repository is public: anyone can file an issue under any title.
     theirs = {"number": 7, "title": dw.ISSUE_TITLE, "body": "", "state": "open", "user": {"login": "somebody"}}
@@ -307,14 +359,23 @@ def test_the_workflow_runs_the_tool_after_every_push_to_main() -> None:
     text = _workflow()
     assert "  push:\n    branches: [main]\n" in text
     assert "    if: github.ref == 'refs/heads/main'\n" in text
-    assert "python -m tools.deploywatch --wait 45 --issue" in text
+    assert re.search(r'python -m tools\.deploywatch --sha "\$SHA" --wait \d+ --issue$', text, re.MULTILINE)
+    # A push has no inputs, and it is the push that has to work.
+    assert "SHA: ${{ inputs.sha || 'main' }}" in text
+    # A run started from another branch does nothing, so it must not cancel the one that does.
+    assert "  group: deploy-watch-${{ github.ref }}\n" in text
 
 
-def test_the_job_outlives_the_wait() -> None:
+def test_the_job_outlives_the_wait_and_the_wait_outlives_a_build() -> None:
     # Cut off by its own timeout, the run would end red without having said why, and without an issue.
+    # Cut off before the build is, it would call a build failed that is merely late.
     text = _workflow()
     wait = int(re.search(r"--wait (\d+)", text)[1])
     assert int(re.search(r"timeout-minutes: (\d+)", text)[1]) >= wait + 5
+    for service in ("api", "app"):
+        build = (WORKFLOW.parents[2] / service / "cloudbuild.yaml").read_text(encoding="utf-8")
+        longest = int(re.search(r'^timeout: "(\d+)s"$', build, re.MULTILINE)[1])
+        assert wait * 60 >= longest, service
 
 
 def test_the_token_can_read_checks_and_write_issues_and_no_more() -> None:

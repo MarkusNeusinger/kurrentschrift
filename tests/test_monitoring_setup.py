@@ -161,6 +161,16 @@ def test_a_first_run_creates_two_checks_and_three_alerts(tmp_path: Path) -> None
 
 
 @runs_the_script
+def test_one_failing_probe_of_a_deploys_smoke_test_is_not_a_server_error_mail(tmp_path: Path) -> None:
+    # The smoke test asks a revision that no visitor gets, and curl asks again up to `--retry` times.
+    (policy,) = [p for p in _run(tmp_path, "me@example.org").policies if "server errors" in p["displayName"]]
+    allowed = policy["conditions"][0]["conditionThreshold"]["thresholdValue"]
+    for service in ("api", "app"):
+        build = (ROOT / service / "cloudbuild.yaml").read_text(encoding="utf-8")
+        assert allowed >= int(re.search(r'RETRY="--retry (\d+) ', build)[1]) + 1, service
+
+
+@runs_the_script
 def test_a_second_run_updates_and_creates_nothing(tmp_path: Path) -> None:
     done = _run(tmp_path, "me@example.org", found="there-already\n")
     assert done.returncode == 0, done.output

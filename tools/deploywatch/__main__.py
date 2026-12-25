@@ -2,12 +2,12 @@
 
     uv run --no-project python -m tools.deploywatch                       # look once, print, change nothing
     uv run --no-project python -m tools.deploywatch --sha 56c0860         # the same, as of an older commit
-    uv run --no-project python -m tools.deploywatch --wait 45 --issue     # what deploy-watch.yml runs
+    uv run --no-project python -m tools.deploywatch --wait 65 --issue     # what deploy-watch.yml runs
 
 `--wait` gives running builds that many minutes to finish. `--issue` opens the
 alarm issue, comments on it or closes it, so only the workflow passes it. Exit
 status: 0 both services are deployed (or, without `--wait`, still building),
-1 a deploy failed, 2 GitHub could not be asked.
+1 a deploy failed, 2 GitHub did not take a call.
 
 Standard library plus the `gh` CLI, which brings the login both on the runner
 (GH_TOKEN) and on a laptop.
@@ -25,6 +25,7 @@ from collections.abc import Callable, Iterator, Sequence
 from urllib.parse import quote
 
 from tools.deploywatch import (
+    CHECK_APP_ID,
     ISSUE_TITLE,
     OPEN_STATES,
     SERVICES,
@@ -42,13 +43,17 @@ from tools.deploywatch import (
 
 DEFAULT_REPO = "MarkusNeusinger/kurrentschrift"
 
-# How many commits back a service's last build is looked for.
-WINDOW = 50
+# How many commits back a service's last build is looked for: one full page. Their
+# checks are fetched one by one and only as far as the first build.
+WINDOW = 100
 
 # The check run of a build appears five seconds after the push. Ten minutes
 # without one is a trigger that is off or a connection that is broken.
 START_GRACE_S = 10 * 60
 POLL_S = 30
+
+# An alarm must not die of one bad answer, so writing the issue is repeated too.
+ISSUE_TRIES = 5
 
 # Who opens the issue when the workflow does. The repository is public and
 # anyone may file an issue under the same title; only this account's is ours.
@@ -102,7 +107,8 @@ class Main:
             if checks is None:
                 # `filter=latest` is GitHub's default and the point: after a
                 # retry only the newest run of each check comes back.
-                checks = checks_of(self._api(f"repos/{self._repo}/commits/{sha}/check-runs?per_page=100"))
+                query = f"app_id={CHECK_APP_ID}&per_page=100"
+                checks = checks_of(self._api(f"repos/{self._repo}/commits/{sha}/check-runs?{query}"))
                 if settled(checks):
                     self._settled[sha] = checks
             yield Commit(sha, title, checks)
@@ -167,9 +173,22 @@ def clear_alarm(api: Api, repo: str, *, run_url: str) -> str:
         return "no open alarm issue"
     number = issue["number"]
     text = f"Both services are deployed again. [This run]({run_url})"
-    api(f"repos/{repo}/issues/{number}/comments", method="POST", body={"body": text})
+    # Closed first: if the comment fails, a second try finds nothing open and
+    # does not say it twice.
     api(f"repos/{repo}/issues/{number}", method="PATCH", body={"state": "closed", "state_reason": "completed"})
+    api(f"repos/{repo}/issues/{number}/comments", method="POST", body={"body": text})
     return f"closed issue #{number}"
+
+
+def keep_trying(act: Callable[[], str], sleep: Callable[[float], None]) -> str:
+    """Run `act`, which looks before it writes, until GitHub takes it or `ISSUE_TRIES` are used up."""
+    for _ in range(ISSUE_TRIES - 1):
+        try:
+            return act()
+        except GitHubError as exc:
+            print(f"trying again in {POLL_S} s: {exc}", file=sys.stderr, flush=True)
+            sleep(POLL_S)
+    return act()
 
 
 def main(
@@ -185,23 +204,31 @@ def main(
     parser.add_argument("--wait", type=float, default=0, metavar="MINUTES", help="give running builds this long")
     parser.add_argument("--issue", action="store_true", help="open, extend or close the alarm issue")
     args = parser.parse_args(argv)
+    if args.issue and not args.wait:
+        # A build that is still running is no failure without --wait, and would close the issue.
+        parser.error("--issue needs --wait")
     try:
         verdicts = watch(Main(api, args.repo, args.sha), wait_s=args.wait * 60, clock=clock, sleep=sleep)
         for verdict in verdicts:
             print(describe(verdict))
         failed = [v for v in verdicts if v.state is State.FAILED or (args.wait and v.state in OPEN_STATES)]
+        # Before the issue, so that the run names the build even if GitHub takes no issue.
+        for verdict in failed:
+            print(f"::error::{describe(verdict)}", file=sys.stderr, flush=True)
         if args.issue:
             run_url = f"https://github.com/{args.repo}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
             if failed:
                 owner = args.repo.partition("/")[0]
-                print(raise_alarm(api, args.repo, failed, owner=owner, run_url=run_url))
+                print(
+                    keep_trying(lambda: raise_alarm(api, args.repo, failed, owner=owner, run_url=run_url), sleep=sleep)
+                )
+            elif all(v.commit for v in verdicts):
+                print(keep_trying(lambda: clear_alarm(api, args.repo, run_url=run_url), sleep=sleep))
             else:
-                print(clear_alarm(api, args.repo, run_url=run_url))
+                print("no build to go by for every service, so an open issue stays open")
     except GitHubError as exc:
-        print(f"::error::the deploy watch could not ask GitHub — {exc}", file=sys.stderr)
+        print(f"::error::the deploy watch did not get through to GitHub — {exc}", file=sys.stderr)
         return 2
-    for verdict in failed:
-        print(f"::error::{describe(verdict)}", file=sys.stderr)
     return 1 if failed else 0
 
 

@@ -21,8 +21,10 @@ router = APIRouter(tags=["health"])
 # the uptime check's own 10 s (infra/monitoring/setup.sh), so a database that
 # hangs is reported as a 503 with this reason rather than as a check that timed
 # out, and far below asyncpg's 60 s connect timeout, which would hold one of
-# this service's 30 request slots for a minute per probe.
-READY_TIMEOUT_S = 5.0
+# this service's 30 request slots for a minute per probe. The answer can take two
+# seconds more, because SQLAlchemy gives a dead pooled connection that long to
+# close: five in all.
+READY_TIMEOUT_S = 3.0
 
 
 @router.get("/")

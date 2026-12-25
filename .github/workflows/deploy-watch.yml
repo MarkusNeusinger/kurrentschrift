@@ -11,10 +11,10 @@
 # deployed. What counts as failed, and why a service's state is judged rather
 # than one commit's build, is written down in tools/deploywatch.
 #
-# Two mails reach the owner that way. The issue is assigned to them and names
-# them, because GitHub mails an issue to those it involves and to the watchers
-# of the repository, and this one has no watchers. The run itself goes red, and
-# GitHub mails a failed run to the account that pushed.
+# The issue is what sends the mail. It is assigned to the owner and names them,
+# because GitHub notifies those an issue involves and the watchers of the
+# repository, and this one has no watchers. The run goes red as well, but whether
+# GitHub mails that is a setting of the account that pushed.
 #
 # A push, not `on: check_run`: GitHub documents that a check run starts no
 # workflow when its commit also has runs of GitHub Actions, which here is every
@@ -30,13 +30,20 @@ on:
   push:
     branches: [main]
   # After a build was retried by hand: nothing is pushed then, and the open
-  # issue would wait for the next merge.
+  # issue would wait for the next merge. Also the way to see that the mail
+  # arrives, by looking back from a deploy that did fail.
   workflow_dispatch:
+    inputs:
+      sha:
+        description: "Look back from this commit. 56c0860 failed and raises a test alarm; a second run with main closes it."
+        default: main
 
 # The newest push takes over. It finds the builds of the pushes before it as
-# well, and two runs must not both open the issue.
+# well, and two runs must not both open the issue. The branch is in the group
+# because a run started from another one does nothing (see `if:` below) and must
+# not end main's watch on the way.
 concurrency:
-  group: deploy-watch
+  group: deploy-watch-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -52,7 +59,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # The wait below plus the setup, so the run always gets to say what it saw.
-    timeout-minutes: 55
+    timeout-minutes: 75
     steps:
       - name: Check out the repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,10 +72,12 @@ jobs:
       - name: Set up Python
         run: uv python install
 
-      # A build takes three minutes and is cut off after twenty; 45 leaves room
-      # for one that queues behind another. Standard library only, so nothing
-      # is synced.
+      # A build takes three minutes, but one that queues behind another may take
+      # much longer. The wait must outlast the `timeout` of both cloudbuild.yaml
+      # files, or a build that is merely late reads as a failed one. Standard
+      # library only, so nothing is synced.
       - name: Wait for the deploys and keep the alarm issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: uv run --no-project python -m tools.deploywatch --wait 45 --issue
+          SHA: ${{ inputs.sha || 'main' }}
+        run: uv run --no-project python -m tools.deploywatch --sha "$SHA" --wait 65 --issue
