@@ -32,7 +32,7 @@ async def health(request: Request) -> dict:
     cannot say whether a merge is live. The name of a revision that the
     pipeline deployed ends in the id of its Cloud Build, and that id is on the
     commit's `deploy-api` check. A revision made by hand (arming the origin
-    gate, say) carries no build id, although the merged code is live in it.
+    gate, say) carries no build id, so its name does not say which code it runs.
 
     `origin_gate` reports what `api/origin_gate.py` makes of THIS request —
     `off` · `off-seen` · `ok` · `missing` · `mismatch`. `/health` is exempt from

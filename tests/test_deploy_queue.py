@@ -167,6 +167,13 @@ def test_the_list_asks_for_every_unfinished_status(monkeypatch: pytest.MonkeyPat
     assert "--limit=unlimited" in command
 
 
+def test_giving_up_fails_the_step(monkeypatch: pytest.MonkeyPatch):
+    """Only the exit code stops the build; the log alone would let it go on."""
+    monkeypatch.setattr(wait_turn, "POLL_SECONDS", 0)
+    monkeypatch.setattr(wait_turn, "list_unfinished", lambda region: [])
+    assert wait_turn.main(["--build=own", "--region=europe-west4", "--max-wait=2400"]) == 1
+
+
 @pytest.mark.parametrize(
     "failure",
     [
@@ -226,6 +233,15 @@ def test_the_step_runs_the_script_on_this_build(service: str):
     )
     for part in parts:
         assert part in step
+
+
+def test_the_migrate_step_outlasts_its_job():
+    """Ending the step does not end the job it started. Cut off too early, the job
+    would still migrate while the next build in the queue starts its own."""
+    step = steps("api")["migrate"]
+    job = int(re.search(r"--task-timeout=(\d+)", step).group(1))
+    limit = int(re.search(r'^    timeout: "(\d+)s"$', step, re.MULTILINE).group(1))
+    assert limit >= job + 120
 
 
 def max_wait(service: str) -> int:
