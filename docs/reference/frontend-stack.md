@@ -354,10 +354,10 @@ Webmaster Tools anmelden, Sitemap einreichen.
 
 ### Crawler-Verhalten 2026
 
-Was ein Crawler zu lesen bekommt, hängt seit 2026-08-28 nicht mehr davon ab,
-ob er JavaScript ausführt, sondern davon, ob ihn die `$is_bot`-Map in
-`app/nginx.conf` kennt ([§6](#6-build--deploy),
-[`crawler-richtlinie.md`](crawler-richtlinie.md) §3):
+Was ein Crawler zu lesen bekommt, hängt seit 2026-08-28 zuerst davon ab, ob
+ihn die `$is_bot`-Map in `app/nginx.conf` kennt ([§6](#6-build--deploy),
+[`crawler-richtlinie.md`](crawler-richtlinie.md) §3). Ob er JavaScript
+ausführt, zählt nur noch, wenn sie ihn nicht kennt:
 
 - **Gemappt** (Google, Bing, DuckDuckGo und andere Suchmaschinen,
   KI-Agenten): bekommen je Route die vorgerenderte Seite mit eigenem Head
