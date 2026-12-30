@@ -58,9 +58,9 @@ uv tree --frozen --outdated --depth 1 | grep latest
 
 Sort every line it prints:
 
-- **In an open PR.** Look in the PR list, not in the bot's log: the `uv` run of
-  2026-12-21 logged two Python PRs as `created` that never appeared on GitHub
-  (cause unknown).
+- **In an open PR.** Look in the PR list, not in the bot's log: the `uv` runs of
+  2026-12-21 and 2026-12-28 logged three and two PRs as `created`, and each time
+  only the first appeared on GitHub (cause unknown).
 - **Newer than the bot's last run**, which is Monday's: leave it to the next
   one.
 - **Held back on purpose:** SQLAlchemy 2.1. The cap in `pyproject.toml` and the

@@ -5,9 +5,11 @@
   the Cloud SQL connector 1.21.0 → 1.24.4, with google-auth 2.63.7 and
   urllib3 2.8.1, which the connector now asks for. What their extras install
   moves along: cryptography 51.0.1, websockets 17.4, uvloop 0.24.0, httptools
-  0.9.0, watchfiles 1.3.0, PyYAML 6.0.5 and greenlet 3.5.6. SQLAlchemy is capped
-  below 2.1 in `pyproject.toml` and `.github/dependabot.yml`, because that series
-  is a move of its own and not a routine bump.
+  0.9.0, watchfiles 1.3.0, PyYAML 6.0.5 and greenlet 3.5.6. scipy-stubs 1.18.1.3
+  (development only) is in as well: the bot logged its pull request twice, and
+  none appeared. SQLAlchemy is capped below 2.1 in `pyproject.toml` and
+  `.github/dependabot.yml`, because that series is a move of its own and not a
+  routine bump.
 
 ### Fixed
 
