@@ -11,6 +11,7 @@
 // score band / the Auswertung eyebrow), so the focus stays on the card.
 
 import { Box } from '@mui/material';
+import { useLayoutEffect } from 'react';
 
 import { BootStatus } from '@/components/BootStatus';
 import { PageContainer } from '@/components/PageContainer';
@@ -29,6 +30,18 @@ export function QuizView() {
   // full crop-editing bbox payload. Pinned to the site-wide source.
   const { source, bboxesByKey, glyphsByKey, loadError, waking } = useQuizSource();
   const quiz = useQuizEngine({ bboxesByKey, glyphsByKey });
+  const panel = !quiz.started ? 'setup' : quiz.finished ? 'results' : 'play';
+
+  // Every panel opens at its top. The three share one path, so the router's
+  // ScrollToTop (RootBoundary.tsx) never fires between them, and the button
+  // that leads on sits at the END of setup and results: in a low window (a
+  // 1366×768 laptop, a 1024×768 tablet) the page was still scrolled down when
+  // the next panel arrived, with the score, „beenden“ and sometimes the asked
+  // letter behind the sticky header. Keyed on the panel, never on the
+  // question: between two questions the scroll position is the learner's own.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [panel]);
 
   // Boot/error states render inside PublicLayout so the header nav and footer
   // stay usable during a cold start instead of vanishing with the page.
@@ -57,7 +70,7 @@ export function QuizView() {
     );
   }
 
-  const onSetup = !quiz.started;
+  const onSetup = panel === 'setup';
 
   return (
     <PublicLayout footer>
@@ -96,7 +109,7 @@ export function QuizView() {
             poolSize={quiz.poolSize}
             onStart={quiz.start}
           />
-        ) : quiz.finished ? (
+        ) : panel === 'results' ? (
           <QuizResultsPanel
             stats={quiz.stats}
             misses={quiz.misses}
