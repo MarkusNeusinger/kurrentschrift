@@ -186,6 +186,9 @@ export function QuizPlayPanel(p: PlayProps) {
               onClick={onFirstClick(() => p.onPickChoice(c))}
               sx={{
                 position: 'relative',
+                // As on „beenden“ (quizUi): a focused answer that comes in from
+                // above stops below the sticky header, not behind it.
+                scrollMarginTop: { xs: 133, sm: 84 },
                 height: { xs: 58, sm: 64 },
                 borderRadius: quizRadius,
                 border: '1px solid',
