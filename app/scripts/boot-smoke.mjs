@@ -151,6 +151,14 @@ async function refuse(cdp, patterns) {
   await cdp.send('Fetch.enable', { patterns: patterns.map((urlPattern) => ({ urlPattern })) });
 }
 
+/** Add every uncaught exception of the tab to `into`, as one line. */
+function collectExceptions(cdp, into) {
+  cdp.on('Runtime.exceptionThrown', ({ exceptionDetails: d }) => {
+    // Two lines: the message, and the first frame, which names the chunk.
+    into.push((d.exception?.description ?? d.text).split('\n').slice(0, 2).join(' '));
+  });
+}
+
 /** Open `expected.route` in a tab of its own and wait until it has booted, has
  *  failed for certain, or has run out of time. */
 async function visit(port, base, expected, { api }) {
@@ -159,10 +167,7 @@ async function visit(port, base, expected, { api }) {
   const consoleErrors = [];
   const own = new Map();
 
-  cdp.on('Runtime.exceptionThrown', ({ exceptionDetails: d }) => {
-    // Two lines: the message, and the first frame, which names the chunk.
-    seen.exceptions.push((d.exception?.description ?? d.text).split('\n').slice(0, 2).join(' '));
-  });
+  collectExceptions(cdp, seen.exceptions);
   // Context for a red run, not a verdict: React reports what an error boundary
   // caught here, and that is the message behind a route error page.
   cdp.on('Runtime.consoleAPICalled', ({ type, args }) => {
@@ -255,12 +260,19 @@ const IMPORT_EVERY_CHUNK = `(async () => {
 
 async function importEveryChunk(port, base) {
   const cdp = await openPage(port, VIEWPORT);
+  // `import()` resolves all the same when a chunk leaves a promise or a timer
+  // behind that throws a moment later. Only the tab itself reports those.
+  const exceptions = [];
+  collectExceptions(cdp, exceptions);
   await refuse(cdp, [...ANALYTICS_REQUESTS, ...API_REQUESTS]);
   // The 404 page: it is part of the entry chunk and asks the API for nothing.
   await cdp.goto(`${base}/gibt-es-nicht`);
-  const result = await cdp.evaluate(IMPORT_EVERY_CHUNK);
+  const { count, broken } = await cdp.evaluate(IMPORT_EVERY_CHUNK);
+  await sleep(SETTLE_MS);
+  // One more answer: it fails if the page crashed or got stuck while settling.
+  await cdp.evaluate('true');
   await cdp.close();
-  return result;
+  return { count, broken: [...broken, ...exceptions.map((text) => `uncaught exception: ${text}`)] };
 }
 
 // ── run ─────────────────────────────────────────────────────────────────────
