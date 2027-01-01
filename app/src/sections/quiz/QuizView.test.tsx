@@ -55,6 +55,7 @@ const SCROLLED = 131;
 const GIVES_WAY = 100;
 
 let reducedMotion: boolean;
+let byKeyboard: boolean;
 let host: HTMLDivElement;
 let root: Root;
 let scrollIntoView: Mock<() => void>;
@@ -107,6 +108,12 @@ beforeEach(() => {
     window.scrollY += GIVES_WAY;
   });
   Element.prototype.scrollIntoView = scrollIntoView;
+  // jsdom calls every focus visible; a browser does so after a key only.
+  byKeyboard = false;
+  const matches = Element.prototype.matches;
+  vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+    return selector === ':focus-visible' ? byKeyboard && this === document.activeElement : matches.call(this, selector);
+  });
   focus = vi.spyOn(HTMLElement.prototype, 'focus');
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -184,6 +191,18 @@ it('leaves the page where the learner has it when a correct pick moves the round
   act(() => vi.advanceTimersByTime(AUTO_ADVANCE_MS));
   expect(rightAnswer().disabled).toBe(false);
   expect(window.scrollY).toBe(SCROLLED + 50);
+});
+
+it('shows a keyboard user the answer that Enter would pick', () => {
+  openQuiz();
+  click(button(de.quiz.setup.start));
+  byKeyboard = true;
+  click(wrongAnswer());
+  click(button(de.quiz.play.next));
+  expect(document.activeElement).toBe(answers()[0]);
+  expect(scrollIntoView).toHaveBeenCalledTimes(2);
+  expect(scrollIntoView.mock.contexts[1]).toBe(answers()[0]);
+  expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' });
 });
 
 it('ignores the second half of a double click, which lands on what slid under it', () => {

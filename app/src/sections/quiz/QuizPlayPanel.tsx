@@ -69,6 +69,12 @@ export function QuizPlayPanel(p: PlayProps) {
         window.scrollTo(0, Math.min(window.scrollY, scrollBeforeAdvanceRef.current));
         scrollBeforeAdvanceRef.current = null;
       }
+      // In a window too short for card and answers (200 % zoom) a keyboard user
+      // must still see what Enter would pick. With mouse or finger nothing is
+      // picked unseen, so there the asked form keeps the room.
+      if (firstChoiceRef.current?.matches(':focus-visible')) {
+        firstChoiceRef.current.scrollIntoView({ block: 'nearest' });
+      }
     }
   }, [p.qNonce]);
   // Giving way slides „Weiter“ to where an answer was, and taking it back does
