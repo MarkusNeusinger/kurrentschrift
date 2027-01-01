@@ -47,14 +47,16 @@ on:
         default: main
 
 # The newest push takes over. It finds the builds of the pushes before it as
-# well, and two runs must not both open the issue. The branch is in the group
-# because a run started from another one does nothing (see `if:` below) and must
-# not end main's watch on the way. Nor must a look back from an older commit,
-# which sees nothing of main's newest builds, or the daily run, which would only
-# start the wait all over again: both wait for their turn.
+# well, and two runs must not both open the issue. The daily run waits for its
+# turn instead, or it would start a running wait all over again.
+#
+# Two kinds of run have a group of their own, because they see nothing of main's
+# newest builds and must not end or replace its watch: one started from another
+# branch, which does nothing (see `if:` below), and a look back from an older
+# commit.
 concurrency:
-  group: deploy-watch-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' || inputs.sha == 'main' }}
+  group: deploy-watch-${{ github.ref }}-${{ inputs.sha || 'main' }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 permissions:
   contents: read

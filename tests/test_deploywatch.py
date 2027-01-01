@@ -480,10 +480,10 @@ def test_the_workflow_runs_the_tool_after_every_push_to_main() -> None:
     assert re.search(r'python -m tools\.deploywatch --sha "\$SHA" --wait \d+ --issue$', text, re.MULTILINE)
     # A push has no inputs, and it is the push that has to work.
     assert "SHA: ${{ inputs.sha || 'main' }}" in text
-    # A run started from another branch does nothing, so it must not cancel the one that does.
-    assert "  group: deploy-watch-${{ github.ref }}\n" in text
-    # Nor must the daily one, which would wait all over again, or one that looks back from an older commit.
-    assert "  cancel-in-progress: ${{ github.event_name == 'push' || inputs.sha == 'main' }}\n" in text
+    # Neither a run started from another branch nor one that looks back from an older commit sees main's newest
+    # builds, so neither may end main's watch. The daily one does, but it would start the wait all over again.
+    assert "  group: deploy-watch-${{ github.ref }}-${{ inputs.sha || 'main' }}\n" in text
+    assert "  cancel-in-progress: ${{ github.event_name != 'schedule' }}\n" in text
 
 
 def test_the_workflow_also_looks_once_a_day() -> None:
