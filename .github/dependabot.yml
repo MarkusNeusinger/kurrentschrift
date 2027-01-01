@@ -15,6 +15,14 @@ updates:
       - "python"
     commit-message:
       prefix: "deps(python):"
+    # pyproject.toml caps SQLAlchemy below 2.1, and a cap alone does not hold the
+    # bot: it would propose to lift it, inside python-minor, and hold that whole
+    # group up. Patch releases still arrive, and so do security updates, which
+    # `update-types` does not cover. Goes together with the cap.
+    ignore:
+      - dependency-name: "sqlalchemy"
+        update-types:
+          - "version-update:semver-minor"
     groups:
       # ruff gets a PR of its own: the linter is also a gate, and a release can
       # change its verdict on an unchanged tree (0.17 did, and held fourteen
