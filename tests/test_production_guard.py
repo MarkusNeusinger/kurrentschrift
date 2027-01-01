@@ -40,7 +40,7 @@ _DOTENV = """\
 DATABASE_URL=postgresql+asyncpg://decoy:decoy@decoy.invalid:5432/decoy
 DB_PASS=decoy-password
 ADMIN_TOKEN=decoy-admin-token
-admin_token=decoy-admin-token
+Admin_Token=decoy-admin-token
 PLAUSIBLE_API_KEY=decoy-key
 MACHINE_READS_DATASET=decoy.machine_reads
 KURRENTSCHRIFT_ARCHIVE=/decoy/archive
@@ -125,6 +125,7 @@ def test_wide_fixture(wide):
 @pytest.fixture(autouse=True)
 def _refusals_expected() -> Iterator[None]:
     """The refusals below are the point; without this `tests/conftest.py` would fail each test for its own."""
+    assert not refused, "left behind before this test, so not one of its own"
     yield
     refused.clear()
 
@@ -150,7 +151,6 @@ def _run_in_a_checkout(tmp_path: Path, source: str) -> subprocess.CompletedProce
     env = {key: value for key, value in os.environ.items() if not key.startswith(("COV_CORE_", "COVERAGE_"))}
     for name in (*BLANKED, "PYTHONPATH"):
         env.pop(name, None)
-        env.pop(name.lower(), None)
     env |= _EXPORTED
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_inner.py"],

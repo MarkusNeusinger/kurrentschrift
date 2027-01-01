@@ -32,10 +32,14 @@ from __future__ import annotations
 import ipaddress
 import os
 import socket
+from pathlib import Path
 from typing import Any, NoReturn
 
 import pytest
+from dotenv import dotenv_values
 
+
+_CHECKOUT = Path(__file__).resolve().parents[1]
 
 # `.invalid` never resolves (RFC 2606), and https satisfies the tools that refuse a plain-text base.
 UNREACHABLE_API = "https://production.invalid"
@@ -72,10 +76,12 @@ _real_getaddrinfo = socket.getaddrinfo
 
 def install() -> None:
     """Close both ways out for the rest of the process."""
-    # `Settings` ignores the case of a name and takes the last spelling it meets. So the lower-case one is blanked too,
-    # or a `.env` line could add it, and the real one is moved behind it, so that a value a test sets still counts.
+    # `Settings` ignores the case of a name and takes the last spelling it meets. So every spelling that the shell or
+    # the `.env` uses is blanked, and the usual one comes last, so that a value a test sets still counts.
+    for spelling in {*os.environ, *dotenv_values(_CHECKOUT / ".env")}:
+        if spelling.upper() in ENVIRONMENT:
+            os.environ[spelling] = ENVIRONMENT[spelling.upper()]
     for name, value in ENVIRONMENT.items():
-        os.environ[name.lower()] = value
         os.environ.pop(name, None)
         os.environ[name] = value
     socket.socket.connect = _connect

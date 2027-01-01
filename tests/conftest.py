@@ -30,8 +30,8 @@ import pytest  # noqa: E402
 
 
 def _fail_on_a_swallowed_refusal() -> None:
-    attempts = ", ".join(production_guard.refused)
-    production_guard.refused.clear()
+    # One by one, so that what a worker adds in the meantime stays for the next check.
+    attempts = ", ".join([production_guard.refused.pop(0) for _ in range(len(production_guard.refused))])
     assert not attempts, f"this test, or a fixture or worker before it, tried to reach {attempts} (see conftest.py)"
 
 
