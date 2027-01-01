@@ -791,9 +791,11 @@ anyplot.ai auf Cloud Run trägt:
 - **React 19** + **Vite (mit SWC-Plugin)** für schnellen Build/HMR.
 - **MUI 9** + **Emotion** für Komponenten.
 - **React Router 7** für Client-Side-Routing.
-- **`react-helmet-async`** *(geplant, post-MVP)* für SEO-Meta-Tags pro
-  Route. Google rendert JS und indexiert SPAs gut; Bing/DuckDuckGo lesen
-  Meta-Tags. Für unsere Reichweite (Genealogie + Lernende) reicht das.
+- **SEO-Meta-Tags pro Route** setzt der eigene Hook `hooks/usePageMeta.ts`,
+  ohne Zusatzpaket (er ersetzt das früher geplante, nie eingebaute
+  `react-helmet-async`). Crawler und Link-Vorschauen bekommen unter
+  derselben URL vorgerenderte Seiten
+  ([`frontend-stack.md`](../reference/frontend-stack.md) §4 und §6).
   SSG-Migration bleibt Option, falls Tooling-Bedarf entsteht.
 - **`react-i18next`** *(geplant, post-MVP)* für DE/EN-Internationalisierung
   mit URL-Präfix (`/de/…`, `/en/…`); deutscher Default, englischer Pfad als

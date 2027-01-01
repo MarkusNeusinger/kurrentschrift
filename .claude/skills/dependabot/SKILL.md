@@ -64,6 +64,11 @@ asynchronously — a fresh `UNKNOWN` means "ask again in a few seconds", not
   and the library's own changelog for the version in question, then fix it
   on the Dependabot branch or flag the PR for manual handling. Do not
   disable the failing check.
+- **Several of them change `app/` or the same lock file** (`uv.lock`,
+  `app/package-lock.json`) → recommend them one at a time: merge one, wait
+  until its deploy is green, then the next. Each was tested without the other,
+  and after two at once nothing says which bump broke the site. When the first
+  merge puts the next one in conflict, Dependabot rebases it by itself.
 
 ## 3 · The two quirks that cost real time
 
