@@ -5,9 +5,9 @@ check run on the commit (`deploy-api (kurrentschrift)`, `deploy-app
 (kurrentschrift)`). Nothing carried a red one any further: on 2026-12-10 the
 API deploy of 56c0860 failed, and the only trace was a cross beside a commit
 that nobody had a reason to open. `.github/workflows/deploy-watch.yml` runs
-this module after every push to main; it waits for the builds and keeps ONE
-issue with a fixed title, opened and assigned to the owner by a failed deploy
-and closed by the first run that finds both services deployed.
+this module after every push to main and once a day; it waits for the builds and
+keeps ONE issue with a fixed title, opened and assigned to the owner by a failed
+deploy and closed by the first run that finds both services deployed.
 
 It judges the STATE of each service, not the build of one commit, because the
 two are not the same thing here:
@@ -128,11 +128,13 @@ def judge(name: str, commits: Iterable[Commit]) -> Verdict:
         check = commit.checks.get(name)
         if check is None:
             # Every commit on main is a push of its own (squash merges only), so
-            # each has a check, `neutral` at least. One without was never looked
-            # at, and Cloud Build does not go back for it: a docs merge on top
-            # does not bring it live.
+            # each has a check, `neutral` at least, unless its message carries
+            # `[skip ci]`. One without was not looked at or not yet, and a docs
+            # merge on top does not bring it live.
             return Verdict(service, State.NOT_STARTED, commit)
-        if check.status != "completed":
+        # GitHub ends a check that nobody finished by itself, as `stale` after 14
+        # days. That says no more about the build than the silence before it.
+        if check.status != "completed" or check.conclusion == "stale":
             return Verdict(service, State.RUNNING, commit, check)
         if check.conclusion == "success":
             return Verdict(service, State.LIVE, commit, check)
@@ -167,7 +169,7 @@ def describe(verdict: Verdict) -> str:
 def alarm_text(verdicts: Sequence[Verdict], *, owner: str, run_url: str) -> str:
     """The issue's text: what did not go live, and what to do about it."""
     lines = "\n".join(f"- {describe(v)}" for v in verdicts if v.state is not State.LIVE)
-    return f"""@{owner}, main is ahead of production:
+    return f"""@{owner}, production may not be running what main holds:
 
 {lines}
 
@@ -175,9 +177,10 @@ What to do:
 
 1. Open the build's log and find the step that failed. Traffic moves in the step `promote`: if the build stopped before it, visitors still get the previous version.
 2. If the failure was a passing one, press **Retry** in the build, but only while no newer build of the same service has deployed or is waiting: a retry puts the code of its own commit live. Otherwise fix it in a new pull request.
-3. If there is no build at all, look at the triggers in Cloud Build and at the connection between GitHub and Google Cloud. Cloud Build does not catch up on that commit: it goes live with the next merge that builds the same service.
+3. If there is no build at all, look at the commit's message first: `[skip ci]` or `[ci skip]` anywhere in it starts none, and a quoted one counts. Otherwise look at the triggers in Cloud Build (region europe-west4) and at the connection between GitHub and Google Cloud. What the commit changed most likely goes live with the next merge that builds the same service; Google documents **Run** on the trigger as the way to build it sooner. If the commit does not touch the service and the last build before it succeeded, nothing is missing there, and this issue waits for that service's next build.
+4. If a build is still not finished, open it. If Cloud Build shows it as successful, the code is live and only the report to GitHub got lost. Leave this issue open then: the next build of that service closes it, and if you close it by hand, the next check opens a new one.
 
-The next push to main checks again and closes this issue once both services are deployed. After a retry, [start the check by hand]({run_url.partition("/actions/runs/")[0]}/actions/workflows/deploy-watch.yml).
+The next push to main checks again, and so does a run every morning. Either closes this issue once both services are deployed. After a retry, [start the check by hand]({run_url.partition("/actions/runs/")[0]}/actions/workflows/deploy-watch.yml).
 
 [This run]({run_url})
 """

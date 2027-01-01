@@ -50,13 +50,12 @@ class GitHub:
         # The next writing call of this method fails once, and the world does not change.
         self.failing_write: str | None = None
 
-    @staticmethod
-    def sha(position: int) -> str:
-        return f"{position:040x}"
+    # Both count from the oldest commit, so that a push on top does not rename the commits under it.
+    def sha(self, position: int) -> str:
+        return f"{len(self.commits) - position:07x}".ljust(40, "0")
 
-    @staticmethod
-    def build(position: int, name: str) -> str:
-        return f"https://builds.example/{position}/{name.split()[0]}"
+    def build(self, position: int, name: str) -> str:
+        return f"https://builds.example/{len(self.commits) - position}/{name.split()[0]}"
 
     def __call__(self, path: str, *, method: str = "GET", body: dict | None = None) -> object:
         if self.failing_calls:
@@ -71,10 +70,12 @@ class GitHub:
         self.asked.append(f"{method} {url.path}")
         match method, *parts:
             case "GET", "commits":
-                listed = range(len(self.commits))[: int(query["per_page"][0])]
-                return [{"sha": self.sha(i), "commit": {"message": f"Commit {i}\n\nbody"}} for i in listed]
+                ref = query["sha"][0]
+                tip = 0 if ref == "main" else len(self.commits) - int(ref[:7], 16)
+                listed = range(tip, len(self.commits))[: int(query["per_page"][0])]
+                return [{"sha": self.sha(i), "commit": {"message": "Title\n\nbody"}} for i in listed]
             case "GET", "commits", sha, "check-runs":
-                position = int(sha, 16)
+                position = len(self.commits) - int(sha[:7], 16)
                 # In front of the builds, as on a commit that main has rested on for weeks.
                 runs = [check_run("Lint", FAILURE, "", "github-actions")] * 120
                 runs += [check_run(n, s, self.build(position, n)) for n, s in self.commits[position].items()]
@@ -144,6 +145,8 @@ def run(github: GitHub, *flags: str) -> int:
         ([{API: FAILURE}], dw.State.FAILED),
         ([{API: RUNNING}, {API: FAILURE}], dw.State.RUNNING),
         ([{API: ("queued", None)}], dw.State.RUNNING),
+        # Two weeks without a report, after which GitHub closes the check by itself.
+        ([{API: ("completed", "stale")}], dw.State.RUNNING),
         # Every way a build ends without deploying, and a word GitHub may add later.
         ([{API: ("completed", "cancelled")}], dw.State.FAILED),
         ([{API: ("completed", "timed_out")}], dw.State.FAILED),
@@ -182,7 +185,7 @@ def test_a_check_of_the_same_name_from_another_app_is_not_a_deploy() -> None:
 # --- waiting -----------------------------------------------------------------
 
 
-def _watch(github: GitHub, clock: Clock, minutes: float = 45) -> dict[str, dw.State]:
+def _watch(github: GitHub, clock: Clock, minutes: float = 110) -> dict[str, dw.State]:
     main = cli.Main(github, REPO, "main")
     verdicts = cli.watch(main, wait_s=minutes * 60, clock=clock, sleep=clock.sleep)
     return dict(zip(dw.SERVICES, (v.state for v in verdicts), strict=True))
@@ -206,10 +209,21 @@ def test_a_build_that_never_starts_is_given_up_after_the_grace_period() -> None:
     assert clock.now == cli.START_GRACE_S
 
 
+def test_a_build_that_starts_half_an_hour_late_is_no_alarm() -> None:
+    # As on 2026-10-14, when Cloud Build started three builds 27 to 34 minutes after their push.
+    github = GitHub({}, {API: SUCCESS, SITE: SUCCESS})
+
+    def world(now: float) -> None:
+        minutes = now / 60
+        github.commits[0] = {} if minutes < 34 else {API: RUNNING if minutes < 38 else SUCCESS, SITE: NEUTRAL}
+
+    assert _watch(github, Clock(world)) == {API: dw.State.LIVE, SITE: dw.State.LIVE}
+
+
 def test_a_build_that_never_ends_is_given_up_at_the_deadline() -> None:
     clock = Clock()
     assert _watch(GitHub({API: RUNNING, SITE: SUCCESS}), clock)[API] is dw.State.RUNNING
-    assert clock.now == 45 * 60
+    assert clock.now == 110 * 60
 
 
 def test_a_failed_call_is_asked_again_and_a_dead_line_is_not_a_verdict() -> None:
@@ -219,6 +233,26 @@ def test_a_failed_call_is_asked_again_and_a_dead_line_is_not_a_verdict() -> None
     github.failing_calls = 10_000
     assert run(github, "--wait", "45", "--issue") == 2
     assert github.issues == [], "GitHub not answering was reported as a failed deploy"
+
+
+def test_a_failed_call_at_the_deadline_does_not_lose_the_alarm() -> None:
+    # The Site's build hangs, so the watch goes to the deadline with the API's failure in sight all along.
+    github = GitHub({API: FAILURE, SITE: RUNNING})
+
+    def world(now: float) -> None:
+        github.failing_calls = int(now == 45 * 60)
+
+    clock = Clock(world)
+    flags = ["--repo", REPO, "--wait", "45", "--issue"]
+    assert cli.main(flags, api=github, clock=clock, sleep=clock.sleep) == 1
+    assert github.build(0, API) in github.issues[0]["body"]
+
+
+def test_a_single_look_does_not_keep_asking() -> None:
+    # Somebody at a laptop without a login wants to read the error, not to wait for it.
+    github = GitHub({API: SUCCESS, SITE: SUCCESS})
+    github.failing_calls = 1
+    assert run(github) == 2
 
 
 def test_a_failed_build_started_again_during_the_watch_is_no_alarm() -> None:
@@ -265,16 +299,36 @@ def test_the_same_failed_build_is_reported_once_and_a_new_one_is_added() -> None
     github = GitHub({API: FAILURE, SITE: SUCCESS})
     run(github, "--wait", "45", "--issue")
     # A docs commit on top: still not deployed, so the run is red again, but nobody is mailed twice.
-    github.commits.append(github.commits[0])
-    github.commits[0] = {API: NEUTRAL, SITE: NEUTRAL}
-    github.build = lambda position, name: f"https://builds.example/{0 if position else 9}/{name.split()[0]}"
+    github.commits.insert(0, {API: NEUTRAL, SITE: NEUTRAL})
     assert run(github, "--wait", "45", "--issue") == 1
     assert github.comments == {}
     # The attempted fix fails as well: a different build, so the issue hears of it.
-    github.commits[0] = {API: FAILURE, SITE: NEUTRAL}
+    github.commits.insert(0, {API: FAILURE, SITE: NEUTRAL})
     assert run(github, "--wait", "45", "--issue") == 1
     assert len(github.issues) == 1
-    assert ["https://builds.example/9/" in text for text in github.comments[100]] == [True]
+    assert [github.build(0, API) in text for text in github.comments[100]] == [True]
+
+
+def test_a_second_refused_build_is_reported_although_it_shares_the_address_of_the_first() -> None:
+    # Cloud Build refuses a build whose configuration it cannot read, and links to a page without a build's id.
+    github = GitHub({API: FAILURE, SITE: SUCCESS})
+    github.build = lambda position, name: "https://builds.example/"
+    run(github, "--wait", "45", "--issue")
+    github.commits.insert(0, {API: FAILURE, SITE: NEUTRAL})
+    for _ in range(2):
+        assert run(github, "--wait", "45", "--issue") == 1
+    (comment,) = github.comments[100]
+    assert github.sha(0)[:7] in comment
+
+
+def test_a_build_reported_as_hanging_is_reported_again_when_it_fails() -> None:
+    github = GitHub({API: RUNNING, SITE: SUCCESS})
+    run(github, "--wait", "45", "--issue")
+    github.commits[0][API] = FAILURE
+    for _ in range(2):
+        assert run(github, "--wait", "45", "--issue") == 1
+    (comment,) = github.comments[100]
+    assert "ended with `failure`" in comment
 
 
 @pytest.mark.parametrize("before", [0, 99, 100, 250])
@@ -282,7 +336,6 @@ def test_other_peoples_comments_neither_hide_a_failure_nor_repeat_it(before: int
     github = GitHub({API: FAILURE, SITE: SUCCESS})
     run(github, "--wait", "45", "--issue")
     github.commits.insert(0, {API: FAILURE, SITE: NEUTRAL})
-    github.build = lambda position, name: f"https://builds.example/{'old' if position else 'new'}/{name.split()[0]}"
     # Somebody names the new build before the tool does.
     github.chatter = ["me too"] * before + [github.build(0, API)]
     for _ in range(2):
@@ -309,6 +362,29 @@ def test_the_first_healthy_run_closes_the_issue() -> None:
     before = len(github.asked)
     assert run(github, "--wait", "45", "--issue") == 0
     assert [call for call in github.asked[before:] if not call.startswith("GET")] == []
+
+
+def test_a_look_back_from_an_older_commit_does_not_call_off_the_alarm_of_main() -> None:
+    github = GitHub({API: FAILURE, SITE: NEUTRAL}, {API: SUCCESS, SITE: SUCCESS})
+    run(github, "--wait", "45", "--issue")
+    assert run(github, "--sha", github.sha(1), "--wait", "45", "--issue") == 0
+    assert github.issues[0]["state"] == "open"
+
+
+def test_a_merge_that_starts_no_run_keeps_the_issue_open_if_it_lands_during_the_wait() -> None:
+    github = GitHub({API: FAILURE, SITE: SUCCESS})
+    run(github, "--wait", "45", "--issue")
+    github.commits.insert(0, {API: RUNNING, SITE: NEUTRAL})
+
+    def world(now: float) -> None:
+        if now == 60:
+            github.commits[0][API] = SUCCESS
+            github.commits.insert(0, {})
+
+    clock = Clock(world)
+    flags = ["--repo", REPO, "--wait", "45", "--issue"]
+    assert cli.main(flags, api=github, clock=clock, sleep=clock.sleep) == 0
+    assert github.issues[0]["state"] == "open"
 
 
 def test_an_alarm_is_not_called_off_without_a_build_to_show_for_it() -> None:
@@ -404,8 +480,15 @@ def test_the_workflow_runs_the_tool_after_every_push_to_main() -> None:
     assert re.search(r'python -m tools\.deploywatch --sha "\$SHA" --wait \d+ --issue$', text, re.MULTILINE)
     # A push has no inputs, and it is the push that has to work.
     assert "SHA: ${{ inputs.sha || 'main' }}" in text
-    # A run started from another branch does nothing, so it must not cancel the one that does.
-    assert "  group: deploy-watch-${{ github.ref }}\n" in text
+    # Neither a run started from another branch nor one that looks back from an older commit sees main's newest
+    # builds, so neither may end main's watch. The daily one does, but it would start the wait all over again.
+    assert "  group: deploy-watch-${{ github.ref }}-${{ inputs.sha || 'main' }}\n" in text
+    assert "  cancel-in-progress: ${{ github.event_name != 'schedule' }}\n" in text
+
+
+def test_the_workflow_also_looks_once_a_day() -> None:
+    # A merge whose message carries a CI skip marker starts neither a build nor a run on push.
+    assert re.search(r'^  schedule:\n    - cron: "\d+ \d+ \* \* \*"', _workflow(), re.MULTILINE)
 
 
 def test_the_job_outlives_the_wait_and_the_wait_outlives_a_build() -> None:
@@ -413,11 +496,11 @@ def test_the_job_outlives_the_wait_and_the_wait_outlives_a_build() -> None:
     # Cut off before the build is, it would call a build failed that is merely late.
     text = _workflow()
     wait = int(re.search(r"--wait (\d+)", text)[1])
-    assert int(re.search(r"timeout-minutes: (\d+)", text)[1]) >= wait + 5
+    assert int(re.search(r"timeout-minutes: (\d+)", text)[1]) >= wait + cli.OVERTIME_S / 60 + 5
     for service in ("api", "app"):
         build = (WORKFLOW.parents[2] / service / "cloudbuild.yaml").read_text(encoding="utf-8")
         longest = int(re.search(r'^timeout: "(\d+)s"$', build, re.MULTILINE)[1])
-        assert wait * 60 >= longest, service
+        assert wait * 60 >= cli.START_GRACE_S + longest, service
 
 
 def test_the_token_can_read_checks_and_write_issues_and_no_more() -> None:

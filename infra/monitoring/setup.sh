@@ -6,10 +6,11 @@
 #   bash infra/monitoring/setup.sh --test-mail [E-MAIL]  the same, plus an alert that fires at once
 #
 # Run by the owner in Cloud Shell, where `gcloud` is logged in. Without an
-# address the mails go to the account that runs it: the repository is public, so
-# no address is written down here. Running it again is safe. Everything is found
-# by its display name and overwritten with what this file says, so change a
-# threshold here and not in the console.
+# address the first run sends the mails to the account that runs it, and a later
+# one leaves them where they go: the repository is public, so no address is
+# written down here. Running it again is safe. Everything else is found by its
+# display name and overwritten with what this file says, so change a threshold
+# here and not in the console.
 set -euo pipefail
 # Without it a failure inside `$(…)` would go unnoticed: Bash switches `-e` off
 # in there.
@@ -35,8 +36,12 @@ if [ "${1:-}" = "--test-mail" ]; then
   shift
 fi
 [ $# -le 1 ] || die "one e-mail address at most"
-EMAIL="${1:-$(gcloud config get-value account 2>/dev/null)}"
-[[ "$EMAIL" == ?*@?*.?* ]] || die "'$EMAIL' is no e-mail address: bash $0 you@example.org"
+EMAIL="${1:-}"
+
+an_address() {
+  [[ "$EMAIL" == ?*@?*.?* ]] || die "'$EMAIL' is no e-mail address: bash $0 you@example.org"
+}
+[ $# -eq 0 ] || an_address
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -68,6 +73,8 @@ uptime_check() {
   found=$(gc monitoring uptime list-configs --filter="displayName=\"$name\"" --format="value(name.basename())")
   found=$(only_one "$name" "$found")
   if [ -n "$found" ]; then
+    # For a check that sends a header one day: this command (594) writes the
+    # whole check anew and loses a header whose value did not change.
     gc monitoring uptime update "$found" --path="$path" --validate-ssl=true --set-status-codes=200 \
       --matcher-type=contains-string --matcher-content="$text" \
       --period="$PERIOD" --timeout="$TIMEOUT" --set-regions="$REGIONS" >&2
@@ -132,11 +139,28 @@ SITE_CHECK="Kurrentschrift site"
 API_CHECK="Kurrentschrift API with database"
 TEST_ALERT="Kurrentschrift test mail"
 
-echo "project $PROJECT, mails to $EMAIL"
 answers "https://kurrentschrift.ink/index.html" '<div id="root">'
 answers "https://api.kurrentschrift.ink/health/ready" '"status":"ready"'
 
 gc services enable monitoring.googleapis.com
+
+# Without an address: the one the alerts have, or a run from another account
+# would quietly take the mails along. Only a first run falls back to the account.
+# Below, every alert gets one channel, so a second one added in the console must
+# not be dropped without a word.
+if [ -z "$EMAIL" ]; then
+  channel=$(gc monitoring policies list --filter='displayName ~ "^Kurrentschrift"' \
+    --flatten="notificationChannels[]" --format="value(notificationChannels)" | sed '/^$/d' | sort -u)
+  [ "$(wc -l <<< "$channel")" -le 1 ] ||
+    die "the alerts do not all go to one channel; name the address they should go to: bash $0 you@example.org"
+  if [ -n "$channel" ]; then
+    EMAIL=$(gc beta monitoring channels describe "$channel" --format="value(labels.email_address)")
+  else
+    EMAIL=$(gcloud config get-value account 2>/dev/null)
+  fi
+  an_address
+fi
+echo "project $PROJECT, mails to $EMAIL"
 
 channel=$(gc beta monitoring channels list --type=email --filter="labels.email_address=\"$EMAIL\"" --format="value(name)")
 channel=$(only_one "$EMAIL" "$channel")
