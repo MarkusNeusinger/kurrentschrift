@@ -97,6 +97,11 @@ security update names it; otherwise it stays where it is. Drop the flag to see i
   and the library's own changelog for the version in question, then fix it
   on the Dependabot branch or flag the PR for manual handling. Do not
   disable the failing check.
+- **An `npm` PR that touches the bundle** (`react`, `mui`, Vite and its
+  plugins, a runtime dependency) → "App image (build + origin-gate smoke)" must
+  be green as well: its boot smoke is the only check that starts the built site
+  in a browser. After the merge and the deploy, run it against the live site
+  (`/open-pr` §4), before the next one is merged.
 - **Several of them change `app/` or the same lock file** (`uv.lock`,
   `app/package-lock.json`) → recommend them one at a time: merge one, wait
   until its deploy is green, then the next. Each was tested without the other,

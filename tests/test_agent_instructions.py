@@ -239,6 +239,7 @@ MIRRORED_RULES = {
     "legibility over period": ["legibility over period"],
     "copyleft word lists are server data": ["lesart_forms", "igerman98"],
     "never merge a PR yourself": ["never merge a pr yourself"],
+    "see the live site start after an app merge": ["run boot-smoke -- --base https://kurrentschrift.ink"],
     "core PRs quote bench numbers": ["bench numbers"],
     "no state-management framework": ["redux"],
     "do not silently diverge": ["silently diverge"],

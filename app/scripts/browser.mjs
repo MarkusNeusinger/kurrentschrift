@@ -1,11 +1,12 @@
-// A very small Chrome DevTools Protocol client, shared by the two design-system
-// checks under `app/scripts/` (`type-floor.mjs` for §9 type sizes,
-// `touch-targets.mjs` for §9.3 hit areas).
+// A very small Chrome DevTools Protocol client, shared by the browser checks
+// under `app/scripts/`: the two of the design system (`type-floor.mjs` for §9
+// type sizes, `touch-targets.mjs` for §9.3 hit areas) and `boot-smoke.mjs`,
+// which CI runs against the built image.
 //
-// Deliberately no dependency: both checks drive a real browser, and Node 22's
+// Deliberately no dependency: the checks drive a real browser, and Node 22's
 // built-in WebSocket plus the `/json` HTTP endpoints are enough for navigate +
 // evaluate. Adding puppeteer/playwright for this would put a browser download
-// into every `npm ci` for two scripts nobody runs in CI.
+// into every `npm ci`, for a Chrome the CI runner already has.
 //
 // Point CHROME_PATH at a binary if the search below misses.
 
@@ -24,6 +25,13 @@ const CHROME_CANDIDATES = [
   '/snap/bin/chromium',
 ];
 
+/** How long one call may stay unanswered. Far beyond any healthy page: a
+ *  renderer stuck in a loop would otherwise keep the script waiting forever. */
+const ANSWER_TIMEOUT_MS = 30_000;
+
+/** The page is beyond answering: crashed, stuck, or its browser is gone. */
+export class PageLost extends Error {}
+
 export class Cdp {
   constructor(socket) {
     this.socket = socket;
@@ -31,6 +39,18 @@ export class Cdp {
     this.pending = new Map();
     /** method → set of listeners, for the protocol's fire-and-forget events. */
     this.listeners = new Map();
+
+    // Rejects once, for good, when the page is lost. Every wait races against
+    // it. Left pending instead, a wait hangs, or, with nothing else to wait
+    // for, lets Node leave the script half-way with exit code 0.
+    const { promise, reject } = Promise.withResolvers();
+    this.lost = promise;
+    this.lose = (reason) => reject(new PageLost(reason));
+    // Nobody may be waiting at that moment; the next call will ask.
+    promise.catch(() => {});
+    socket.addEventListener('close', () => this.lose('the browser closed the connection'));
+    this.on('Inspector.targetCrashed', () => this.lose('the page crashed'));
+
     socket.addEventListener('message', (event) => {
       const msg = JSON.parse(event.data);
       // A message without an id is an event, not a reply to one of our calls.
@@ -61,13 +81,18 @@ export class Cdp {
    * reply would otherwise be missed.
    */
   once(method) {
-    return new Promise((resolve) => {
+    const next = new Promise((resolve) => {
       const fn = (params) => {
         this.off(method, fn);
         resolve(params);
       };
       this.on(method, fn);
     });
+    const wait = Promise.race([next, this.lost]);
+    // Armed first and awaited later: a page lost in between must fail the call
+    // that is being awaited, not end the script as an unhandled rejection.
+    wait.catch(() => {});
+    return wait;
   }
 
   static async connect(url) {
@@ -81,8 +106,22 @@ export class Cdp {
 
   send(method, params = {}) {
     const id = ++this.seq;
+    const reply = new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
     this.socket.send(JSON.stringify({ id, method, params }));
-    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+    const timer = setTimeout(
+      () => this.lose(`the page stopped answering (${method}, ${ANSWER_TIMEOUT_MS / 1000} s)`),
+      ANSWER_TIMEOUT_MS,
+    );
+    return Promise.race([reply, this.lost]).finally(() => clearTimeout(timer));
+  }
+
+  /** Close the tab, also one that is lost: a renderer left spinning can take the
+   *  next tab down with it. That one gets a second, not the full wait. */
+  async close() {
+    if (this.socket.readyState !== WebSocket.OPEN) return;
+    const closed = new Promise((resolve) => this.socket.addEventListener('close', resolve, { once: true }));
+    this.socket.send(JSON.stringify({ id: ++this.seq, method: 'Page.close' }));
+    await Promise.race([closed, sleep(1000, undefined, { ref: false })]);
   }
 
   async evaluate(expression) {
@@ -116,7 +155,9 @@ export class Cdp {
     const loaded = this.once('Page.loadEventFired');
     const { errorText } = await this.send('Page.navigate', { url });
     if (errorText) throw new Error(`navigation to ${url} failed: ${errorText}`);
-    await Promise.race([loaded, sleep(15000)]);
+    // `ref: false`: once the page has loaded, the losing timer must not keep the
+    // finished script alive for the rest of its 15 s.
+    await Promise.race([loaded, sleep(15000, undefined, { ref: false })]);
 
     const wanted = new URL(url).pathname;
     for (let attempt = 0; attempt < 40; attempt += 1) {
