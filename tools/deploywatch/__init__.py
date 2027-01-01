@@ -14,9 +14,10 @@ two are not the same thing here:
 
 - A path filter answers `neutral` for a service the commit does not touch, so a
   docs commit on top of a failed deploy would otherwise read as fine.
-- Two merges a minute apart build side by side, and a later build may replace an
-  earlier one. The newest commit that has a build for the service decides; what
-  became of the ones before it no longer matters.
+- Two merges a minute apart queue (`infra/cloudbuild/wait_turn.py`), and the
+  later one brings the earlier one's code along. The newest commit that has a
+  build for the service decides; what became of the ones before it no longer
+  matters.
 
 This file is the pure half (commits and check runs in, verdict and text out);
 `__main__.py` does the waiting and the calls to GitHub.
@@ -146,7 +147,7 @@ def describe(verdict: Verdict) -> str:
     # and a dependency bump's title may well read "Bump @types/node".
     where = f"`{commit.sha[:7]} {commit.title.replace('`', '')}`"
     if check is None:
-        return f"**{verdict.service}**: Cloud Build never started a build for {where}"
+        return f"**{verdict.service}**: Cloud Build has started no build for {where}"
     build = f"[build]({check.url}) of {where}"
     match verdict.state:
         case State.LIVE:
@@ -167,7 +168,7 @@ def alarm_text(verdicts: Sequence[Verdict], *, owner: str, run_url: str) -> str:
 What to do:
 
 1. Open the build's log and find the step that failed. Traffic moves in the step `promote`: if the build stopped before it, visitors still get the previous version.
-2. If the failure was a passing one, press **Retry** in the build. Otherwise fix it in a new pull request.
+2. If the failure was a passing one, press **Retry** in the build, but only while no newer build of the same service has deployed or is waiting: a retry puts the code of its own commit live. Otherwise fix it in a new pull request.
 3. If there is no build at all, look at the triggers in Cloud Build and at the connection between GitHub and Google Cloud. Cloud Build does not catch up on that commit: it goes live with the next merge that builds the same service.
 
 The next push to main checks again and closes this issue once both services are deployed. After a retry, [start the check by hand]({run_url.partition("/actions/runs/")[0]}/actions/workflows/deploy-watch.yml).

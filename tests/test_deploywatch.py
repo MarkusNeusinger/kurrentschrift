@@ -259,7 +259,7 @@ def test_a_build_that_never_started_and_one_that_hangs_are_alarms_too() -> None:
     github = GitHub({SITE: RUNNING}, {API: SUCCESS})
     assert run(github, "--wait", "45", "--issue") == 1
     body = github.issues[0]["body"]
-    assert "never started" in body
+    assert "has started no build" in body
     assert "still not finished" in body
 
 

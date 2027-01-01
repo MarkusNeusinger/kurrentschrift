@@ -42,9 +42,10 @@ pre-registered bound:
   calibration round (`messjournal.md` §14 „Tintentreue `sep20`").
 
 MEASURED VS DERIVED, and where the numbers come from. Nothing here computes
-anything from pixels. The sensors are measured OFFLINE by the follower
+anything from pixels. The sensors are measured OFFLINE — by the follower for
+its own Bahn, by `pfad --messen` for one the author drew
 (`tools.eigenhand.pfad` over `tools.pairlab.tintenpfad`, which `core` may
-never import) and stored in the free-form `pfade[].meta.tintenpfad`; this
+never import) — and stored in the free-form `pfade[].meta.tintenpfad`; this
 module reads them and derives a verdict — the same split `befund` follows
 („Gemessen wird gespeichert, beurteilt wird abgeleitet").
 
@@ -387,7 +388,9 @@ def sensoren_of(pfad: Mapping[str, Any], schwellen: Schwellen) -> list[Sensorwer
     either side. (The diagnosis of 2026-09-24 read it the other way and
     proposed adding the marks to the Soll; that would have read every
     correctly followed dotted word as runs short — messjournal §14
-    „Folger-Eingabe-Leiter `sep24`".)
+    „Folger-Eingabe-Leiter `sep24`".) A measured DRAWING carries the same key
+    as a net count, runs minus one minus the seed's lifts and never below zero
+    (`tools.eigenhand.measure`), so it cannot say which lift was the hand's.
     """
     block = _sensorblock(pfad)
     wort = pfad.get("word")

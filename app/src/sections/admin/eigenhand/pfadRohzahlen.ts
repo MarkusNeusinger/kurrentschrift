@@ -23,7 +23,8 @@ import type { EigenhandPfad } from '@/lib/api';
 export type PfadRohzahlen = {
   /** Share of the ink skeleton the Bahn never travels, 0..1 — „Tinte ohne Bahn". */
   inkUnvisitedShare: number | null;
-  /** How often the decoder took the pen off the paper — „Absetzer". */
+  /** Pen lifts beyond the ones the script itself makes in this word (an i-dot,
+   *  an umlaut) — „Absetzer". Not a count of all of them. */
   paperLifts: number | null;
   /** Strand changes across paper — „Sprünge". */
   jumps: number | null;

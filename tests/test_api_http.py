@@ -176,6 +176,15 @@ async def test_health_names_the_running_version(api: Harness):
     assert (await api.client.request("GET", "/")).json()["version"] == expected
 
 
+async def test_health_names_the_running_revision(api: Harness, monkeypatch: pytest.MonkeyPatch):
+    """Between two releases the version stands still, so this is what tells from
+    outside whether a merge is live; the deploy smoke asserts it too."""
+    monkeypatch.delenv("K_REVISION", raising=False)
+    assert (await api.client.request("GET", "/health")).json()["revision"] is None
+    monkeypatch.setenv("K_REVISION", "kurrentschrift-api-b0d3adb33f")
+    assert (await api.client.request("GET", "/health")).json()["revision"] == "kurrentschrift-api-b0d3adb33f"
+
+
 async def test_ready_asks_the_database(api: Harness):
     """The path the uptime check watches. `no-store`, because the edge caches
     this host by rule and a cached "ready" would hide the outage."""

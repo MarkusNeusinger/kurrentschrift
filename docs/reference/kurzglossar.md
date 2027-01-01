@@ -798,8 +798,9 @@ an der Tafel-Wortprobe hängt. `GET /eigenhand/pfade/{hand}?nur=offen`.
 **Nachfahr-Liste** — die Arbeitsliste der Eigenhand, eine Zeile je WORTKASTEN:
 Tintentreue-Stufe mit benennendem Sensor, Herkunft, Absetzer-Soll und der EINE
 nächste Schritt. „übersprungen: unautoriert" springt zur Tafel, „Maske
-geändert" verlangt erst `pfad --apply`, und auf einem von Hand gezogenen
-Kasten wird nie zum Neu-Folgen eingeladen. Ordnung in Phase 2: Schwere →
+geändert" verlangt erst `pfad --apply` (bei einer gezeichneten Bahn `pfad
+--messen --apply`), und auf einem von Hand gezogenen Kasten wird nie zum
+Neu-Folgen eingeladen. Ordnung in Phase 2: Schwere →
 Streifen; sie steht auf `?reiter=streifen` neben der Galerie, gewählt mit
 `?ansicht=liste|galerie`. `app/src/sections/admin/eigenhand/stripBoxRows.ts`.
 → [§5](glossar.md#5-werkbank-und-prozess) · admin-redesign.md §6.4

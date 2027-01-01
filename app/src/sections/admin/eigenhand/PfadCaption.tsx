@@ -54,7 +54,8 @@ export function PfadCaption({ pfade }: { pfade: EigenhandPfad[] }) {
       {/* The Herkunfts-Chip, beside the other markers of this row rather than
           inside the caption (author decision 2026-09-18, Q8 b). It carries NO
           status colour: „von Hand" names an origin, never a verdict — an
-          authored Bahn is simply not measured yet (§6.3). It disappears only
+          authored Bahn carries one only once `pfad --messen` measured it, and
+          then on its own traffic light (§6.3). It disappears only
           where the VERFAHREN disagree; a Fassung followed on two days keeps
           its one honest origin, and the differing days are the caption's
           business (`herkunftChipLabel`). */}
