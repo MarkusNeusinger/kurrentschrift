@@ -5,7 +5,7 @@
 
 import { Box, Button, ButtonBase, Stack, Typography, keyframes } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MouseEvent } from 'react';
 
 import { de, fmt } from '@/locales';
 import { explainMiss } from '@/sections/quiz/lesefallen';
@@ -40,21 +40,43 @@ export function QuizPlayPanel(p: PlayProps) {
   // renders on a wrong pick and, for reduced-motion users, on a correct one
   // too (no auto-advance there). After the advance the buttons re-enable, so
   // focus returns to the answer grid instead of being lost to <body>.
+  //
+  // The focus moves never scroll by themselves: where „Weiter“ falls below the
+  // fold (a 1366×650 window), the browser centres what it focuses, and that
+  // pushed the two compared forms behind the sticky header and left the next
+  // letter there too. Instead the page gives just enough for „Weiter“ to show,
+  // and the next question takes that back — only back, never down again on a
+  // learner who has scrolled up to read.
   const advanceRef = useRef<HTMLButtonElement>(null);
   const firstChoiceRef = useRef<HTMLButtonElement>(null);
   const answeredRef = useRef(false);
+  const scrollBeforeAdvanceRef = useRef<number | null>(null);
   useEffect(() => {
     if (verdict !== 'idle') {
       answeredRef.current = true;
-      advanceRef.current?.focus();
+      if (advanceRef.current) {
+        scrollBeforeAdvanceRef.current = window.scrollY;
+        advanceRef.current.focus({ preventScroll: true });
+        advanceRef.current.scrollIntoView({ block: 'nearest' });
+      }
     }
   }, [verdict]);
   useEffect(() => {
     if (answeredRef.current) {
       answeredRef.current = false;
-      firstChoiceRef.current?.focus();
+      firstChoiceRef.current?.focus({ preventScroll: true });
+      if (scrollBeforeAdvanceRef.current !== null) {
+        window.scrollTo(0, Math.min(window.scrollY, scrollBeforeAdvanceRef.current));
+        scrollBeforeAdvanceRef.current = null;
+      }
     }
   }, [p.qNonce]);
+  // Giving way slides „Weiter“ to where an answer was, and taking it back does
+  // the reverse. The second half of a double click would therefore skip the
+  // comparison, or answer a question nobody has read: only a first click counts.
+  const onFirstClick = (act: () => void) => (event: MouseEvent) => {
+    if (event.detail <= 1) act();
+  };
 
   if (!current) {
     return (
@@ -155,7 +177,7 @@ export function QuizPlayPanel(p: PlayProps) {
               key={c.value}
               ref={idx === 0 ? firstChoiceRef : undefined}
               disabled={answered}
-              onClick={() => p.onPickChoice(c)}
+              onClick={onFirstClick(() => p.onPickChoice(c))}
               sx={{
                 position: 'relative',
                 height: { xs: 58, sm: 64 },
@@ -228,7 +250,7 @@ export function QuizPlayPanel(p: PlayProps) {
             </Box>
           </Stack>
         ) : answered ? (
-          <InkButton buttonRef={advanceRef} onClick={p.onAdvance}>{de.quiz.play.next} →</InkButton>
+          <InkButton buttonRef={advanceRef} onClick={onFirstClick(p.onAdvance)}>{de.quiz.play.next} →</InkButton>
         ) : null}
       </Box>
     </Stack>

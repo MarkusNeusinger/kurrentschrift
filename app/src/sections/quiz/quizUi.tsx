@@ -4,7 +4,7 @@
 
 import { Box, Button, ButtonBase, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import type { ReactNode, Ref } from 'react';
+import type { MouseEvent, ReactNode, Ref } from 'react';
 
 import { hitArea } from '@/styles/hitArea';
 import { garamond, paper, quiz, quizRadius } from '@/styles/paper';
@@ -18,7 +18,7 @@ export function InkButton({
   disabled,
   buttonRef,
 }: {
-  onClick: () => void;
+  onClick: (event: MouseEvent) => void;
   children: ReactNode;
   fullWidthMobile?: boolean;
   disabled?: boolean;
@@ -147,6 +147,9 @@ export function QuietButton({ onClick, children }: { onClick: () => void; childr
           px: 0.5,
           borderRadius: quizRadius,
           transition: 'color 120ms ease',
+          // Shift+Tab onto „beenden“ must not leave it behind the sticky
+          // header; the values are `anchorSx` in SchriftkundeView.
+          scrollMarginTop: { xs: 133, sm: 84 },
           '&:hover': { color: paper.viridianText },
         },
       ]}
