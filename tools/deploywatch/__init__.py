@@ -107,8 +107,14 @@ def checks_of(payload: Mapping[str, object]) -> dict[str, Check]:
 
 
 def settled(checks: Mapping[str, Check]) -> bool:
-    """Whether a commit has every deploy check, finished — asking again can only give the same answer."""
-    return all(name in checks and checks[name].status == "completed" for name in SERVICES)
+    """Whether asking about a commit again can only give the same answer.
+
+    True once every deploy check is there and none is running or failed. A failed
+    one is not the last word: it can be started again while the watch still waits
+    for the other service.
+    """
+    final = {"success", *NOT_BUILT}
+    return all(name in checks and checks[name].conclusion in final for name in SERVICES)
 
 
 def judge(name: str, commits: Iterable[Commit]) -> Verdict:

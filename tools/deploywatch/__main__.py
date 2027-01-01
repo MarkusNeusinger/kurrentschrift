@@ -16,6 +16,7 @@ Standard library plus the `gh` CLI, which brings the login both on the runner
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import subprocess
@@ -98,7 +99,7 @@ class Main:
         self._settled: dict[str, dict[str, Check]] = {}
 
     def commits(self) -> Iterator[Commit]:
-        """Newest first. A commit whose builds are over is asked about once per run."""
+        """Newest first. A commit that is `settled` is asked about once per run."""
         if not self._listed:
             answer = self._api(f"repos/{self._repo}/commits?sha={quote(self._ref, safe='')}&per_page={WINDOW}")
             self._listed = [(c["sha"], c["commit"]["message"].partition("\n")[0]) for c in answer]
@@ -122,7 +123,10 @@ def watch(
     while True:
         elapsed = clock() - start
         try:
-            verdicts = [judge(name, main_branch.commits()) for name in SERVICES]
+            # One pass over the commits for both services: the same answer for
+            # both, and one call per commit and look.
+            views = itertools.tee(main_branch.commits(), len(SERVICES))
+            verdicts = [judge(name, view) for name, view in zip(SERVICES, views, strict=True)]
         except GitHubError as exc:
             # One failed call among dozens is no reason to give up a watch;
             # not getting through until the end is, and says so by itself.

@@ -668,12 +668,15 @@ jobs:
               assert leaked not in raw, leaked
           print("OK: one line, a JSON object:", raw)
           '
-          # A HEAD probe and a static asset write nothing.
+          # A HEAD probe, a static asset and the site's own uptime check
+          # (infra/monitoring/), verified as a monitor or not, write nothing.
           curl -fsS -I -A "$CRAWLER" -o /dev/null localhost:8085/robots.txt
           curl -s -A "$CRAWLER" -o /dev/null localhost:8085/favicon.ico
+          curl -fsS -A "GoogleStackdriverMonitoring-UptimeChecks(https://cloud.google.com/monitoring)" \
+            -H "X-Verified-Bot-Category: Monitoring & Analytics" -o /dev/null localhost:8085/index.html
           got="$(count)"
-          if [ "$got" != "1" ]; then echo "::error::a HEAD probe or a static asset wrote a line ($got in all)"; exit 1; fi
-          echo "OK: neither a HEAD probe nor an asset writes a line"
+          if [ "$got" != "1" ]; then echo "::error::a HEAD probe, an asset or the uptime check wrote a line ($got in all)"; exit 1; fi
+          echo "OK: neither a HEAD probe nor an asset nor the uptime check writes a line"
 
       # Everything above reads bytes, and a bundle that throws on its first line
       # is served as faithfully as a working one: the shell with an empty #root,

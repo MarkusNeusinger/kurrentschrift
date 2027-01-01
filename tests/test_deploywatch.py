@@ -214,10 +214,25 @@ def test_a_failed_call_is_asked_again_and_a_dead_line_is_not_a_verdict() -> None
     assert github.issues == [], "GitHub not answering was reported as a failed deploy"
 
 
-def test_a_finished_commit_is_asked_about_once() -> None:
+def test_a_failed_build_started_again_during_the_watch_is_no_alarm() -> None:
+    github = GitHub({API: NEUTRAL, SITE: RUNNING}, {API: FAILURE, SITE: NEUTRAL}, {API: SUCCESS, SITE: SUCCESS})
+
+    def world(now: float) -> None:
+        github.commits[0][SITE] = RUNNING if now < 600 else SUCCESS
+        github.commits[1][API] = FAILURE if now < 120 else RUNNING if now < 480 else SUCCESS
+
+    clock = Clock(world)
+    assert _watch(github, clock) == {API: dw.State.LIVE, SITE: dw.State.LIVE}
+    assert clock.now == 600
+
+
+def test_a_look_costs_one_call_per_open_commit_and_none_for_a_finished_one() -> None:
     # The hourly budget of the workflow's token is 1,000 calls for the whole repository.
     github = GitHub({API: RUNNING, SITE: NEUTRAL}, {API: SUCCESS, SITE: NEUTRAL}, {API: SUCCESS, SITE: SUCCESS})
-    _watch(github, Clock())
+    clock = Clock()
+    _watch(github, clock)
+    looks = clock.now / cli.POLL_S + 1
+    assert github.asked.count(f"GET repos/{REPO}/commits/{github.sha(0)}/check-runs") == looks
     assert github.asked.count(f"GET repos/{REPO}/commits/{github.sha(1)}/check-runs") == 1
     assert github.asked.count(f"GET repos/{REPO}/commits") == 1
 

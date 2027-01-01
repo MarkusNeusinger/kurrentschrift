@@ -27,7 +27,9 @@ from types import SimpleNamespace
 import pytest
 from fastapi import Response
 
+from api.machine_reads import READY_PATH
 from api.routers import health
+from tests.test_machine_reads_nginx import UPTIME_CHECK, writes_a_line
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -131,6 +133,16 @@ def test_the_api_check_finds_its_text_in_the_ready_answer() -> None:
 
     body = asyncio.run(health.ready(Response(), SimpleNamespace(execute=answers)))
     assert expected in json.dumps(body, separators=(",", ":"))  # the separators Starlette's JSONResponse uses
+
+
+def test_neither_check_is_counted_as_a_reader() -> None:
+    # Hundreds of requests a day that Cloudflare may verify as a bot's. Each writer of the crawler statistics
+    # knows its check by the path, so moving one here without the other fills the statistics with ourselves.
+    paths = {host: path for host, (path, _) in _checks().items()}
+    assert paths["api.kurrentschrift.ink"] == READY_PATH
+    assert not writes_a_line(
+        user_agent=UPTIME_CHECK, request_uri=paths["kurrentschrift.ink"], category="Monitoring & Analytics"
+    )
 
 
 def test_the_script_checks_the_same_answers_before_it_starts() -> None:

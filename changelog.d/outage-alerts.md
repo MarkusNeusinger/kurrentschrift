@@ -12,7 +12,8 @@
 - **The outage mails, as a script the owner runs once.** `infra/monitoring/setup.sh`
   creates two uptime checks (site, API with database) and three alerts in Google
   Cloud Monitoring, sends a test mail on request, and brings an earlier run up to
-  date instead of adding to it.
+  date instead of adding to it. Neither check is counted as a crawler in the
+  page statistics.
 
 ### Fixed
 

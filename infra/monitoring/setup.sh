@@ -146,9 +146,10 @@ if [ -z "$channel" ]; then
 fi
 echo "mail channel ready"
 
-# /index.html and not /: the same file through the same gate, but the page
-# statistics do not count it as a visit to the home page (app/nginx.conf,
-# $machine_route).
+# /index.html and not /: the same file through the same gate, on a path that no
+# link of ours names. app/nginx.conf knows this check by path and user agent and
+# keeps it out of the crawler statistics ($own_uptime_check), so a new path here
+# is a new path there.
 site=$(uptime_check "$SITE_CHECK" kurrentschrift.ink /index.html '<div id="root">')
 echo "uptime check ready: $SITE_CHECK"
 api=$(uptime_check "$API_CHECK" api.kurrentschrift.ink /health/ready '"status":"ready"')

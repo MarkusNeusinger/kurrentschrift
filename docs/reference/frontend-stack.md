@@ -1007,7 +1007,9 @@ Historie ist ohne Export aufgegeben (Eigner, 2026-12-19).
 
 Ein HEAD-Vorabruf wird beantwortet, aber von keinem der beiden
 geschrieben (anders als anyplot, wo er als GET zählt): `HeadAsGetMiddleware`
-sitzt darum innen. Geschrieben wird nur in Produktion
+sitzt darum innen. Auch die eigenen Uptime-Checks (`infra/monitoring/`)
+schreibt keiner: die API erkennt ihren am Pfad (`READY_PATH`), nginx seinen an
+Pfad und User-Agent (`$own_uptime_check`). Geschrieben wird nur in Produktion
 (`settings.is_production`); der Zähl-Teil ist ganz in `try/except`, ein
 Fehler beim Urteil oder beim Schreiben ändert die Antwort nie.
 

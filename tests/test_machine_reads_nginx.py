@@ -34,6 +34,8 @@ from tests.test_app_crawler_path import BROWSERS, CONF, IN_APP_BROWSERS, WORKER,
 HOP_SECRET = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
 GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 PETALBOT = "Mozilla/5.0 (compatible; PetalBot;+https://webmaster.petalsearch.com/site/petalbot)"
+# Fixed: Google refuses an uptime check that sets a user agent of its own.
+UPTIME_CHECK = "GoogleStackdriverMonitoring-UptimeChecks(https://cloud.google.com/monitoring)"
 
 
 def writes_a_line(*, user_agent: str, request_uri: str, category: str = "", method: str = "GET") -> bool:
@@ -49,6 +51,7 @@ def writes_a_line(*, user_agent: str, request_uri: str, category: str = "", meth
             is_bot(user_agent),
             agent,
             evaluate("machine_category", category),
+            evaluate("own_uptime_check", f"{request_uri}|{user_agent}"),
         ]
     )
     return evaluate("log_machine_read", key) == "1"
@@ -218,7 +221,7 @@ class TestWhoWritesTheLine:
         API's own line of the hop shares nginx's id (X-Hop-Id), and the base view keeps nginx's row, so a hop
         counts once with the status the crawler got (test_machine_reads.py TestOneLinePerHop)."""
         source, _ = _map("log_machine_read")
-        assert source == "$request_method|$machine_route|$is_bot|$machine_agent|$machine_category"
+        assert source == "$request_method|$machine_route|$is_bot|$machine_agent|$machine_category|$own_uptime_check"
         assert "upstream" not in source
         assert writes_a_line(user_agent=GOOGLEBOT, request_uri="/impressum")
 
@@ -237,6 +240,17 @@ class TestWhoWritesTheLine:
     def test_a_head_probe_is_never_written(self, request_uri: str) -> None:
         """Same rule as the API: a probe fetches nothing, and the read that follows is the one counted."""
         assert not writes_a_line(user_agent=GOOGLEBOT, request_uri=request_uri, method="HEAD")
+
+    @pytest.mark.parametrize("category", ["", "Monitoring & Analytics", "verified"])
+    def test_the_sites_own_uptime_check_is_never_written(self, category: str) -> None:
+        """Whatever Cloudflare calls the monitor: the site does not count itself."""
+        assert _map("own_uptime_check")[0] == "$request_uri|$http_user_agent"
+        assert not writes_a_line(user_agent=UPTIME_CHECK, request_uri="/index.html", category=category)
+
+    def test_only_the_check_itself_is_left_out(self) -> None:
+        """A monitor on any other page is somebody else's, and a crawler on /index.html is a reader."""
+        assert writes_a_line(user_agent=UPTIME_CHECK, request_uri="/", category="Monitoring & Analytics")
+        assert writes_a_line(user_agent=GOOGLEBOT, request_uri="/index.html", category="Search Engine Crawler")
 
 
 class TestTheLogLine:
