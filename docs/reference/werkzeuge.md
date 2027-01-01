@@ -376,7 +376,7 @@ Gewinner frei, `--store-occurrences` schreibt zusätzlich die
 ```bash
 uv run python -m tools.pairlab.harvest [--style suetterlin] [--sets pairs]
     [--ids Bi,Du] [--apply] [--store-occurrences] [--no-drafts]
-    [--approve B:i,D:u]
+    [--approve B:i,D:u] [--api http://127.0.0.1:8000]
 ```
 
 **Nur die Statistik auffrischen: `--no-drafts`** (seit 2026-12-25). Ein
@@ -400,7 +400,11 @@ Zeile `real y` der pairlab-Karte, die JSON-Ausgabe der Dissektion und eine
 früher daraus gelesene Größe: Die Abgangshöhe des d hinter `STEM_DEPART_Y`
 (Band 0,824–1,118, Median 0,961) liest sich heute als 0,851–1,137, Median
 0,968; die Konstante bleibt. Geometrie, `gen_chamfer` und alle übrigen
-Messwerte sind über alle 248 Vorkommen unverändert.
+Messwerte rechnet der neue Code über alle 248 Vorkommen gleich. Die
+**gespeicherten** Zeilen hat die Ernte vom selben Tag trotzdem fast alle
+bewegt, weil die alten aus einer früheren Ernte stammten; was das für die
+Mess-Spalten der Wordbench heißt, steht in
+[`qualitaetsmetrik.md`](qualitaetsmetrik.md) §6, Re-Baseline `dez25`.
 
 ## Der Urteils-Durchgang (was keine Kennzahl sieht)
 
