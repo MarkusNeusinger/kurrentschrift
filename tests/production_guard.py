@@ -62,7 +62,7 @@ BLANKED = (
 
 ENVIRONMENT = {**dict.fromkeys(BLANKED, ""), "API_BASE_URL": UNREACHABLE_API, "EIGENHAND_API": UNREACHABLE_API}
 
-# What the running test was refused. `tests/conftest.py` fails the test at its end if this is not empty.
+# What was refused so far. `tests/conftest.py` fails the test at whose end this is not empty, and empties it.
 refused: list[str] = []
 
 _real_connect = socket.socket.connect
@@ -72,7 +72,8 @@ _real_getaddrinfo = socket.getaddrinfo
 
 def install() -> None:
     """Close both ways out for the rest of the process."""
-    os.environ.update(ENVIRONMENT)
+    # In both spellings: `Settings` ignores the case of a name, so a lower-case line of a `.env` would count as well.
+    os.environ.update({spelling: value for name, value in ENVIRONMENT.items() for spelling in (name, name.lower())})
     socket.socket.connect = _connect
     socket.socket.connect_ex = _connect_ex
     socket.getaddrinfo = _getaddrinfo
@@ -90,8 +91,9 @@ def _refuse(target: object) -> NoReturn:
 
 
 def _check(sock: socket.socket, address: Any) -> None:
-    # Unix sockets carry multiprocessing's own traffic. Postgres listens on them too, the Cloud SQL proxy included.
-    if sock.family == socket.AF_UNIX and ".s.PGSQL." not in os.fsdecode(address):
+    # The one exception is multiprocessing's own traffic, in the directory it creates for itself. Any other Unix
+    # socket can lead out as well: Postgres, the Cloud SQL proxy and a dev server all listen on one if asked to.
+    if sock.family == socket.AF_UNIX and "/pymp-" in os.fsdecode(address):
         return
     _refuse(address)
 

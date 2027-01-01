@@ -40,14 +40,16 @@ _DOTENV = """\
 DATABASE_URL=postgresql+asyncpg://decoy:decoy@decoy.invalid:5432/decoy
 DB_PASS=decoy-password
 ADMIN_TOKEN=decoy-admin-token
+admin_token=decoy-admin-token
 PLAUSIBLE_API_KEY=decoy-key
 MACHINE_READS_DATASET=decoy.machine_reads
 KURRENTSCHRIFT_ARCHIVE=/decoy/archive
 DECOY_WAS_READ=yes
 """
 
-# What a cloud session exports: the live API with its token, and here the Cloud SQL instance on top.
+# What a cloud session exports: the live API with its token, and here the Cloud SQL instance and a thread count on top.
 _EXPORTED = {
+    "OPENBLAS_NUM_THREADS": "4",
     "INSTANCE_CONNECTION_NAME": "decoy:europe-west4:decoy",
     "ADMIN_TOKEN": "decoy-admin-token",
     "VITE_ADMIN_TOKEN": "decoy-admin-token",
@@ -79,13 +81,27 @@ async def test_unpatched():
         assert not os.environ[name], name
     assert api_base() != DEFAULT_API
     assert (os.environ["API_BASE_URL"] or DEFAULT_API) != DEFAULT_API  # as the tools read it: empty is production
+    assert os.environ["OPENBLAS_NUM_THREADS"] == "1"
 """
 
 # The two ways a refusal gets lost: asyncio hands it over as a result, and a thread's exception ends with the thread.
+# The fixture loses one on each side of its tests' own check.
 _SWALLOWING_TEST = """\
 import asyncio
+import contextlib
 import socket
 import threading
+
+import pytest
+
+
+@pytest.fixture(scope="module")
+def wide():
+    with contextlib.suppress(BaseException):
+        socket.create_connection(("before.invalid", 443))
+    yield
+    with contextlib.suppress(BaseException):
+        socket.create_connection(("after.invalid", 443))
 
 
 async def test_gather():
@@ -99,6 +115,10 @@ def test_thread():
     thread = threading.Thread(target=socket.create_connection, args=(("swallowed.invalid", 443),))
     thread.start()
     thread.join()
+
+
+def test_wide_fixture(wide):
+    pass
 """
 
 
@@ -130,6 +150,7 @@ def _run_in_a_checkout(tmp_path: Path, source: str) -> subprocess.CompletedProce
     env = {key: value for key, value in os.environ.items() if not key.startswith(("COV_CORE_", "COVERAGE_"))}
     for name in (*BLANKED, "PYTHONPATH"):
         env.pop(name, None)
+        env.pop(name.lower(), None)
     env |= _EXPORTED
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_inner.py"],
@@ -150,8 +171,10 @@ def test_a_test_without_a_patch_finds_no_production(tmp_path: Path) -> None:
 
 def test_a_swallowed_refusal_still_fails_its_test(tmp_path: Path) -> None:
     result = _run_in_a_checkout(tmp_path, _SWALLOWING_TEST)
-    assert "2 errors" in result.stdout, result.stdout[-4000:] + result.stderr[-2000:]
-    assert result.stdout.count("this test tried to reach 'swallowed.invalid' (tests/production_guard.py)") >= 2
+    # Each test passes and then gets its error; the wide fixture's two attempts share the one of the last test.
+    assert "3 passed" in result.stdout and "3 errors" in result.stdout, result.stdout[-4000:] + result.stderr[-2000:]
+    for host in ("swallowed", "before", "after"):
+        assert f"before it, tried to reach '{host}.invalid'" in result.stdout, host
 
 
 def test_every_secret_the_api_takes_is_blanked() -> None:
@@ -179,8 +202,9 @@ async def test_an_async_client_is_refused() -> None:
         (socket.AF_INET, ("127.0.0.1", 8000)),  # the dev server, whose database is the shared one
         (socket.AF_INET, ("203.0.113.1", 5432)),
         (socket.AF_UNIX, "/cloudsql/project:region:instance/.s.PGSQL.5432"),
+        (socket.AF_UNIX, "/tmp/dev-server.sock"),
     ],
-    ids=["loopback", "address", "cloud-sql-socket"],
+    ids=["loopback", "address", "cloud-sql-socket", "dev-server-socket"],
 )
 def test_a_bare_socket_is_refused(connect: str, family: socket.AddressFamily, address: object) -> None:
     with socket.socket(family) as sock, pytest.raises(pytest.fail.Exception, match="no test opens a connection"):

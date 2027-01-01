@@ -10,8 +10,8 @@
   production resource or carries a key to one, which keeps the `.env` out as
   well, and it refuses every connection the test process tries to open,
   loopback included, because a local dev server writes the shared database
-  too. A refusal that a thread or a background task swallows still fails the
-  test. A child process has the blanked variables only. A run in a checkout
+  too. A refusal that a thread, a background task or a fixture swallows still
+  turns the run red. A child process has the blanked variables only. A run in a checkout
   with a decoy `.env` and decoy exports pins it.
 
 ### Fixed

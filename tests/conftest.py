@@ -16,9 +16,9 @@ from tests import production_guard
 production_guard.install()
 
 # The solvers are not bit-reproducible across thread environments (CLAUDE.md, the BLAS rule), so without the pin a
-# test could pass on one machine and fail on another. Defaults only: an exported value wins.
+# test could pass on one machine and fail on another. An exported value loses: it is one of those environments.
 for _var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
-    os.environ.setdefault(_var, "1")
+    os.environ[_var] = "1"
 
 import json  # noqa: E402
 import logging  # noqa: E402
@@ -29,13 +29,26 @@ import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 
 
+def _fail_on_a_swallowed_refusal() -> None:
+    attempts = ", ".join(production_guard.refused)
+    production_guard.refused.clear()
+    assert not attempts, f"this test, or a fixture or worker before it, tried to reach {attempts} (see conftest.py)"
+
+
 @pytest.fixture(autouse=True)
 def _no_connection_attempted() -> Iterator[None]:
-    """Fail a test whose refused connection was swallowed on the way, by a thread or a background task."""
-    production_guard.refused.clear()
+    """Fail a test whose refused connection was swallowed on the way, by a thread or a background task.
+
+    Nothing is cleared at the start: what an import, a wider fixture or a late worker left behind counts here too."""
     yield
-    attempts = ", ".join(production_guard.refused)
-    assert not attempts, f"this test tried to reach {attempts} (tests/production_guard.py)"
+    _fail_on_a_swallowed_refusal()
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_connection_attempted_at_the_end() -> Iterator[None]:
+    """The same for what runs after the last test's own check, such as the teardown of a module's fixture."""
+    yield
+    _fail_on_a_swallowed_refusal()
 
 
 @pytest.fixture(autouse=True)
