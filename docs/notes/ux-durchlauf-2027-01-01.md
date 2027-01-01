@@ -160,7 +160,7 @@ Wortlaut vorlesen, keine Seite und keinen Knopf nennen.
 | 1 | „Du willst sehen, wie dein Heimatort in alter deutscher Schrift aussieht. Finde es heraus.“ | das geschriebene Wort gesehen wurde | Sieht die Person die Feder schreiben, oder wartet sie? (H1) |
 | 2 | Karte A zeigen, auf das dritte Wort deuten: „Was heißt dieses Wort? Die Seite darf helfen.“ | das Wort genannt ist, mit Begründung | Welche Hilfe zuerst? Fällt auf, dass die Seite Sütterlin schreibt? (H2) |
 | 3 | „Du möchtest ‚Anna Keller‘ auf Papier in Kurrent nachschreiben. Besorg dir von der Seite etwas zum Ausdrucken.“ | das PDF mit dem Namen offen ist | Der Name steht darin in Sütterlin, Kurrent kann die Seite noch nicht. Nicht verraten, nur notieren, ob es auffällt (H2). Sucht sie die Vorschau? (H1) |
-| 4 | „Prüfe, wie gut du einzelne alte Buchstaben schon lesen kannst. Hör auf, wenn du dein Ergebnis kennst.“ | die Auswertung zu sehen ist | Wartet sie auf ein Ende? Wie findet sie hinaus? (H3) |
+| 4 | „Prüfe, wie gut du alte deutsche Schrift schon lesen kannst. Hör auf, wenn du dein Ergebnis kennst.“ | die Auswertung zu sehen ist | Wartet sie auf ein Ende? Wie findet sie hinaus? (H3) |
 
 Karte A ist die Zeile „mit ihr **feiern** wollten, zu Grabe“ in Kurrent. Wer
 nach fünf Minuten nichts hat, bekommt für drei Minuten Karte B („Schmaus“ in

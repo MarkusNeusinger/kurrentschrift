@@ -43,7 +43,7 @@ export const quiz = {
       'Höhere Stufen zeigen denselben Buchstaben in unsaubereren Handschriften — sobald solche Vorlagen vorliegen.',
     // Summary line above the start button, followed by the labels of the rows
     // actually on screen (QuizSetupPanel shows a row only when it offers a
-    // choice) — today "dein Quiz · Buchstaben"; the script is named by
+    // choice) — today "dein Quiz · Wörter"; the script is named by
     // `sourceNote` below.
     summaryPrefix: 'dein Quiz',
     noLetters: 'Für diese Auswahl sind noch keine Buchstaben freigegeben.',

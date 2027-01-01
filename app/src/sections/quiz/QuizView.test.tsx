@@ -90,6 +90,11 @@ function openQuiz() {
     ),
   );
 }
+/** The five letters above spell no word of the bank, so the rounds ask letters. */
+function openLetterQuiz() {
+  openQuiz();
+  click(button(de.quiz.setup.modeLetters));
+}
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -129,8 +134,15 @@ afterEach(() => {
   Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
 });
 
-it('opens every panel at its top, whichever button leads there', () => {
+it('opens on whole words, with single letters one click away', () => {
   openQuiz();
+  expect(button(de.quiz.setup.modeWords).getAttribute('aria-pressed')).toBe('true');
+  expect(button(de.quiz.setup.modeLetters).getAttribute('aria-pressed')).toBe('false');
+  expect(host.textContent).toContain(de.quiz.setup.noWords);
+});
+
+it('opens every panel at its top, whichever button leads there', () => {
+  openLetterQuiz();
   clickScrolledDown(button(de.quiz.setup.start));
   expect(button(de.quiz.play.quit)).toBeTruthy();
   expect(window.scrollY).toBe(0);
@@ -152,7 +164,7 @@ it('opens every panel at its top, whichever button leads there', () => {
 });
 
 it('gives way for „Weiter“ only as far as it must, and the next question takes that back', () => {
-  openQuiz();
+  openLetterQuiz();
   click(button(de.quiz.setup.start));
 
   clickScrolledDown(wrongAnswer());
@@ -180,7 +192,7 @@ it('gives way for „Weiter“ only as far as it must, and the next question tak
 it('leaves the page where the learner has it when a correct pick moves the round on', () => {
   reducedMotion = false;
   vi.useFakeTimers();
-  openQuiz();
+  openLetterQuiz();
   click(button(de.quiz.setup.start));
   // A miss first: the position it remembers must not leak into a later advance.
   clickScrolledDown(wrongAnswer());
@@ -194,7 +206,7 @@ it('leaves the page where the learner has it when a correct pick moves the round
 });
 
 it('shows a keyboard user the answer that Enter would pick', () => {
-  openQuiz();
+  openLetterQuiz();
   click(button(de.quiz.setup.start));
   byKeyboard = true;
   click(wrongAnswer());
@@ -206,7 +218,7 @@ it('shows a keyboard user the answer that Enter would pick', () => {
 });
 
 it('ignores the second half of a double click, which lands on what slid under it', () => {
-  openQuiz();
+  openLetterQuiz();
   click(button(de.quiz.setup.start));
 
   click(wrongAnswer());
