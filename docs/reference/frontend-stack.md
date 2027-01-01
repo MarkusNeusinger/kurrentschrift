@@ -37,7 +37,7 @@
 > `app/security-headers.conf`, `api/security_headers.py`,
 > `api/routers/csp.py`, `api/auth.py`, `api/origin_gate.py`,
 > `api/body_limit.py`, `api/body_bounds.py`, der Middleware in `api/main.py`,
-> `infra/cloudflare/` oder `app/src/lib/seo/prerender.ts`.
+> `infra/cloudflare/`, `infra/monitoring/` oder `app/src/lib/seo/prerender.ts`.
 > Für die öffentliche Gestaltung bindet [`design-system.md`](../concepts/design-system.md),
 > nicht diese Datei.
 
@@ -507,7 +507,9 @@ nichts darüber, wer da kommt. Wer etwas darf, entscheidet weiterhin
 - **Ausgenommen sind `/health` und `/seo-proxy/…`.** `/health` erreicht der
   Deploy-Smoke auf der `run.app`-Tag-URL der Kandidaten-Revision, die
   definitionsgemäß nie am Edge vorbeikommt — ein Gate davor ließe jeden Deploy
-  geschlossen fehlschlagen. `/seo-proxy/…` ist Gürtel-und-Hosenträger: das
+  geschlossen fehlschlagen. Gemeint ist genau dieser Pfad: `/health/ready`
+  fragt die Datenbank und bleibt hinter dem Gate. `/seo-proxy/…` ist
+  Gürtel-und-Hosenträger: das
   nginx der Website holt die Prerender-Seiten über `api.kurrentschrift.ink`
   (`app/nginx.conf` `@seo_proxy`), kommt also durch den Edge und trägt den
   Header — aber der Preis eines Irrtums wären 403 für jeden Crawler.
@@ -790,6 +792,28 @@ so fallen auch Werkbank-Ansichten auf, die erst mit Daten laden.
   es nicht.** Jeder Schreibvorgang aus einem Dev-Lauf trifft also die
   geteilten Echtdaten.
 
+### Wer einen Ausfall meldet (seit 2027-01-01)
+
+Drei Wege, alle enden in einer E-Mail an den Autor:
+
+- **Seite oder API antwortet nicht, oder die API wirft 5xx:** Google Cloud
+  Monitoring. Zwei Uptime-Checks fragen alle fünf Minuten durch den Edge
+  `/index.html` und `/health/ready`. Eingerichtet wird das einmal von Hand mit
+  `infra/monitoring/setup.sh`; Schwellen, Kosten und das Vorgehen bei einer
+  Meldung stehen in [`infra/monitoring/`](../../infra/monitoring/README.md).
+- **Ein Merge kommt nicht in Produktion an:** `.github/workflows/deploy-watch.yml`
+  wartet nach jedem Push auf `main` die beiden Cloud-Build-Läufe ab und führt
+  EIN Issue, dem Autor zugewiesen
+  ([`werkzeuge.md`](werkzeuge.md#benches-und-generator-verweise),
+  `tools/deploywatch`).
+- **Crawler bekommen eine kaputte Seite:** täglich `bot-serving-check.yml`, mit
+  demselben Issue-Muster.
+
+`GET /health/ready` antwortet 200, wenn die Datenbank antwortet, sonst nach
+höchstens fünf Sekunden 503, beides `no-store`. `GET /health` fragt die Datenbank
+nicht: Es sagt, dass der Prozess lebt und welcher Stand läuft; der Deploy-Smoke
+fragt weiter danach.
+
 ### Prerender für Crawler (seit 2026-08-28)
 
 Crawler und KI-Agenten führen kein JavaScript aus; die SPA gäbe ihnen
@@ -983,7 +1007,9 @@ Historie ist ohne Export aufgegeben (Eigner, 2026-12-19).
 
 Ein HEAD-Vorabruf wird beantwortet, aber von keinem der beiden
 geschrieben (anders als anyplot, wo er als GET zählt): `HeadAsGetMiddleware`
-sitzt darum innen. Geschrieben wird nur in Produktion
+sitzt darum innen. Auch die eigenen Uptime-Checks (`infra/monitoring/`)
+schreibt keiner: die API erkennt ihren am Pfad (`READY_PATH`), nginx seinen an
+Pfad und User-Agent (`$own_uptime_check`). Geschrieben wird nur in Produktion
 (`settings.is_production`); der Zähl-Teil ist ganz in `try/except`, ein
 Fehler beim Urteil oder beim Schreiben ändert die Antwort nie.
 

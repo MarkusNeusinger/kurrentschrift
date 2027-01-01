@@ -60,7 +60,9 @@ Deliberately NOT metering exactly:
 Exempt from both buckets, by path:
 
 * `/health` — the deploy smoke and any uptime probe. Throttling the health
-  check to punish a busy client would turn a rate limit into an outage.
+  check to punish a busy client would turn a rate limit into an outage. Only
+  that exact path: `/health/ready` costs a database round trip and is metered
+  like any other read (a check every few minutes never comes near the budget).
 * `/seo-proxy/…` — the prerendered crawler pages. Every one of them arrives
   through the site's nginx (Cloud Run app → Cloudflare → this API), so they ALL
   share one key, and a bucket would throttle the entire crawler funnel plus the

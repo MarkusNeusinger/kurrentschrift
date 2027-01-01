@@ -38,6 +38,8 @@ _FRAMEWORK = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
 PUBLIC = {
     "/",
     "/health",
+    # The uptime check's question, answered with one word (infra/monitoring/).
+    "/health/ready",
     "/robots.txt",
     "/llms.txt",
     "/seo-proxy/",

@@ -1,0 +1,83 @@
+# The alarm for a deploy that failed: did what was merged reach production?
+#
+# Cloud Build deploys both services on a push to main and reports each build as
+# a check run on the commit. Nothing carried a red one any further. On
+# 2026-12-10 the API deploy of 56c0860 failed, and the only trace was a cross
+# beside a commit nobody had a reason to open.
+#
+# So this run starts with every push to main, waits for the two builds and
+# keeps ONE issue with a fixed title: opened by a failed deploy, commented on by
+# the next failed build, closed by the first run that finds both services
+# deployed. What counts as failed, and why a service's state is judged rather
+# than one commit's build, is written down in tools/deploywatch.
+#
+# The issue is what sends the mail. It is assigned to the owner and names them,
+# because GitHub notifies those an issue involves and the watchers of the
+# repository, and this one has no watchers. The run goes red as well, but whether
+# GitHub mails that is a setting of the account that pushed.
+#
+# A push, not `on: check_run`: GitHub documents that a check run starts no
+# workflow when its commit also has runs of GitHub Actions, which here is every
+# commit on main. It is reported to work anyway, but an alarm should not rest on
+# that. And a build that never starts has no check run at all.
+#
+# Outages between two deploys are not seen here. Google Cloud Monitoring asks
+# the site and the API every few minutes (infra/monitoring/).
+
+name: Deploy Watch
+
+on:
+  push:
+    branches: [main]
+  # After a build was retried by hand: nothing is pushed then, and the open
+  # issue would wait for the next merge. Also the way to see that the mail
+  # arrives, by looking back from a deploy that did fail.
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Look back from this commit. 56c0860 failed and raises a test alarm; a second run with main closes it."
+        default: main
+
+# The newest push takes over. It finds the builds of the pushes before it as
+# well, and two runs must not both open the issue. The branch is in the group
+# because a run started from another one does nothing (see `if:` below) and must
+# not end main's watch on the way.
+concurrency:
+  group: deploy-watch-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: read
+  issues: write
+
+jobs:
+  watch:
+    name: Both services deployed
+    # `workflow_dispatch` can start this file from any branch that carries it,
+    # and the issue speaks for main alone.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # The wait below plus the setup, so the run always gets to say what it saw.
+    timeout-minutes: 75
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Set up Python
+        run: uv python install
+
+      # A build takes three minutes, but one that queues behind another may take
+      # much longer. The wait must outlast the `timeout` of both cloudbuild.yaml
+      # files, or a build that is merely late reads as a failed one. Standard
+      # library only, so nothing is synced.
+      - name: Wait for the deploys and keep the alarm issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ inputs.sha || 'main' }}
+        run: uv run --no-project python -m tools.deploywatch --sha "$SHA" --wait 65 --issue

@@ -101,7 +101,7 @@ Größenordnung über dem, was das Blättern auf der Website erzeugt — ein
 Tafel-Seitenaufruf sind ein paar gebatchte Anfragen, eine Quizrunde eine — und
 deutlich unter dem, was eine Ernte braucht. **Vorschlag, keine Messung.**
 
-**Ausgenommen sind beide Buckets** für `/health` (Deploy-Smoke und
+**Ausgenommen sind beide Buckets** für exakt `/health` (Deploy-Smoke und
 Uptime-Probe: den Health-Check zu drosseln, um einen lauten Client zu
 bestrafen, macht aus einer Ratenbegrenzung einen Ausfall) und für
 `/seo-proxy/…` (die vorgerenderten Crawler-Seiten kommen ALLE über das nginx

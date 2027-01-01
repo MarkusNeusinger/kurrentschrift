@@ -29,6 +29,10 @@ const CHROME_CANDIDATES = [
  *  renderer stuck in a loop would otherwise keep the script waiting forever. */
 const ANSWER_TIMEOUT_MS = 30_000;
 
+/** How long Chrome may take to open its debugging port. Measured on ten CI runs:
+ *  nine between 0.7 and 14.7 s, and one cut off by the former limit of 15 s. */
+const START_TIMEOUT_MS = 60_000;
+
 /** The page is beyond answering: crashed, stuck, or its browser is gone. */
 export class PageLost extends Error {}
 
@@ -202,17 +206,21 @@ export async function launchChrome(port, { width, height, label = 'ds-check' }) 
     { stdio: 'ignore' },
   );
   // The port is not listening the moment spawn returns; poll the HTTP endpoint.
-  for (let attempt = 0; attempt < 60; attempt += 1) {
+  for (let waited = 0; waited < START_TIMEOUT_MS; waited += 250) {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/json/version`);
       if (res.ok) return child;
     } catch {
       // not up yet
     }
+    // One that is gone will not answer later either.
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`Chrome ended before it opened its debugging port (${child.signalCode ?? `exit code ${child.exitCode}`})`);
+    }
     await sleep(250);
   }
   child.kill();
-  throw new Error('Chrome did not open its debugging port within 15s');
+  throw new Error(`Chrome did not open its debugging port within ${START_TIMEOUT_MS / 1000} s`);
 }
 
 /** Open a fresh tab on a launched browser and return a connected client. */

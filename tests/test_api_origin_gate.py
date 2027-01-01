@@ -107,6 +107,8 @@ async def test_health_and_the_prerendered_pages_are_never_gated(api: Harness, ar
     assert is_exempt("/seo-proxy", "GET")  # the redirect to /seo-proxy/
     assert not is_exempt("/seo-proxy-admin", "GET")
     assert not is_exempt("/healthz", "GET")
+    # It asks the database, and an open copy on `run.app` would let anyone load it.
+    assert not is_exempt("/health/ready", "GET")
 
 
 async def test_a_preflight_is_never_refused(api: Harness, armed):

@@ -150,7 +150,7 @@ class TestRouteTable:
         assert route_of(path)[:2] == (surface, route)
 
     # The API's own plumbing: a reader of the site never needs a name for it.
-    UNNAMED = {"/", "/health"}
+    UNNAMED = {"/", "/health", "/health/ready"}
 
     def test_every_public_get_route_has_a_name(self) -> None:
         """Every route `tests/test_api_public_surface.py` lists as PUBLIC, or its reads land as `other`."""
@@ -241,6 +241,13 @@ class TestWhenALineIsWritten:
         """It fetches nothing; a crawler that probes before it reads would be counted twice."""
         assert _line("/seo-proxy/quiz", _hop(), method="HEAD") is None
         assert _line("/styles", {"User-Agent": GOOGLEBOT}, method="HEAD") is None
+
+    def test_the_sites_own_uptime_check_is_never_written(self) -> None:
+        """Up to six regions, every five minutes, by a monitor Cloudflare may verify: the site counting itself."""
+        monitor = {"User-Agent": BROWSER, "X-Verified-Bot-Category": "Monitoring & Analytics"}
+        assert _line("/health/ready", monitor) is None
+        assert _line("/health/ready", monitor, status=503) is None
+        assert _line("/styles", monitor) is not None
 
     def test_a_failed_hop_is_written_by_both_under_one_id(self) -> None:
         """nginx writes every hop it makes, the API every hop it answers; the shared id lets the view keep one."""
