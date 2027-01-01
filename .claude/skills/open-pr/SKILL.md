@@ -370,10 +370,42 @@ gcloud builds log --region=europe-west4 <id>      # only when one is red
 region, which here holds only months-old builds — it reads exactly like
 "nothing was triggered" and has been misread that way before.
 
+A build that stands in its step `wait-turn` is not hung: it waits for the older
+deploy of the same service (`infra/cloudbuild/wait_turn.py`), and its log names
+that build.
+
+Whether an API merge is live needs no Google access:
+`https://api.kurrentschrift.ink/health` names the running `revision`, and its
+name ends in the id of the Cloud Build that deployed it. If that id is on the
+`deploy-api` check of the merge commit or of a later one on `main`, the merge is
+live. If it is on an earlier commit's, the merge is not: its build waits, runs
+or has failed, or traffic was rolled back. A name without a build id is a
+revision made by hand (the origin gate) and doesn't answer the question.
+
 These are reads against the production project, which CLAUDE.md's
 prod-touching rule covers: **name the command and ask in-session before
 running it**, or simply hand the author the two lines to run. Never
 `gcloud run deploy`, never a rollback, from this skill.
+
+**After an `app/` merge, see the live site start.** A green deploy says that
+nginx answers, not that the bundle runs. Once the deploy is done, from a
+checkout of the merged `main` (the expected titles come from its
+`app/prerender/`):
+
+```bash
+gh api repos/MarkusNeusinger/kurrentschrift/commits/<main-sha>/check-runs \
+  --jq '.check_runs[] | select(.name | startswith("deploy-app")) | "\(.status) \(.conclusion)"'
+npm --prefix app run boot-smoke -- --base https://kurrentschrift.ink
+```
+
+`success` is a finished deploy, `neutral` one that had nothing to build. The
+smoke only opens public pages and blocks analytics, so it needs no go-ahead.
+`answered HTTP 403` or `no answer` on every page means that the script did not
+reach the site: try from another address before raising an alarm. A run that
+ends with `fetch failed`, `the browser closed the connection` or a Chrome
+message lost its own browser and says nothing about the site: run it again. Any
+other red means visitors see a broken page now: tell the author at once, with
+the failing lines and the last good commit.
 
 ## Gotchas
 

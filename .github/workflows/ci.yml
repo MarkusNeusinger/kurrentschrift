@@ -675,6 +675,20 @@ jobs:
           if [ "$got" != "1" ]; then echo "::error::a HEAD probe or a static asset wrote a line ($got in all)"; exit 1; fi
           echo "OK: neither a HEAD probe nor an asset writes a line"
 
+      # Everything above reads bytes, and a bundle that throws on its first line
+      # is served as faithfully as a working one: the shell with an empty #root,
+      # HTTP 200. So the image is opened in a browser as well, through the
+      # `gate-off` container the matrix step left running. The API is refused:
+      # the subject is this bundle, not production's health. Needs no `npm ci`,
+      # only Node for the script; the Chrome is the runner's own.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Boot smoke (every public page in Chrome)
+        timeout-minutes: 5
+        run: node app/scripts/boot-smoke.mjs --base http://localhost:8081 --no-api
+
       - name: Container logs on failure
         if: failure()
         run: |

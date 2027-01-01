@@ -75,7 +75,8 @@ updates its owning doc in the same PR.
   other rules and the switches that must stay off, and carries the SITE's own
   gate (`app/origin-gate.conf.template`, the nginx twin of `api/origin_gate.py`,
   shipped `ORIGIN_GATE=off`, armed in production) with its hostname table, arm
-  and rollback blocks.
+  and rollback blocks. Beside it `infra/cloudbuild/wait_turn.py`, the queue both
+  Cloud Build deploys stand in: per service one at a time, oldest first.
 - **Measurement tools** (`tools/`) — the bench/lab family (wordbench,
   glyphbench, tracebench, glyphlab/wordlab/pairlab, humanbench, inksight,
   routeg, inkpilot) plus the LOCAL half of the own-hand capture chain
@@ -217,6 +218,7 @@ implies and the numbers that make it credible live in `.claude/guardrails.md`
 - **The perfect result, not the fast one** — fix the model, objective or rule rather than muting the alarm; measure a pre-registered A/B against the measured ink before adopting; an honest negative that redirects the work is a valid outcome (author directive, 2026-08-05).
 - **Every rejected measure names its rescue paths** — a §14 entry closing as an honest negative names how the goal could still be reached, each with a fresh pre-registration, and `docs/proposals/tintenfolger.md` §7.9 gets its row in the same PR (author directive, 2026-08-16).
 - **The author merges PRs live, and squash-merges can race your last pushes** — announce green, prefer waiting; after a race, branch from the merged main and cherry-pick, never re-push the stale branch (2026-08-16).
+- **After an `app/` merge, see the live site start** — a green deploy says nginx answers, not that the bundle runs. Once `deploy-app` is done, run `npm --prefix app run boot-smoke -- --base https://kurrentschrift.ink` from the merged main and report the result; the CI job "App image" runs the same script before the merge (`/open-pr` §4).
 - **Restarting a mandated branch after its squash-merge** needs the content-neutral merge recipe when force-push is blocked — `git add -A` during an unresolved merge once committed conflict markers (2026-08-21).
 - **Delegated agents and workflows run on Opus by default** — escalate to Fable only for genuine Weichenstellungen, drop to Sonnet for mechanical grinding; a delegate decides routine matters itself and returns scope changes, contradictions and frozen-ruler questions as findings (author directive, 2026-08-11, refined 2026-08-16). A worktree agent's `git` stays in its own worktree — the shared checkout is left on the branch it was found on.
 - **Solver measurement runs must pin BLAS threads** (`OPENBLAS_NUM_THREADS`/`OMP_NUM_THREADS`) — the chain solve is not bit-reproducible across thread environments, so comparisons hold only within one pinned setting (2026-08-16; executable form in `/verify-trace`).

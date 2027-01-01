@@ -214,6 +214,14 @@ file is commentary, never a rule of its own.
   (new behaviour, a reworked mechanism), and stop once a round yields no
   new inline comments but only carried-over suppressed items. A PR that is
   green with no open threads needs no further round.
+- **After an `app/` merge, see the live site start.** A bundle that throws
+  on its first line is served like a working one: HTTP 200 and an empty
+  `#root`, so a green deploy says that nginx answers, not that the site runs.
+  `app/scripts/boot-smoke.mjs` opens every public page in a real Chrome. The CI
+  job "App image" runs it against the built image; once `deploy-app` is done,
+  whoever follows the merge runs
+  `npm --prefix app run boot-smoke -- --base https://kurrentschrift.ink`
+  from the merged main and reports the result.
 - **No AI-development disclosure on the public site** (owner directive):
   legal/about pages carry no „KI-gestützt entwickelt" notices; strip AI
   credits inherited from anyplot templates.
@@ -395,7 +403,8 @@ updates its owning doc in the same PR.
   other rules and the switches that must stay off, and carries the SITE's own
   gate (`app/origin-gate.conf.template`, the nginx twin of `api/origin_gate.py`,
   shipped `ORIGIN_GATE=off`, armed in production) with its hostname table, arm
-  and rollback blocks.
+  and rollback blocks. Beside it `infra/cloudbuild/wait_turn.py`, the queue both
+  Cloud Build deploys stand in: per service one at a time, oldest first.
 - **Measurement tools** (`tools/`) — the bench/lab family (wordbench,
   glyphbench, tracebench, glyphlab/wordlab/pairlab, humanbench, inksight,
   routeg, inkpilot) plus the LOCAL half of the own-hand capture chain
@@ -798,7 +807,8 @@ Postgres is the `kurrentschrift` DB on anyplot's Cloud SQL instance — the
 SAME DB local dev writes. Cloudflare Access gates `/admin/*` (Google
 identity) and a Cloudflare Worker in front of the app routes `/api/*` to
 api.kurrentschrift.ink (nginx in the app container knows no `/api`). One
-Cloud Build trigger per service, deploying from `main`.
+Cloud Build trigger per service, deploying from `main`; per service one deploy
+at a time, oldest first (step `wait-turn` in both `cloudbuild.yaml` files).
 
 ---
 

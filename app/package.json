@@ -15,7 +15,8 @@
     "test": "vitest run",
     "fonts:sync": "node scripts/sync-fonts.mjs",
     "type-floor": "node scripts/type-floor.mjs",
-    "touch-targets": "node scripts/touch-targets.mjs"
+    "touch-targets": "node scripts/touch-targets.mjs",
+    "boot-smoke": "node scripts/boot-smoke.mjs"
   },
   "engines": {
     "node": ">=22.22.2"
