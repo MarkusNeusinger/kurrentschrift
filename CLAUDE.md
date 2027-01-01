@@ -75,7 +75,8 @@ updates its owning doc in the same PR.
   other rules and the switches that must stay off, and carries the SITE's own
   gate (`app/origin-gate.conf.template`, the nginx twin of `api/origin_gate.py`,
   shipped `ORIGIN_GATE=off`, armed in production) with its hostname table, arm
-  and rollback blocks.
+  and rollback blocks. Beside it `infra/cloudbuild/wait_turn.py`, the queue both
+  Cloud Build deploys stand in: per service one at a time, oldest first.
 - **Measurement tools** (`tools/`) — the bench/lab family (wordbench,
   glyphbench, tracebench, glyphlab/wordlab/pairlab, humanbench, inksight,
   routeg, inkpilot) plus the LOCAL half of the own-hand capture chain
