@@ -33,6 +33,14 @@ classifiers = [
     "Topic :: Text Processing :: Linguistic",
     "Typing :: Typed",
 ]
+# No extras in here (`uvicorn[standard]` and the like): Dependabot takes
+# `pkg[extra]` for a package of its own and finds no locked version for it. A `>=`
+# floor then gives it nothing to change, so it skips the package while its runs
+# stay green. What an extra would install is therefore listed by name (pinned by
+# tests/test_dependencies.py). Upstream:
+# https://github.com/dependabot/dependabot-core/issues/16431 — once that is fixed
+# the extras may come back. The complete list of what is behind, bot or no bot:
+# `uv tree --frozen --outdated --depth 1`.
 dependencies = [
     # Scientific stack — ductus extraction, distance transform, skeletonisation
     "numpy>=2.5.1",
@@ -41,25 +49,40 @@ dependencies = [
     "pillow>=12.3.0",
     # API
     "fastapi>=0.141.1",
-    "uvicorn[standard]>=0.52.1",
+    "uvicorn>=0.58.0",
+    # uvicorn's `standard` extra (its sixth package, python-dotenv, is below).
+    "httptools>=0.9.0",
+    "pyyaml>=6.0.5",
+    "uvloop>=0.24.0; sys_platform != 'win32' and sys_platform != 'cygwin' and platform_python_implementation != 'PyPy'",
+    "watchfiles>=1.3.0",
+    "websockets>=17.4",
     "pydantic>=2.10",
     "pydantic-settings>=2.15.0",
     "python-dotenv>=1.0.0",
     # Admin auth — Cloudflare Access JWT verification against the team JWKS.
-    "pyjwt[crypto]>=2.13.0",
-    # Database — Postgres (Cloud SQL on the anyplot instance for now)
-    "sqlalchemy[asyncio]>=2.0.52",
+    # cryptography is PyJWT's `crypto` extra: without it there is no RS256.
+    "pyjwt>=2.15.1",
+    "cryptography>=51.0.1",
+    # Database — Postgres (Cloud SQL on the anyplot instance for now).
+    # SQLAlchemy stays below 2.1 until that move is made on purpose; `ignore` in
+    # .github/dependabot.yml keeps the bot from lifting the cap. greenlet is its
+    # `asyncio` extra: the async engine does not start without it.
+    "sqlalchemy>=2.0.59,<2.1",
+    "greenlet>=3.5.6",
     "asyncpg>=0.30.0",
-    "pg8000>=1.31.0",
     "alembic>=1.19.0",
-    "cloud-sql-python-connector[asyncpg,pg8000]>=1.21.0",
+    # Only for the INSTANCE_CONNECTION_NAME fallback (core/database/connection.py
+    # over asyncpg, alembic/env.py over pg8000); production sets DATABASE_URL.
+    "cloud-sql-python-connector>=1.24.4",
+    "pg8000>=1.31.5",
     "shapely>=2.1.2",
     "httpx>=0.28.1",
     # The statistics' BigQuery reads (api/machine_reads_query.py): jobs.query
     # over REST through google-auth's AuthorizedSession, no BigQuery library and
-    # no gRPC in the image. Both arrived transitively (cloud-sql-python-connector)
-    # and are pinned here so the reader does not hang on another package's tree.
-    "google-auth>=2.53.0",
+    # no gRPC on that path. Both arrive transitively (cloud-sql-python-connector,
+    # which does bring grpcio into the image) and are pinned here so the reader
+    # does not hang on another package's tree.
+    "google-auth>=2.63.7",
     "requests>=2.34.2",
 ]
 
