@@ -860,12 +860,54 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   zurück"), und ein Lauf ohne neue Grenze schickt gar keinen Push — eine
   Voll-Ersetzung ist nie folgenlos, sie hebt die Inhaltsmarke und stempelt
   eine Format-1-Zeile auf 2.
-  **Trockenlauf ist die Vorgabe** — ohne `--apply`
-  landet das Ergebnis nur als JSON unter der lokalen Hand; `--apply` schreibt
-  es über `PUT /eigenhand/strips/{hand}/{strip}/{fassung}/pfade` in die
-  GETEILTE DB, braucht `ADMIN_TOKEN` und gehört hinter einen
-  `tools.dbsnapshot.fetch`. `--fassung` und `--box` grenzen ein; weil der
-  Schreibweg eine VOLLE Ersetzung ist, mischt **jeder** Lauf die gefolgten
+  **`--messen` ist der dritte Modus** (V21, seit #662, → Nachmessung)
+  und folgt ebenfalls NICHTS: er misst die Bahnen, die der Autor im
+  Streifen-Editor GEZEICHNET hat — die speichert der Editor mit leerem
+  `meta`, und ohne Sensoren steht der Kasten in der Ampel grau „von Hand
+  gezeichnet". Der Lauf schneidet die Tinte des Kastens wie ein Folgen
+  (Vorgabe: Beschriftungsmaske an; `--no-mask-labels` ist die einzige
+  Eingabestufe, die er annimmt, `--resample-plate`/`--register-seed` passen
+  die Dekodierung an und sind verweigert) und schreibt denselben
+  Sensor-Block nach `meta.tintenpfad`: Papier-Exkursion und AIoU mit dem
+  Code des Folgers, „Tinte ohne Bahn" auf dessen Strängen (ein Strang gilt
+  als befahren, wenn die Hälfte seiner Länge innerhalb 0,10 x-Höhen der
+  Zeichnung liegt), die Absetzer als Züge − 1 − die Absetzer der Saat;
+  Sprünge und Haken bleiben `null` (`tools/eigenhand/measure.py`). Ein
+  Kasten, an dem eine der vier bewerteten Zahlen nicht zu lesen ist, wird
+  genannt und nicht gespeichert — halb gemessen gälte er als gemessen und
+  bliebe trotzdem grau. Aus demselben Grund misst der Lauf keine Fassung, die
+  noch als Format 1 abgelegt ist: erst ein gewöhnliches `pfad --apply` (es
+  behält die Zeichnungen und stempelt Format 2), dann `--messen`. Dazu
+  `meta.measurement` (`measured_by: "messen"`, `origin: "authored"`, Datum,
+  Eingabestufen, Befahren-Regel) und `flecken_n` = die Maske, unter der die
+  Zahlen entstanden — sonst könnte „Maske geändert" eine gemessene
+  Zeichnung nie mehr grau stellen. **Züge, Registrierung und
+  Buchstabengrenzen gehen Byte für Byte zurück**, das Werkzeug prüft es vor
+  dem Senden und an der Antwort des Servers und bricht sonst ab. Nur
+  `authored`-Kästen: ein `--box`, der eine gefolgte Bahn, einen Skip oder
+  nichts nennt, wird verweigert, und bei mehreren Fassungen verlangt `--box`
+  ein `--fassung`; ein schon gemessener Kasten bleibt ohne
+  `--neu` stehen, außer seine Zahlen stammen unter einer älteren
+  Fleckenmaske. Trockenlauf legt die Liste als
+  `pfade/<Streifen>-<Fassung>.messen.json` ab; `--apply` schreibt **je
+  Kasten** über `PATCH …/pfade/{box}` mit `If-Match` (der ETag wandert von
+  Antwort zu Antwort) und deklariert das Format der ZEILE — nie die
+  Voll-Ersetzung. Eine gemessene Zeichnung, die der Autor später neu
+  speichert, verliert die Messung wieder (der Editor schreibt `meta: {}`)
+  und wird erneut gemessen.
+  **Trockenlauf ist die Vorgabe**, in allen drei Modi — ohne `--apply`
+  landet das Ergebnis nur als JSON unter der lokalen Hand (`--out` nennt EINE
+  Datei und ist darum verweigert, solange der Streifen mehrere Fassungen hat
+  und `--fassung` keine davon nennt); `--apply` schreibt in die GETEILTE DB,
+  braucht `ADMIN_TOKEN` und gehört hinter einen `tools.dbsnapshot.fetch`.
+  Der lässt `eigenhand_strips.pfade` aber aus: vor `--messen --apply` und
+  `--spans --apply` gehören darum auch `tools.eigenhand.pull --pfade` und
+  `tools.eigenhand.snapshot`, und danach noch einmal, weil die Archivkopie
+  sonst die Fassung ohne Messung und ohne Grenzen ist.
+  `--fassung` und `--box` grenzen ein. **Folgen und `--spans` schreiben die
+  ganze Liste** über `PUT /eigenhand/strips/{hand}/{strip}/{fassung}/pfade`
+  (nur `--messen` geht je Kasten, siehe oben); weil dieser
+  Schreibweg eine VOLLE Ersetzung ist, mischt **jeder** Folger-Lauf die gefolgten
   Kästen über die gespeicherten — auch der Zeilenlauf, denn der überspringt
   einen Kasten ohne Rahmen, ohne autorierte Glyphen oder mit gescheitertem
   Folger, und nur das Gefolgte zu schicken löschte deren Pfade still. Der
