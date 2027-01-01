@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import pytest
 
@@ -362,6 +362,13 @@ def test_somebody_elses_issue_of_the_same_title_is_left_alone() -> None:
     github.commits[0] = {API: FAILURE, SITE: SUCCESS}
     run(github, "--wait", "45", "--issue")
     assert len(github.issues) == 2
+
+
+def test_the_daily_crawler_alarm_keeps_to_its_own_issue_as_well() -> None:
+    text = (WORKFLOW.parent / "bot-serving-check.yml").read_text(encoding="utf-8")
+    lookups = re.findall(r"^ +num=\$\((.*)$", text, re.MULTILINE)
+    assert len(lookups) == 2, "one to raise the alarm, one to stand it down"
+    assert all(f"&creator={quote(cli.BOT, safe='')}&" in lookup for lookup in lookups), lookups
 
 
 def test_without_the_flag_nothing_is_written() -> None:
