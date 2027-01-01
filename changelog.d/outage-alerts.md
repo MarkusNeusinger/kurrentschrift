@@ -20,3 +20,7 @@
 - **The bot-serving alarm reaches somebody.** Its issue was opened without an
   assignee in a repository nobody watches, so GitHub had nobody to mail. It is now
   assigned to the owner.
+- **The browser checks wait for a slow Chrome.** On the CI runners it takes between
+  one and more than fifteen seconds to start, and the limit was fifteen, so the "App
+  image" job could fail on any pull request. It is sixty now, and a Chrome that ends
+  before it is up is reported at once with its exit code.

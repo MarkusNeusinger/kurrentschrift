@@ -4,7 +4,15 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Cdp, PageLost } from './browser.mjs';
+import { Cdp, launchChrome, PageLost } from './browser.mjs';
+
+const chrome = vi.hoisted(() => ({ exitCode: null, signalCode: null, kill: () => {} }));
+vi.mock('node:child_process', () => ({ spawn: () => chrome }));
+vi.mock('node:fs', () => ({ existsSync: () => true }));
+// `sleep` from here is no timer that vi.useFakeTimers knows; the global one is.
+vi.mock('node:timers/promises', () => ({
+  setTimeout: (ms) => new Promise((resolve) => globalThis.setTimeout(resolve, ms)),
+}));
 
 class FakeSocket extends EventTarget {
   readyState = WebSocket.OPEN;
@@ -72,5 +80,46 @@ describe('Cdp', () => {
     const outcome = expect(call).rejects.toThrow(/stopped answering \(Runtime\.evaluate/);
     await vi.advanceTimersByTimeAsync(30_000);
     await outcome;
+  });
+});
+
+describe('launchChrome', () => {
+  const size = { width: 1280, height: 900 };
+  /** The debugging port answers from this moment on. */
+  let upAfterMs;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    const started = Date.now();
+    vi.stubGlobal('fetch', async () => {
+      if (Date.now() - started < upAfterMs) throw new TypeError('fetch failed');
+      return { ok: true };
+    });
+  });
+
+  afterEach(() => {
+    chrome.exitCode = null;
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('waits for a slow start: a CI runner has taken a quarter of a minute', async () => {
+    upAfterMs = 30_000;
+    const launched = launchChrome(9922, size);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await expect(launched).resolves.toBe(chrome);
+  });
+
+  it('gives up on one that never answers', async () => {
+    upAfterMs = Infinity;
+    const outcome = expect(launchChrome(9922, size)).rejects.toThrow('within 60 s');
+    await vi.advanceTimersByTimeAsync(60_000);
+    await outcome;
+  });
+
+  it('does not wait for one that has already ended', async () => {
+    upAfterMs = Infinity;
+    chrome.exitCode = 127;
+    await expect(launchChrome(9922, size)).rejects.toThrow('exit code 127');
   });
 });
