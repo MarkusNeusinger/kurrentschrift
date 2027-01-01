@@ -8,6 +8,8 @@ an occurrence row carries, and what a run writes.
 """
 
 import json
+import urllib.request
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import numpy as np
@@ -194,6 +196,20 @@ def test_no_drafts_refuses_a_contradictory_run(monkeypatch: pytest.MonkeyPatch, 
     with pytest.raises(SystemExit) as stop:
         _run_main(monkeypatch, tmp_path, "--apply", *flags)
     assert stop.value.code == 2
+
+
+def test_every_write_names_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The edge refuses urllib's default agent before the API sees the call."""
+    agents: list[str | None] = []
+
+    def _urlopen(request: urllib.request.Request, **_: object):
+        agents.append(request.get_header("User-agent"))
+        return nullcontext(SimpleNamespace(status=200, read=lambda: b"{}"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", _urlopen)
+    harvest.apply_occurrences(b"{}", "https://api.example", "source", "token")
+    harvest.apply_drafts({("n", "e"): _occurrence()}, "https://api.example", "source", "token", set())
+    assert agents == [harvest.USER_AGENT] * 2
 
 
 # ------------------------------------------------------------- slot overrides

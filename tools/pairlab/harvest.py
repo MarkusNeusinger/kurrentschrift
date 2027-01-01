@@ -70,6 +70,9 @@ MAX_FIT_RESID_UNITS = 0.14
 # at the stroke end — not on a long s, not on a capital with a final ornament.
 # The aggregation pools all six (`core.aggregate`).
 COUPLING_KEYS = ("tail_adapt", "head_adapt", "real_depart_y", "real_arrive_y", "target_exit_y", "target_entry_y")
+# Sent on every write: Cloudflare answers urllib's default agent in front of the
+# API with a 403 (error 1010), so an unnamed harvest never reaches production.
+USER_AGENT = "kurrentschrift-pair-harvest/1.0"
 
 
 def _smooth_open(points: np.ndarray) -> np.ndarray:
@@ -275,7 +278,7 @@ def apply_occurrences(body: bytes, api: str, source_id: str, token: str) -> None
     req = urllib.request.Request(
         f"{api}/sources/{source_id}/pair-instances",
         data=body,
-        headers={"Content-Type": "application/json", "X-Admin-Token": token},
+        headers={"Content-Type": "application/json", "X-Admin-Token": token, "User-Agent": USER_AGENT},
         method="PUT",
     )
     with urllib.request.urlopen(req, timeout=60) as resp:
@@ -299,7 +302,7 @@ def apply_drafts(
         req = urllib.request.Request(
             url,
             data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json", "X-Admin-Token": token},
+            headers={"Content-Type": "application/json", "X-Admin-Token": token, "User-Agent": USER_AGENT},
             method="PUT",
         )
         try:
