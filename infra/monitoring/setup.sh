@@ -137,7 +137,6 @@ JSON
 
 SITE_CHECK="Kurrentschrift site"
 API_CHECK="Kurrentschrift API with database"
-SITE_ALERT="Kurrentschrift: the site is down"
 TEST_ALERT="Kurrentschrift test mail"
 
 answers "https://kurrentschrift.ink/index.html" '<div id="root">'
@@ -147,9 +146,13 @@ gc services enable monitoring.googleapis.com
 
 # Without an address: the one the alerts have, or a run from another account
 # would quietly take the mails along. Only a first run falls back to the account.
+# Below, every alert gets one channel, so a second one added in the console must
+# not be dropped without a word.
 if [ -z "$EMAIL" ]; then
-  channel=$(gc monitoring policies list --filter="displayName=\"$SITE_ALERT\"" --format="value(notificationChannels[0])")
-  channel=$(only_one "$SITE_ALERT" "$channel")
+  channel=$(gc monitoring policies list --filter='displayName ~ "^Kurrentschrift"' \
+    --flatten="notificationChannels[]" --format="value(notificationChannels)" | sed '/^$/d' | sort -u)
+  [ "$(wc -l <<< "$channel")" -le 1 ] ||
+    die "the alerts do not all go to one channel; name the address they should go to: bash $0 you@example.org"
   if [ -n "$channel" ]; then
     EMAIL=$(gc beta monitoring channels describe "$channel" --format="value(labels.email_address)")
   else
@@ -176,7 +179,7 @@ echo "uptime check ready: $SITE_CHECK"
 api=$(uptime_check "$API_CHECK" api.kurrentschrift.ink /health/ready '"status":"ready"')
 echo "uptime check ready: $API_CHECK"
 
-unreachable "$SITE_ALERT" "$site" \
+unreachable "Kurrentschrift: the site is down" "$site" \
   "https://kurrentschrift.ink does not answer. Logs: Cloud Run, service kurrentschrift-app. If the service looks healthy, look at Cloudflare."
 unreachable "Kurrentschrift: the API or its database is down" "$api" \
   "https://api.kurrentschrift.ink/health/ready does not answer with ready. If https://api.kurrentschrift.ink/health still answers, the API runs and the database is what is missing. Logs: Cloud Run, service kurrentschrift-api."

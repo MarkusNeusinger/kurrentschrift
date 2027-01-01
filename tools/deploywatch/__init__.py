@@ -132,7 +132,9 @@ def judge(name: str, commits: Iterable[Commit]) -> Verdict:
             # `[skip ci]`. One without was not looked at or not yet, and a docs
             # merge on top does not bring it live.
             return Verdict(service, State.NOT_STARTED, commit)
-        if check.status != "completed":
+        # GitHub ends a check that nobody finished by itself, as `stale` after 14
+        # days. That says no more about the build than the silence before it.
+        if check.status != "completed" or check.conclusion == "stale":
             return Verdict(service, State.RUNNING, commit, check)
         if check.conclusion == "success":
             return Verdict(service, State.LIVE, commit, check)
@@ -175,7 +177,7 @@ What to do:
 
 1. Open the build's log and find the step that failed. Traffic moves in the step `promote`: if the build stopped before it, visitors still get the previous version.
 2. If the failure was a passing one, press **Retry** in the build, but only while no newer build of the same service has deployed or is waiting: a retry puts the code of its own commit live. Otherwise fix it in a new pull request.
-3. If there is no build at all, look at the commit's message first: `[skip ci]` or `[ci skip]` anywhere in it starts none, and a quoted one counts. Otherwise look at the triggers in Cloud Build (region europe-west4) and at the connection between GitHub and Google Cloud. What the commit changed most likely goes live with the next merge that builds the same service; Google documents **Run** on the trigger as the way to build it sooner. If the commit does not touch the service, nothing is missing there, and this issue waits for that service's next build.
+3. If there is no build at all, look at the commit's message first: `[skip ci]` or `[ci skip]` anywhere in it starts none, and a quoted one counts. Otherwise look at the triggers in Cloud Build (region europe-west4) and at the connection between GitHub and Google Cloud. What the commit changed most likely goes live with the next merge that builds the same service; Google documents **Run** on the trigger as the way to build it sooner. If the commit does not touch the service and the last build before it succeeded, nothing is missing there, and this issue waits for that service's next build.
 4. If a build is still not finished, open it. If Cloud Build shows it as successful, the code is live and only the report to GitHub got lost. Leave this issue open then: the next build of that service closes it, and if you close it by hand, the next check opens a new one.
 
 The next push to main checks again, and so does a run every morning. Either closes this issue once both services are deployed. After a retry, [start the check by hand]({run_url.partition("/actions/runs/")[0]}/actions/workflows/deploy-watch.yml).

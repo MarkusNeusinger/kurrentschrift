@@ -255,7 +255,13 @@ def test_a_first_run_without_an_address_mails_the_account(tmp_path: Path) -> Non
 def test_a_later_run_without_an_address_leaves_the_mails_where_they_go(tmp_path: Path) -> None:
     done = _run(tmp_path, found="there-already\n", account="account@example.org", address="first@example.org")
     assert done.returncode == 0, done.output
-    assert done.made("channels", "describe", "there-already")
+    # The stand-in answers whatever it is asked, so the questions are held here: all alerts, and their channels.
+    asked = next(call for call in done.made("policies", "list") if "--flatten=notificationChannels[]" in call)
+    assert _flag(asked, "--format") == "value(notificationChannels)"
+    prefix = re.fullmatch(r'displayName ~ "\^(.+)"', _flag(asked, "--filter"))[1]
+    assert all(policy["displayName"].startswith(prefix) for policy in done.policies)
+    (asked,) = done.made("channels", "describe", "there-already")
+    assert _flag(asked, "--format") == "value(labels.email_address)"
     (lookup,) = done.made("channels", "list")
     assert _flag(lookup, "--filter") == 'labels.email_address="first@example.org"'
     assert "account@example.org" not in done.output
@@ -264,6 +270,14 @@ def test_a_later_run_without_an_address_leaves_the_mails_where_they_go(tmp_path:
     moved = _run(tmp_path / "moved", "new@example.org", found="there-already\n", address="first@example.org")
     (lookup,) = moved.made("channels", "list")
     assert _flag(lookup, "--filter") == 'labels.email_address="new@example.org"'
+
+
+@runs_the_script
+def test_a_later_run_does_not_drop_a_channel_that_was_added_by_hand(tmp_path: Path) -> None:
+    done = _run(tmp_path, found="one\n\ntwo\none\n", account="account@example.org", address="first@example.org")
+    assert done.returncode != 0
+    assert "name the address" in done.output
+    assert [call for call in done.calls if {"create", "update", "delete"} & set(call)] == []
 
 
 @runs_the_script

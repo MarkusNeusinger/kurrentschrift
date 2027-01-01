@@ -15,7 +15,7 @@
 | The site does not answer | uptime check on `https://kurrentschrift.ink/index.html` | 10 to 15 minutes |
 | The API is down, or its database is | uptime check on `https://api.kurrentschrift.ink/health/ready` | 10 to 15 minutes |
 | Pages load, but requests fail with a 5xx | alert on Cloud Run's request count: more than six errors of one service in ten minutes | a few minutes |
-| A merge did not reach production | `.github/workflows/deploy-watch.yml`, which opens an issue assigned to the owner | when the build ends; after 45 minutes if none starts, after 110 if it never ends |
+| A merge did not reach production | `.github/workflows/deploy-watch.yml`, which opens an issue assigned to the owner | when the builds of both services are over; after 45 minutes if one never starts, after 110 if one never ends |
 | Crawlers get a broken page | `.github/workflows/bot-serving-check.yml`, the same way | once a day |
 
 The first three are set up by `setup.sh` and send a second mail when it is over.

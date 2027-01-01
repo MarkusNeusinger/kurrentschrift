@@ -143,6 +143,8 @@ def run(github: GitHub, *flags: str) -> int:
         ([{API: FAILURE}], dw.State.FAILED),
         ([{API: RUNNING}, {API: FAILURE}], dw.State.RUNNING),
         ([{API: ("queued", None)}], dw.State.RUNNING),
+        # Two weeks without a report, after which GitHub closes the check by itself.
+        ([{API: ("completed", "stale")}], dw.State.RUNNING),
         # Every way a build ends without deploying, and a word GitHub may add later.
         ([{API: ("completed", "cancelled")}], dw.State.FAILED),
         ([{API: ("completed", "timed_out")}], dw.State.FAILED),
@@ -456,6 +458,8 @@ def test_the_workflow_runs_the_tool_after_every_push_to_main() -> None:
     assert "SHA: ${{ inputs.sha || 'main' }}" in text
     # A run started from another branch does nothing, so it must not cancel the one that does.
     assert "  group: deploy-watch-${{ github.ref }}\n" in text
+    # Nor must one that looks back from an older commit.
+    assert "  cancel-in-progress: ${{ (inputs.sha || 'main') == 'main' }}\n" in text
 
 
 def test_the_workflow_also_looks_once_a_day() -> None:

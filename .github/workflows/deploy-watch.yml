@@ -49,10 +49,11 @@ on:
 # The newest push takes over. It finds the builds of the pushes before it as
 # well, and two runs must not both open the issue. The branch is in the group
 # because a run started from another one does nothing (see `if:` below) and must
-# not end main's watch on the way.
+# not end main's watch on the way. Nor must a look back from an older commit,
+# which sees nothing of main's newest builds: it waits for its turn.
 concurrency:
   group: deploy-watch-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ (inputs.sha || 'main') == 'main' }}
 
 permissions:
   contents: read
