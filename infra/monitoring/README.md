@@ -1,8 +1,9 @@
 # Monitoring — how an outage or a failed deploy reaches the owner
 
-> **Status (2026-12-25): written, not set up yet.** `setup.sh` was rehearsed
-> with the real `gcloud` against a stand-in for the Monitoring API. The alerts
-> exist in Google Cloud only once the owner has run it.
+> **Status (2027-01-01): set up, and both mail paths tried out.** The owner ran
+> `setup.sh`. Google's probes reach the site and the API through Cloudflare and get
+> a 200. The test mail was there within six minutes of the run, the mail about a
+> failed deploy within four minutes of starting the trial below.
 >
 > English, like the other READMEs outside `docs/`
 > (`docs/reference/sprachregelung.md` §1).
@@ -73,10 +74,12 @@ The two GitHub alarms need no setup, but one test, because the mail depends on t
 account's own settings. Start
 [Deploy Watch](https://github.com/MarkusNeusinger/kurrentschrift/actions/workflows/deploy-watch.yml)
 by hand with `56c0860`, a deploy that failed on 2026-12-10. It opens the issue, and
-the mail should follow within minutes. A second run with `main` closes it. No mail?
-In the [notification settings](https://github.com/settings/notifications), "Email"
-has to be on under "Participating, @mentions and custom", and the repository must
-not be set to "Ignore" in its Watch menu.
+the mail should follow within minutes. Nothing is broken then, so leave the steps in
+that issue alone: a retry of the old build would put the code of that day live. A
+second run with `main` closes the issue. No mail? In the
+[notification settings](https://github.com/settings/notifications), "Email" has to be
+on under "Participating, @mentions and custom", and the repository must not be set to
+"Ignore" in its Watch menu.
 
 ## When a mail comes
 
