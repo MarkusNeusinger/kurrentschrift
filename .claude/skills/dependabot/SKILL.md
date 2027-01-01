@@ -68,7 +68,12 @@ asynchronously — a fresh `UNKNOWN` means "ask again in a few seconds", not
   plugins, a runtime dependency) → "App image (build + origin-gate smoke)" must
   be green as well: its boot smoke is the only check that starts the built site
   in a browser. After the merge and the deploy, run it against the live site
-  (`/open-pr` §4), once for the whole batch.
+  (`/open-pr` §4), before the next one is merged.
+- **Several of them change `app/` or the same lock file** (`uv.lock`,
+  `app/package-lock.json`) → recommend them one at a time: merge one, wait
+  until its deploy is green, then the next. Each was tested without the other,
+  and after two at once nothing says which bump broke the site. When the first
+  merge puts the next one in conflict, Dependabot rebases it by itself.
 
 ## 3 · The two quirks that cost real time
 
