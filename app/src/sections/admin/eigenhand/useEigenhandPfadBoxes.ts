@@ -4,13 +4,15 @@
 // Lifted out of `NachfahrListe` when the gallery needed the same answer: since
 // the free-standing „Maske geändert" chip gave way to the Ampel, a crop tile
 // said nothing at all about the box it shows, and §7.2 wants the verdict on
-// both surfaces. Two callers, one reader — the alternative was a second fetch
-// with its own reset rules, which is how two surfaces start disagreeing about
-// the same box.
+// both surfaces. The Tintentreue distribution (`TintentreuePanel`) is the third
+// caller. Three callers, one reader — the alternative was a fetch each with its
+// own reset rules, which is how two surfaces start disagreeing about the same
+// box.
 //
-// The two callers are mutually exclusive (`?ansicht=liste` shows one, `galerie`
-// the other), so `enabled` keeps the surface that is NOT on screen from paying
-// for a read nothing consumes.
+// Inside the streifen view the list and the gallery are mutually exclusive
+// (`?ansicht=liste` shows one, `galerie` the other), so `enabled` keeps the
+// surface that is NOT on screen from paying for a read nothing consumes. The
+// panel mounts only under `?reiter=statistik` and always reads.
 
 import { useEffect, useState } from 'react';
 
