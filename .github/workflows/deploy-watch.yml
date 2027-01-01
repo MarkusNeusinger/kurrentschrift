@@ -11,6 +11,12 @@
 # deployed. What counts as failed, and why a service's state is judged rather
 # than one commit's build, is written down in tools/deploywatch.
 #
+# It also runs once a day. A merge whose message carries `[skip ci]` starts
+# neither a build nor this run, and a squash merge here takes the whole
+# description of its pull request as the message, so the release notes that
+# Dependabot quotes are enough. The daily run also closes the issue when a late
+# build has healed it meanwhile.
+#
 # The issue is what sends the mail. It is assigned to the owner and names them,
 # because GitHub notifies those an issue involves and the watchers of the
 # repository, and this one has no watchers. The run goes red as well, but whether
@@ -29,8 +35,10 @@ name: Deploy Watch
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "23 5 * * *" # daily 05:23 UTC
   # After a build was retried by hand: nothing is pushed then, and the open
-  # issue would wait for the next merge. Also the way to see that the mail
+  # issue would wait for the next morning. Also the way to see that the mail
   # arrives, by looking back from a deploy that did fail.
   workflow_dispatch:
     inputs:
@@ -59,7 +67,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # The wait below plus the setup, so the run always gets to say what it saw.
-    timeout-minutes: 75
+    timeout-minutes: 125
     steps:
       - name: Check out the repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,12 +80,13 @@ jobs:
       - name: Set up Python
         run: uv python install
 
-      # A build takes three minutes, but one that queues behind another may take
-      # much longer. The wait must outlast the `timeout` of both cloudbuild.yaml
-      # files, or a build that is merely late reads as a failed one. Standard
-      # library only, so nothing is synced.
+      # A build takes three minutes, but one that starts late or queues behind
+      # another may take much longer. The wait must outlast the 45 minutes a build
+      # may start late plus the `timeout` of either cloudbuild.yaml, or a build
+      # that is merely late reads as a failed one. Standard library only, so
+      # nothing is synced.
       - name: Wait for the deploys and keep the alarm issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SHA: ${{ inputs.sha || 'main' }}
-        run: uv run --no-project python -m tools.deploywatch --sha "$SHA" --wait 65 --issue
+        run: uv run --no-project python -m tools.deploywatch --sha "$SHA" --wait 110 --issue

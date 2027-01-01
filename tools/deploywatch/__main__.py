@@ -2,7 +2,7 @@
 
     uv run --no-project python -m tools.deploywatch                       # look once, print, change nothing
     uv run --no-project python -m tools.deploywatch --sha 56c0860         # the same, as of an older commit
-    uv run --no-project python -m tools.deploywatch --wait 65 --issue     # what deploy-watch.yml runs
+    uv run --no-project python -m tools.deploywatch --wait 110 --issue    # what deploy-watch.yml runs
 
 `--wait` gives running builds that many minutes to finish. `--issue` opens the
 alarm issue, comments on it or closes it, so only the workflow passes it. Exit
@@ -48,12 +48,17 @@ DEFAULT_REPO = "MarkusNeusinger/kurrentschrift"
 # checks are fetched one by one and only as far as the first build.
 WINDOW = 100
 
-# The check run of a build appears five seconds after the push. Ten minutes
-# without one is a trigger that is off or a connection that is broken.
-START_GRACE_S = 10 * 60
+# The check run of a build appears five seconds after the push, and no build here
+# has started more than about two minutes late so far. Cloud Build can be much
+# later: on 2026-10-14 it started three builds of the sibling repo anyplot 27 to
+# 34 minutes after their push. Later than this is a trigger that is off or a
+# connection that is broken.
+START_GRACE_S = 45 * 60
 POLL_S = 30
 
-# An alarm must not die of one bad answer, so writing the issue is repeated too.
+# An alarm must not die of one bad answer: neither of one that comes when the
+# wait is over, nor of one while the issue is written.
+OVERTIME_S = 5 * 60
 ISSUE_TRIES = 5
 
 # Who opens the issue when the workflow does. The repository is public and
@@ -128,9 +133,10 @@ def watch(
             views = itertools.tee(main_branch.commits(), len(SERVICES))
             verdicts = [judge(name, view) for name, view in zip(SERVICES, views, strict=True)]
         except GitHubError as exc:
-            # One failed call among dozens is no reason to give up a watch;
-            # not getting through until the end is, and says so by itself.
-            if elapsed >= wait_s:
+            # One failed call among dozens is no reason to give up a watch, not
+            # even the last one: a failed build may have been in sight all along.
+            # Not getting through any more is, and says so by itself.
+            if not wait_s or elapsed >= wait_s + OVERTIME_S:
                 raise
             print(f"asking again in {POLL_S} s: {exc}", file=sys.stderr, flush=True)
         else:
@@ -170,9 +176,11 @@ def raise_alarm(api: Api, repo: str, failed: Sequence[Verdict], *, owner: str, r
         return f"opened issue #{created['number']}"
     number = issue["number"]
     known = "\n".join([issue.get("body") or "", *_own_comments(api, repo, number)])
-    # Every push until the fix finds the same failed build again. It turns the
-    # run red each time, but the issue hears of a build once.
-    if all((v.check.url if v.check else v.commit.sha[:7]) in known for v in failed):
+    # Every run until the fix finds the same failed build again. It is red each
+    # time, but the issue hears of it once. By the whole line and not by the
+    # build's address: a build that Cloud Build refuses has no id, and all of
+    # those share one address.
+    if all(describe(v) in known for v in failed):
         return f"issue #{number} already names it"
     api(f"repos/{repo}/issues/{number}/comments", method="POST", body={"body": text})
     return f"commented on issue #{number}"
@@ -234,6 +242,8 @@ def main(
                 print(
                     keep_trying(lambda: raise_alarm(api, args.repo, failed, owner=owner, run_url=run_url), sleep=sleep)
                 )
+            elif args.sha != "main":
+                print("looked back from an older commit, so an open issue stays open")
             elif all(v.commit for v in verdicts):
                 print(keep_trying(lambda: clear_alarm(api, args.repo, run_url=run_url), sleep=sleep))
             else:

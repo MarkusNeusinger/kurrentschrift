@@ -53,6 +53,8 @@ done
 case "$*" in
   *"channels create"*) echo "projects/kurrentschrift/notificationChannels/1" ;;
   *"uptime create"*) echo "made-$$" ;;
+  *"channels describe"*) cat "$here/address" ;;
+  *"get-value account"*) cat "$here/account" ;;
 esac
 """
 
@@ -74,8 +76,18 @@ class Outcome:
         return [c for c in self.calls if any(tuple(c[i : i + len(words)]) == words for i in range(len(c)))]
 
 
-def _run(tmp_path: Path, *arguments: str, found: str = "", ready: str = '{"status":"ready"}') -> Outcome:
-    """The script with `gcloud` and `curl` replaced; `found` is what every lookup prints."""
+def _run(
+    tmp_path: Path,
+    *arguments: str,
+    found: str = "",
+    ready: str = '{"status":"ready"}',
+    account: str = "",
+    address: str = "",
+) -> Outcome:
+    """The script with `gcloud` and `curl` replaced.
+
+    `found` is what every lookup prints, `account` who is logged in, `address` what the alerts' channel mails to.
+    """
     folder = tmp_path / "bin"
     folder.mkdir()
     for name, source in (("gcloud", GCLOUD_STAND_IN), ("curl", CURL_STAND_IN)):
@@ -83,6 +95,8 @@ def _run(tmp_path: Path, *arguments: str, found: str = "", ready: str = '{"statu
         (folder / name).chmod(0o755)
     (folder / "found").write_text(found, encoding="utf-8")
     (folder / "ready").write_text(ready, encoding="utf-8")
+    (folder / "account").write_text(account, encoding="utf-8")
+    (folder / "address").write_text(address, encoding="utf-8")
     (folder / "index.html").write_text((ROOT / "app" / "index.html").read_text(encoding="utf-8"), encoding="utf-8")
     done = subprocess.run(
         ["bash", str(SCRIPT), *arguments],
@@ -222,8 +236,39 @@ def test_the_test_mail_is_added_by_the_flag_and_removed_without_it(tmp_path: Pat
 
 
 @runs_the_script
-@pytest.mark.parametrize("arguments", [[], ["nonsense"], ["me@example.org", "you@example.org"]])
+@pytest.mark.parametrize("arguments", [["nonsense"], [""], ["me@example.org", "you@example.org"]])
 def test_without_one_address_nothing_happens(tmp_path: Path, arguments: list[str]) -> None:
     done = _run(tmp_path, *arguments)
     assert done.returncode != 0
-    assert [call for call in done.calls if call[0] != "config"] == []
+    assert done.calls == []
+
+
+@runs_the_script
+def test_a_first_run_without_an_address_mails_the_account(tmp_path: Path) -> None:
+    done = _run(tmp_path, account="account@example.org")
+    assert done.returncode == 0, done.output
+    (channel,) = done.made("channels", "create")
+    assert _flag(channel, "--channel-labels") == "email_address=account@example.org"
+
+
+@runs_the_script
+def test_a_later_run_without_an_address_leaves_the_mails_where_they_go(tmp_path: Path) -> None:
+    done = _run(tmp_path, found="there-already\n", account="account@example.org", address="first@example.org")
+    assert done.returncode == 0, done.output
+    assert done.made("channels", "describe", "there-already")
+    (lookup,) = done.made("channels", "list")
+    assert _flag(lookup, "--filter") == 'labels.email_address="first@example.org"'
+    assert "account@example.org" not in done.output
+    # An address on the command line still wins.
+    (tmp_path / "moved").mkdir()
+    moved = _run(tmp_path / "moved", "new@example.org", found="there-already\n", address="first@example.org")
+    (lookup,) = moved.made("channels", "list")
+    assert _flag(lookup, "--filter") == 'labels.email_address="new@example.org"'
+
+
+@runs_the_script
+def test_without_a_login_nothing_is_made(tmp_path: Path) -> None:
+    done = _run(tmp_path)
+    assert done.returncode != 0
+    assert "no e-mail address" in done.output
+    assert [call for call in done.calls if {"create", "update", "delete"} & set(call)] == []

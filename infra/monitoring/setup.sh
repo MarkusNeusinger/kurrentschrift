@@ -6,10 +6,11 @@
 #   bash infra/monitoring/setup.sh --test-mail [E-MAIL]  the same, plus an alert that fires at once
 #
 # Run by the owner in Cloud Shell, where `gcloud` is logged in. Without an
-# address the mails go to the account that runs it: the repository is public, so
-# no address is written down here. Running it again is safe. Everything is found
-# by its display name and overwritten with what this file says, so change a
-# threshold here and not in the console.
+# address the first run sends the mails to the account that runs it, and a later
+# one leaves them where they go: the repository is public, so no address is
+# written down here. Running it again is safe. Everything else is found by its
+# display name and overwritten with what this file says, so change a threshold
+# here and not in the console.
 set -euo pipefail
 # Without it a failure inside `$(…)` would go unnoticed: Bash switches `-e` off
 # in there.
@@ -35,8 +36,12 @@ if [ "${1:-}" = "--test-mail" ]; then
   shift
 fi
 [ $# -le 1 ] || die "one e-mail address at most"
-EMAIL="${1:-$(gcloud config get-value account 2>/dev/null)}"
-[[ "$EMAIL" == ?*@?*.?* ]] || die "'$EMAIL' is no e-mail address: bash $0 you@example.org"
+EMAIL="${1:-}"
+
+an_address() {
+  [[ "$EMAIL" == ?*@?*.?* ]] || die "'$EMAIL' is no e-mail address: bash $0 you@example.org"
+}
+[ $# -eq 0 ] || an_address
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -68,6 +73,8 @@ uptime_check() {
   found=$(gc monitoring uptime list-configs --filter="displayName=\"$name\"" --format="value(name.basename())")
   found=$(only_one "$name" "$found")
   if [ -n "$found" ]; then
+    # For a check that sends a header one day: this command (594) writes the
+    # whole check anew and loses a header whose value did not change.
     gc monitoring uptime update "$found" --path="$path" --validate-ssl=true --set-status-codes=200 \
       --matcher-type=contains-string --matcher-content="$text" \
       --period="$PERIOD" --timeout="$TIMEOUT" --set-regions="$REGIONS" >&2
@@ -130,13 +137,27 @@ JSON
 
 SITE_CHECK="Kurrentschrift site"
 API_CHECK="Kurrentschrift API with database"
+SITE_ALERT="Kurrentschrift: the site is down"
 TEST_ALERT="Kurrentschrift test mail"
 
-echo "project $PROJECT, mails to $EMAIL"
 answers "https://kurrentschrift.ink/index.html" '<div id="root">'
 answers "https://api.kurrentschrift.ink/health/ready" '"status":"ready"'
 
 gc services enable monitoring.googleapis.com
+
+# Without an address: the one the alerts have, or a run from another account
+# would quietly take the mails along. Only a first run falls back to the account.
+if [ -z "$EMAIL" ]; then
+  channel=$(gc monitoring policies list --filter="displayName=\"$SITE_ALERT\"" --format="value(notificationChannels[0])")
+  channel=$(only_one "$SITE_ALERT" "$channel")
+  if [ -n "$channel" ]; then
+    EMAIL=$(gc beta monitoring channels describe "$channel" --format="value(labels.email_address)")
+  else
+    EMAIL=$(gcloud config get-value account 2>/dev/null)
+  fi
+  an_address
+fi
+echo "project $PROJECT, mails to $EMAIL"
 
 channel=$(gc beta monitoring channels list --type=email --filter="labels.email_address=\"$EMAIL\"" --format="value(name)")
 channel=$(only_one "$EMAIL" "$channel")
@@ -155,7 +176,7 @@ echo "uptime check ready: $SITE_CHECK"
 api=$(uptime_check "$API_CHECK" api.kurrentschrift.ink /health/ready '"status":"ready"')
 echo "uptime check ready: $API_CHECK"
 
-unreachable "Kurrentschrift: the site is down" "$site" \
+unreachable "$SITE_ALERT" "$site" \
   "https://kurrentschrift.ink does not answer. Logs: Cloud Run, service kurrentschrift-app. If the service looks healthy, look at Cloudflare."
 unreachable "Kurrentschrift: the API or its database is down" "$api" \
   "https://api.kurrentschrift.ink/health/ready does not answer with ready. If https://api.kurrentschrift.ink/health still answers, the API runs and the database is what is missing. Logs: Cloud Run, service kurrentschrift-api."

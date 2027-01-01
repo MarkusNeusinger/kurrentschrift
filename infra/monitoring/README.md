@@ -15,11 +15,17 @@
 | The site does not answer | uptime check on `https://kurrentschrift.ink/index.html` | 10 to 15 minutes |
 | The API is down, or its database is | uptime check on `https://api.kurrentschrift.ink/health/ready` | 10 to 15 minutes |
 | Pages load, but requests fail with a 5xx | alert on Cloud Run's request count: more than six errors of one service in ten minutes | a few minutes |
-| A merge did not reach production | `.github/workflows/deploy-watch.yml`, which opens an issue assigned to the owner | when the build ends |
+| A merge did not reach production | `.github/workflows/deploy-watch.yml`, which opens an issue assigned to the owner | when the build ends; after 45 minutes if none starts, after 110 if it never ends |
 | Crawlers get a broken page | `.github/workflows/bot-serving-check.yml`, the same way | once a day |
 
 The first three are set up by `setup.sh` and send a second mail when it is over.
 The two issues close themselves.
+
+Deploy Watch runs after every push to main and every morning. The morning run is
+for a merge whose message carries `[skip ci]`: that starts neither a build nor a
+workflow, and since a pull request's description becomes the message here, quoted
+release notes are enough. As long as a deploy is missing, that run is red each
+morning; the issue hears of each build once.
 
 Both uptime checks go through Cloudflare like a visitor, so they also see a
 broken edge or an origin gate that refuses everybody. They ask from three
@@ -40,8 +46,9 @@ git clone --depth 1 https://github.com/MarkusNeusinger/kurrentschrift.git
 bash kurrentschrift/infra/monitoring/setup.sh --test-mail
 ```
 
-The mails go to the account that runs the script; another address can be given as
-the last argument. `--test-mail` adds an alert that fires at once, because Google
+The mails go to the account that runs the script first. Another address can be given
+as the last argument, then or later; a run without one leaves the mails where they
+go. `--test-mail` adds an alert that fires at once, because Google
 has no other way to try a mail address out. When the mail has arrived (from
 `alerting-noreply@google.com`), run the script again without the flag, which
 removes the test alert:

@@ -805,7 +805,8 @@ Drei Wege, alle enden in einer E-Mail an den Autor:
   wartet nach jedem Push auf `main` die beiden Cloud-Build-Läufe ab und führt
   EIN Issue, dem Autor zugewiesen
   ([`werkzeuge.md`](werkzeuge.md#benches-und-generator-verweise),
-  `tools/deploywatch`).
+  `tools/deploywatch`). Derselbe Lauf kommt jeden Morgen noch einmal, weil ein
+  Merge mit `[skip ci]` in der Nachricht weder Build noch Workflow startet.
 - **Crawler bekommen eine kaputte Seite:** täglich `bot-serving-check.yml`, mit
   demselben Issue-Muster.
 
