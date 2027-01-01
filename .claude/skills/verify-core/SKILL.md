@@ -24,9 +24,14 @@ Expected: all pass (a handful of tool-fixture tests skip when the
 local-only bench fixtures are absent — normal). The full suite takes
 several minutes in a cloud container, longer than the Bash tool's
 default 120 s timeout: run it with `run_in_background: true` or a
-`timeout` of 600000. The fixtures in `tests/conftest.py` are synthetic
-(an 800×800 chart with a vertical bar) — no real data, DB, or network
-is touched, so pytest is always safe to run.
+`timeout` of 600000. pytest is safe to run in any checkout, also beside a
+production `.env` or with the live admin token exported:
+`tests/production_guard.py` blanks what names the shared database or the
+live API and refuses every connection the test process opens. A child
+process has the blanked variables only, so never start a tool with a
+hard-coded live address from a test. A test that fails with „no test
+opens a connection" needs a fake client or the `api` fixture, never an
+exception in the guard.
 
 Lint + format — the same checks CI gates (CI syncs
 `--extra dev --extra test --frozen` first and then calls ruff
