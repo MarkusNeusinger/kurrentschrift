@@ -11,8 +11,9 @@
 // call — the panels below are one prop apart from being reordered.
 //
 // The distribution fires its own read rather than riding the Bestand: the box
-// read walks every stored path of the hand, and only this view (and the
-// Nachfahr-Liste, which reads it for itself) asks that question.
+// read walks every stored path of the hand, and of the four Unteransichten only
+// this one and streifen (the Nachfahr-Liste and the gallery, each for itself)
+// ask that question.
 //
 // The nib figure IS shown, and it arrives on the Bestand payload the
 // shell already reads: `nib_median` is the server's own `hand_nib_median` over

@@ -30,18 +30,18 @@ const STUFE_COLOR: Record<EigenhandTintentreueStufe, 'success' | 'warning' | 'er
 /** One STEP as a chip, without a box behind it — the statistik view counts
  * steps and has no single verdict to hand over, and a second colour table
  * there is exactly the drift this file exists to prevent. */
-export function StufeChip({ stufe }: { stufe: EigenhandTintentreueStufe }) {
+export function StepChip({ step }: { step: EigenhandTintentreueStufe }) {
   return (
     <Chip
       size="small"
-      color={STUFE_COLOR[stufe]}
-      variant={stufe === 'nicht beurteilt' ? 'outlined' : 'filled'}
-      label={stufe}
+      color={STUFE_COLOR[step]}
+      variant={step === 'nicht beurteilt' ? 'outlined' : 'filled'}
+      label={step}
       sx={{ flexShrink: 0 }}
     />
   );
 }
 
 export function AmpelChip({ urteil }: { urteil: EigenhandTintentreue }) {
-  return <StufeChip stufe={urteil.stufe} />;
+  return <StepChip step={urteil.stufe} />;
 }

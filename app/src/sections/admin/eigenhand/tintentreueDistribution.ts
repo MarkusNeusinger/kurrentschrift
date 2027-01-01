@@ -39,7 +39,7 @@ import { writeListState } from '@/sections/admin/shell/listState';
 /** The four states in the order the view lists them: the three measured steps
  * best first, then the grey state — which is the ABSENCE of a measurement and
  * therefore last rather than „below red". */
-export const VERTEILUNG_STUFEN: readonly EigenhandTintentreueStufe[] = [
+export const DISTRIBUTION_STEPS: readonly EigenhandTintentreueStufe[] = [
   'folgt',
   'folgt teils',
   'folgt nicht',
@@ -47,10 +47,10 @@ export const VERTEILUNG_STUFEN: readonly EigenhandTintentreueStufe[] = [
 ];
 
 /** A way into the Nachfahr-Liste that selects EXACTLY the counted boxes. */
-export type ListenLink = { filter: BoxFilter } | { status: BoxStatus };
+export type ListLink = { filter: BoxFilter } | { status: BoxStatus };
 
 /** One counted group — a step, or one reason inside a step. */
-export type Gruppe = {
+export type Group = {
   /** The server's own words: the step, the grey reason or the naming sensor. */
   name: string;
   count: number;
@@ -60,47 +60,48 @@ export type Gruppe = {
    * list's „von Hand" chip, which reads the origin and never the verdict. */
   drawn: number;
   /** Set only where an existing list axis selects this very set of boxes. */
-  link: ListenLink | null;
+  link: ListLink | null;
 };
 
-export type Grund = Gruppe & {
+export type Reason = Group & {
   /** Whether this reason IS „a drawing nothing has measured yet". The server's
    * sentence for it names only the origin, which a measured drawing one step
    * up shares, so the view adds „(ungemessen)" like the list's counter does. */
   unmeasuredDrawings: boolean;
 };
 
-export type StufenZeile = Gruppe & {
-  stufe: EigenhandTintentreueStufe;
+export type StepRow = Group & {
+  step: EigenhandTintentreueStufe;
   /** For a measured step, the sensors that named it; for the grey state, its
    * reasons. Most frequent first, ties in the order they were first met. */
-  gruende: Grund[];
+  reasons: Reason[];
 };
 
-export type FassungsZeile = {
+/** `strip` and `fassung` are the wire's own address of a Fassung. */
+export type FassungRow = {
   strip: string;
   fassung: string;
-  kaesten: number;
-  stufen: Record<EigenhandTintentreueStufe, number>;
+  boxes: number;
+  steps: Record<EigenhandTintentreueStufe, number>;
 };
 
-export type TintentreueVerteilung = {
-  kaesten: number;
+export type TintentreueDistribution = {
+  boxes: number;
   fassungen: number;
   /** Boxes a sensor verdict stands on — the three steps together. */
-  gemessen: number;
-  stufen: StufenZeile[];
-  proFassung: FassungsZeile[];
+  judged: number;
+  steps: StepRow[];
+  perFassung: FassungRow[];
   /** Whether ANY counted box was graded under borrowed thresholds; `null` with
    * no box at all, because an empty hand has no thresholds to speak of. */
-  vorlaeufig: boolean | null;
+  provisional: boolean | null;
   /** Every threshold date the counted boxes carry. One per hand today (the
    * bounds live in code per hand); more than one would mean the read spans a
    * calibration, and the view says so rather than printing one of them. */
-  schwellenStaende: string[];
+  thresholdDates: string[];
 };
 
-const emptyStufen = (): Record<EigenhandTintentreueStufe, number> => ({
+const emptySteps = (): Record<EigenhandTintentreueStufe, number> => ({
   folgt: 0,
   'folgt teils': 0,
   'folgt nicht': 0,
@@ -109,12 +110,12 @@ const emptyStufen = (): Record<EigenhandTintentreueStufe, number> => ({
 
 // The candidate axes a link may use, specific before general: a chip names one
 // next step, a status only a broad half of the list.
-const CANDIDATES: readonly ListenLink[] = [
+const CANDIDATES: readonly ListLink[] = [
   ...BOX_FILTERS.map((filter) => ({ filter })),
   ...BOX_STATUSES.slice(1).map((status) => ({ status })),
 ];
 
-const selects = (row: StripBoxRow, link: ListenLink): boolean =>
+const selects = (row: StripBoxRow, link: ListLink): boolean =>
   'filter' in link
     ? matchesStripBoxFilters(row, [link.filter], null, '')
     : matchesStripBoxFilters(row, [], link.status, '');
@@ -131,7 +132,7 @@ const selects = (row: StripBoxRow, link: ListenLink): boolean =>
  * somewhere else. Equality of the two sets is the only promise a link here can
  * keep, so it is the one it makes.
  */
-export function exactLink(rows: readonly StripBoxRow[], keys: readonly string[]): ListenLink | null {
+export function exactLink(rows: readonly StripBoxRow[], keys: readonly string[]): ListLink | null {
   if (keys.length === 0) return null;
   const wanted = new Set(keys);
   for (const link of CANDIDATES) {
@@ -147,7 +148,7 @@ export function exactLink(rows: readonly StripBoxRow[], keys: readonly string[])
  * `writeListState`, so the link carries exactly the words the list reads back
  * and no parameter of its own.
  */
-export function listenLinkUrl(link: ListenLink): string {
+export function listLinkUrl(link: ListLink): string {
   const base = eigenhandUrl('streifen');
   const [path, query = ''] = base.split('?');
   const next = writeListState(
@@ -175,7 +176,7 @@ function groupBy(
 
 /** One group counted. `all` is every row of the hand, because a link is only
  * exact against the whole list. */
-function gruppeOf(name: string, members: readonly StripBoxRow[], all: readonly StripBoxRow[]): Gruppe {
+function groupOf(name: string, members: readonly StripBoxRow[], all: readonly StripBoxRow[]): Group {
   const keys = members.map((row) => row.key);
   return {
     name,
@@ -188,37 +189,37 @@ function gruppeOf(name: string, members: readonly StripBoxRow[], all: readonly S
 
 /** The hand-wide distribution of the Ampel, counted over every word box the
  * read carries — the same set the Nachfahr-Liste's counter is taken over. */
-export function tintentreueVerteilung(fassungen: readonly EigenhandPfadFassung[]): TintentreueVerteilung {
+export function tintentreueDistribution(fassungen: readonly EigenhandPfadFassung[]): TintentreueDistribution {
   const rows = buildStripBoxRows({ fassungen, korbByBox: null });
 
-  const stufen: StufenZeile[] = VERTEILUNG_STUFEN.map((stufe) => {
-    const inStufe = rows.filter((row) => row.tintentreue.stufe === stufe);
+  const steps: StepRow[] = DISTRIBUTION_STEPS.map((step) => {
+    const inStep = rows.filter((row) => row.tintentreue.stufe === step);
     // `sort` is stable, so groups of one size keep the order they were met in.
-    const gruende = [...groupBy(inStufe, (row) => row.tintentreue.grund).entries()]
+    const reasons = [...groupBy(inStep, (row) => row.tintentreue.grund).entries()]
       .map(([name, members]) => ({
-        ...gruppeOf(name, members, rows),
+        ...groupOf(name, members, rows),
         // Off the severity, which rests on the server's typed `offen`, and not
         // off `grund`: a sentence compared here is a rename in `core` away from
         // silently losing the suffix.
         unmeasuredDrawings: members.every((row) => row.severity === 'von-hand'),
       }))
       .sort((a, b) => b.count - a.count);
-    return { stufe, ...gruppeOf(stufe, inStufe, rows), gruende };
+    return { step, ...groupOf(step, inStep, rows), reasons };
   });
 
-  const proFassung = fassungen.map((fassung) => {
-    const counts = emptyStufen();
-    for (const box of fassung.kaesten) counts[box.tintentreue.stufe] += 1;
-    return { strip: fassung.strip, fassung: fassung.fassung, kaesten: fassung.kaesten.length, stufen: counts };
+  const perFassung = fassungen.map(({ strip, fassung, kaesten }) => {
+    const counts = emptySteps();
+    for (const box of kaesten) counts[box.tintentreue.stufe] += 1;
+    return { strip, fassung, boxes: kaesten.length, steps: counts };
   });
 
   return {
-    kaesten: rows.length,
+    boxes: rows.length,
     fassungen: fassungen.length,
-    gemessen: rows.filter((row) => row.tintentreue.stufe !== 'nicht beurteilt').length,
-    stufen,
-    proFassung,
-    vorlaeufig: rows.length === 0 ? null : rows.some((row) => row.tintentreue.vorlaeufig),
-    schwellenStaende: [...new Set(rows.map((row) => row.tintentreue.schwellen_stand))],
+    judged: rows.filter((row) => row.tintentreue.stufe !== 'nicht beurteilt').length,
+    steps,
+    perFassung,
+    provisional: rows.length === 0 ? null : rows.some((row) => row.tintentreue.vorlaeufig),
+    thresholdDates: [...new Set(rows.map((row) => row.tintentreue.schwellen_stand))],
   };
 }

@@ -1732,7 +1732,7 @@ typisiertem `ApiError`, Wire-Typen handsynchron zu `api/schemas.py`) · `domain/
   Kasten-Frage beantwortet der Bestand dagegen nicht: die
   Tintentreue-Verteilung (`TintentreuePanel`) liest wie Nachfahr-Liste und
   Galerie `GET /eigenhand/pfade/{hand}` über `useEigenhandPfadBoxes` und
-  zählt mit der reinen `tintentreueVerteilung.ts` — über dieselben Zeilen
+  zählt mit der reinen `tintentreueDistribution.ts` — über dieselben Zeilen
   (`stripBoxRows.ts`) wie die Liste, damit „4 folgen nicht" hier und die
   vier roten Zeilen dort nicht auseinanderlaufen. Ein Link in die Liste
   steht nur, wo eine bestehende Achse (`filter=`/`status=`) GENAU die

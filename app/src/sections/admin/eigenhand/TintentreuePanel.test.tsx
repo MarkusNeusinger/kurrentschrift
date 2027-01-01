@@ -22,7 +22,7 @@ vi.mock('@/lib/api', () => ({
   getEigenhandPfadBoxes: (...args: unknown[]) => readBoxes(...args),
 }));
 
-const urteil = (over: Partial<EigenhandTintentreue> = {}): EigenhandTintentreue => ({
+const verdictOf = (over: Partial<EigenhandTintentreue> = {}): EigenhandTintentreue => ({
   stufe: 'nicht beurteilt',
   grund: 'kein Eintrag',
   gemessen: false,
@@ -48,6 +48,23 @@ const box = (index: number, tintentreue: EigenhandTintentreue, over: Partial<Eig
   offen: true,
   tintentreue,
   ...over,
+});
+
+/** The read of a hand with one stored Fassung. */
+const handWith = (boxes: EigenhandPfadBox[]) => ({
+  hand: 'mn-suetterlin',
+  fassungen: [
+    {
+      strip: 'S0001',
+      fassung: 'F01',
+      sheet: 'B0001',
+      row_index: 0,
+      format: 2,
+      gefolgt: true,
+      zaehler: { kaesten: boxes.length, gemessen: 0, folgt: 0, von_hand: 0 },
+      kaesten: boxes,
+    },
+  ],
 });
 
 let container: HTMLDivElement;
@@ -77,27 +94,15 @@ async function render() {
 }
 
 it('counts the steps, names the grey reasons and says „vorläufig"', async () => {
-  readBoxes.mockResolvedValue({
-    hand: 'mn-suetterlin',
-    fassungen: [
-      {
-        strip: 'S0001',
-        fassung: 'F01',
-        sheet: 'B0001',
-        row_index: 0,
-        format: 2,
-        gefolgt: true,
-        zaehler: { kaesten: 3, gemessen: 1, folgt: 0, von_hand: 0 },
-        kaesten: [
-          box(0, urteil({ stufe: 'folgt nicht', grund: 'AIoU', gemessen: true, sensor: 'AIoU' }), {
-            verfahren: 'tintenpfad',
-          }),
-          box(1, urteil({ grund: 'Format 1 — unvollständig gemessen', format: 1 })),
-          box(2, urteil()),
-        ],
-      },
-    ],
-  });
+  readBoxes.mockResolvedValue(
+    handWith([
+      box(0, verdictOf({ stufe: 'folgt nicht', grund: 'AIoU', gemessen: true, sensor: 'AIoU' }), {
+        verfahren: 'tintenpfad',
+      }),
+      box(1, verdictOf({ grund: 'Format 1 — unvollständig gemessen', format: 1 })),
+      box(2, verdictOf()),
+    ]),
+  );
   await render();
   const text = container.textContent ?? '';
   expect(readBoxes).toHaveBeenCalledWith('mn-suetterlin', undefined, { retries: 2 });
@@ -110,62 +115,51 @@ it('counts the steps, names the grey reasons and says „vorläufig"', async () 
   expect(text).toContain('vorläufig');
 });
 
-it('names a measured drawing in its step and an unmeasured one as „(ungemessen)"', async () => {
+it('names a measured drawing in its step and beside its sensor, and an unmeasured one as „(ungemessen)"', async () => {
   const drawn = { verfahren: 'authored', offen: false };
-  readBoxes.mockResolvedValue({
-    hand: 'mn-suetterlin',
-    fassungen: [
-      {
-        strip: 'S0001',
-        fassung: 'F01',
-        sheet: 'B0001',
-        row_index: 0,
-        format: 2,
-        gefolgt: true,
-        zaehler: { kaesten: 3, gemessen: 2, folgt: 2, von_hand: 1 },
-        kaesten: [
-          box(0, urteil({ stufe: 'folgt', grund: 'nichts fällt auf', gemessen: true }), {
-            verfahren: 'tintenpfad',
-            offen: false,
-          }),
-          box(1, urteil({ stufe: 'folgt', grund: 'nichts fällt auf', gemessen: true }), drawn),
-          box(2, urteil({ grund: 'von Hand gezeichnet' }), drawn),
-        ],
-      },
-    ],
-  });
+  const red = verdictOf({ stufe: 'folgt nicht', grund: 'AIoU', gemessen: true, sensor: 'AIoU' });
+  readBoxes.mockResolvedValue(
+    handWith([
+      box(0, verdictOf({ stufe: 'folgt', grund: 'nichts fällt auf', gemessen: true }), {
+        verfahren: 'tintenpfad',
+        offen: false,
+      }),
+      box(1, verdictOf({ stufe: 'folgt', grund: 'nichts fällt auf', gemessen: true }), drawn),
+      box(2, verdictOf({ grund: 'von Hand gezeichnet' }), drawn),
+      box(3, red, { verfahren: 'tintenpfad' }),
+      box(4, red, { verfahren: 'authored' }),
+    ]),
+  );
   await render();
   const lines = [...container.querySelectorAll('li p')].map((p) => p.textContent);
   expect(lines).toEqual([
-    '2 Kästen (67 %) · davon 1 von Hand gezeichnet',
+    '2 Kästen (40 %) · davon 1 von Hand gezeichnet',
     '0 Kästen (0 %)',
-    '0 Kästen (0 %)',
-    '1 Kasten (33 %) · davon 1 von Hand gezeichnet',
+    '2 Kästen (40 %) · davon 1 von Hand gezeichnet',
+    'AIoU: 2 · davon 1 von Hand gezeichnet',
+    '1 Kasten (20 %) · davon 1 von Hand gezeichnet',
     'von Hand gezeichnet (ungemessen): 1',
   ]);
   expect(container.textContent).not.toContain('Noch ist kein Kasten beurteilt');
 });
 
 it('says why every box is grey, in the words of the Nachfahr-Liste', async () => {
-  readBoxes.mockResolvedValue({
-    hand: 'mn-suetterlin',
-    fassungen: [
-      {
-        strip: 'S0001',
-        fassung: 'F01',
-        sheet: 'B0001',
-        row_index: 0,
-        format: 2,
-        gefolgt: false,
-        zaehler: { kaesten: 1, gemessen: 0, folgt: 0, von_hand: 0 },
-        kaesten: [box(0, urteil())],
-      },
-    ],
-  });
+  readBoxes.mockResolvedValue(handWith([box(0, verdictOf())]));
   await render();
   const text = container.textContent ?? '';
   expect(text).toContain('Noch ist kein Kasten beurteilt');
   expect(text).toContain('tools.eigenhand.pfad --messen');
+});
+
+it('drops „vorläufig" for a calibrated hand, in the (i) as well as beside it', async () => {
+  readBoxes.mockResolvedValue(
+    handWith([box(0, verdictOf({ stufe: 'folgt', grund: 'nichts fällt auf', gemessen: true, vorlaeufig: false }))]),
+  );
+  await render();
+  const labels = [...container.querySelectorAll('button')].map((button) => button.getAttribute('aria-label') ?? '');
+  expect(labels).toContain('Schwellen der Ampel: Stand und Geltung');
+  expect(labels.join(' ')).not.toContain('vorläufig');
+  expect(container.textContent).not.toContain('vorläufig');
 });
 
 it('says there is nothing to count instead of printing four zeroes', async () => {

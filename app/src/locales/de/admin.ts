@@ -1424,10 +1424,9 @@ export const admin = {
     quotenNone:
       'Erstbeleg- und Ausbau-Quote brauchen die Übergangsraum-Gewichte; die liegen noch nicht in der Datenbank. Der Befehl dazu steht auf dieser Seite unter „Am Rechner weiter".',
     // The statistik Unteransicht. It carries two of the four §7.2 figures:
-    // the pen half width and the Tintentreue distribution (`statistikTreue`).
-    // The other two stand as a labelled Leerfläche — saying what will land
-    // here is more honest than a surface that looks as though there is
-    // nothing to be had.
+    // the pen half width and the `tintentreueDistribution` below. The other
+    // two stand as a labelled Leerfläche — saying what will land here is more
+    // honest than a surface that looks as though there is nothing to be had.
     statistikIntro:
       'Was die Tinte dieser Hand sagt — im Unterschied zum Bestand, der sagt, wie weit die Hand gekommen ist. Die Feder wird je Fassung beim Einlesen gemessen, die Tintentreue je Wortkasten erst an seiner Bahn; hier steht beides über alle Fassungen zusammengefasst.',
     statistikNibTitle: 'Feder-Halbbreite',
@@ -1446,51 +1445,53 @@ export const admin = {
     // (`core/eigenhand/tintentreue.py`); these strings only say what the count
     // itself says. A link into the Nachfahr-Liste stands only where a list
     // axis selects EXACTLY the counted boxes.
-    statistikTreue: {
+    tintentreueDistribution: {
       title: 'Tintentreue-Verteilung',
       caption:
         'Bei wie vielen Wortkästen dieser Hand die Bahn der Tinte folgt, teils folgt oder nicht folgt — und wie viele noch niemand beurteilt hat, mit ihrem Grund. Gezählt über alle abgelegten Fassungen, dieselben Kästen wie in der Nachfahr-Liste. Eine von Hand gezeichnete Bahn zählt erst in einer Stufe, wenn sie nachgemessen ist.',
-      vorlaeufig: 'vorläufig',
-      vorlaeufigTitle: 'Schwellen der Ampel',
-      vorlaeufigAria: 'Warum die Verteilung vorläufig ist',
-      stand: 'Schwellen vom {{stand}}.',
+      provisional: 'vorläufig',
+      thresholdsTitle: 'Schwellen der Ampel',
+      // True before and after the calibration: the (i) stays when the word
+      // „vorläufig" beside it goes.
+      thresholdsAria: 'Schwellen der Ampel: Stand und Geltung',
+      thresholdDate: 'Schwellen vom {{date}}.',
       // More than one date means the count spans a calibration; neither is
       // then printed as „the" date.
-      staende: 'Die gezählten Kästen tragen mehrere Schwellen-Stände: {{staende}}.',
-      eineHand:
+      thresholdDates: 'Die gezählten Kästen tragen mehrere Schwellen-Stände: {{dates}}.',
+      oneHand:
         'Die Schwellen gelten für diese eine Hand. Die Verteilung einer anderen Hand ist mit dieser nicht vergleichbar.',
       loading: 'Kästen werden gezählt …',
       loadError: 'Die Kästen dieser Hand konnten nicht gelesen werden.',
       emptyNoStrips:
         'Für diese Hand ist noch kein Streifen abgelegt — es gibt keine Kästen zu zählen. Die Streifen kommen mit „sync --mit-streifen" herauf.',
       emptyNoBoxes: 'Die abgelegten Fassungen dieser Hand tragen keinen Wortkasten aus dem Streifenplan.',
-      // `kaesten`/`fassungen` arrive with their noun already inflected.
-      summary: '{{kaesten}} in {{fassungen}} · {{gemessen}} davon beurteilt',
-      kasten: { one: '{{count}} Kasten', many: '{{count}} Kästen' },
-      fassung: { one: '{{count}} Fassung', many: '{{count}} Fassungen' },
+      // `boxes`/`fassungen` arrive with their noun already inflected.
+      summary: '{{boxes}} in {{fassungen}} · {{judged}} davon beurteilt',
+      boxes: { one: '{{count}} Kasten', many: '{{count}} Kästen' },
+      fassungen: { one: '{{count}} Fassung', many: '{{count}} Fassungen' },
       // Followed by the list's own `notRankedHint`, which says what the Ampel
       // reads. „beurteilt", not „gemessen": a measured box whose Fleckenmaske
       // changed since is grey too.
       nothingJudged: 'Noch ist kein Kasten beurteilt — alle stehen grau.',
-      count: '{{kaesten}} ({{share}} %)',
+      count: '{{boxes}} ({{share}} %)',
       // A drawing measured by `pfad --messen` counts in its step like any other
       // Bahn and is named as drawn (V21); an unmeasured one is a grey reason.
       // The leading separator belongs to the string: it stands only with it.
-      davonVonHand: ' · davon {{count}} von Hand gezeichnet',
-      ungemessen: '{{name}} (ungemessen)',
-      gruendeSensor: 'entschieden von',
-      gruendeGrau: 'Grund',
-      grund: '{{name}}: {{count}}',
+      drawn: ' · davon {{count}} von Hand gezeichnet',
+      unmeasured: '{{name}} (ungemessen)',
+      decidedBy: 'entschieden von',
+      greyReasons: 'Grund',
+      reason: '{{name}}: {{count}}',
       link: 'in der Liste',
-      linkAria: '{{name}}: {{kaesten}} in der Nachfahr-Liste zeigen',
+      linkAria: '{{name}}: {{boxes}} in der Nachfahr-Liste zeigen',
       // The list deliberately has no axis per Ampel step, but its Schwere
       // order puts the red boxes first anyway.
       toList: 'Zur Nachfahr-Liste — rot zuerst',
       perFassungShow: 'Je Fassung ({{count}})',
       perFassungHide: 'Je Fassung ausblenden',
       perFassungAria: 'Tintentreue je Fassung',
-      colFassung: 'Streifen · Fassung',
-      colKaesten: 'Kästen',
+      columnFassung: 'Streifen · Fassung',
+      columnBoxes: 'Kästen',
     },
     statistikSoonBelege:
       'Belegzahlen im Verlauf — wie die Abdeckung über die Sitzungen gewachsen ist. Braucht einen datierten Bestandsverlauf (Phase 3).',

@@ -5418,7 +5418,7 @@ vom 2026-09-20), und ausgegeben wird nie eine Skalarzahl — Stufe,
 benennender Sensor, Rohwerte. Sie liest keine Bench-Zahl und speist keine.
 Über eine ganze Hand GEZÄHLT heißt sie **Tintentreue-Verteilung** (Stufe 1,
 seit #661 in der Statistik-Ansicht der Eigenhand,
-`app/src/sections/admin/eigenhand/tintentreueVerteilung.ts`): je Stufe die
+`app/src/sections/admin/eigenhand/tintentreueDistribution.ts`): je Stufe die
 Zahl der Kästen, bei den schlechten Stufen nach benennendem Sensor, beim Grau
 nach Grund, wahlweise je Fassung — gezählt, nie verrechnet, und nie über
 Hände verglichen, weil die Schwellen je Hand gelten. Eine von Hand
