@@ -72,8 +72,12 @@ _real_getaddrinfo = socket.getaddrinfo
 
 def install() -> None:
     """Close both ways out for the rest of the process."""
-    # In both spellings: `Settings` ignores the case of a name, so a lower-case line of a `.env` would count as well.
-    os.environ.update({spelling: value for name, value in ENVIRONMENT.items() for spelling in (name, name.lower())})
+    # `Settings` ignores the case of a name and takes the last spelling it meets. So the lower-case one is blanked too,
+    # or a `.env` line could add it, and the real one is moved behind it, so that a value a test sets still counts.
+    for name, value in ENVIRONMENT.items():
+        os.environ[name.lower()] = value
+        os.environ.pop(name, None)
+        os.environ[name] = value
     socket.socket.connect = _connect
     socket.socket.connect_ex = _connect_ex
     socket.getaddrinfo = _getaddrinfo
