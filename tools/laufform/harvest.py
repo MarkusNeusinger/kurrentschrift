@@ -188,6 +188,10 @@ FOLLOWER_CHOICES = ("tintenpfad", "chain")
 DEFAULT_OCCURRENCES = "fit"
 OCCURRENCE_CHOICES = ("fit", "tintenpfad")
 
+# Sent on every write: Cloudflare answers urllib's default agent in front of the
+# API with a 403 (error 1010), so an unnamed harvest never reaches production.
+USER_AGENT = "kurrentschrift-laufform-harvest/1.0"
+
 DIAG_FIELDS = (
     "specimen_id",
     "kind",
@@ -1712,7 +1716,7 @@ def apply_drafts(
             f"{base_url}/sources/{source_id}/templates/{key}/laufform{query}",
             data=json.dumps(d).encode(),
             method="PUT",
-            headers={"Content-Type": "application/json", "X-Admin-Token": token},
+            headers={"Content-Type": "application/json", "X-Admin-Token": token, "User-Agent": USER_AGENT},
         )
         try:
             with urllib.request.urlopen(req, timeout=30) as res:
@@ -1758,7 +1762,7 @@ def apply_batch(endpoint: str, body: bytes, base_url: str, source_id: str, token
         f"{base_url}/sources/{source_id}/{endpoint}",
         data=body,
         method="PUT",
-        headers={"Content-Type": "application/json", "X-Admin-Token": token},
+        headers={"Content-Type": "application/json", "X-Admin-Token": token, "User-Agent": USER_AGENT},
     )
     with urllib.request.urlopen(req, timeout=60) as res:
         print(f"PUT {endpoint}: {res.status} {res.read().decode()[:200]}")
