@@ -152,7 +152,8 @@ export function useQuizEngine({ bboxesByKey, glyphsByKey }: Pick<QuizSourceData,
   }, []);
 
   const [script, setScript] = useState('suetterlin');
-  const [mode, setMode] = useState<QuizMode>('letters');
+  // Words first (author decision 2027-01-01), single letters one click away.
+  const [mode, setMode] = useState<QuizMode>('words');
   const [difficulty, setDifficulty] = useState<Difficulty>('clean');
   const [started, setStarted] = useState(false);
   const [finished, setFinished] = useState(false);

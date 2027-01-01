@@ -312,7 +312,10 @@ export function QuestionVisual({
 function CompareColumn({ label, labelColor, children }: { label: string; labelColor: string; children: React.ReactNode }) {
   return (
     <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 86 }}>{children}</Box>
+      {/* Full width, because the written form sizes itself by its parent
+          (useAvailableWidth): a box that hugs its content offers the learner's
+          word, which is still loading here, the width of its own spinner. */}
+      <Box sx={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 86 }}>{children}</Box>
       <Typography
         variant="overline"
         sx={{ color: labelColor, textTransform: 'uppercase', letterSpacing: '0.08em', lineHeight: 1 }}
