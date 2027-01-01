@@ -1,5 +1,6 @@
-// Die Tintentreue-Verteilung — how many word boxes of this hand the Bahn
-// follows, partly follows, does not follow, and how many nothing has judged.
+// The Tintentreue-Verteilung: in how many word boxes of this hand the Bahn
+// follows the ink, partly follows it or does not, and how many nothing has
+// judged.
 //
 // It reads the one hand-wide box read the Nachfahr-Liste and the gallery read
 // (`useEigenhandPfadBoxes`) and counts it with a pure helper
@@ -37,6 +38,7 @@ import {
   listenLinkUrl,
   tintentreueVerteilung,
   VERTEILUNG_STUFEN,
+  type Grund,
   type Gruppe,
 } from '@/sections/admin/eigenhand/tintentreueVerteilung';
 import { useEigenhandPfadBoxes } from '@/sections/admin/eigenhand/useEigenhandPfadBoxes';
@@ -52,7 +54,14 @@ const percent = (count: number, total: number): string =>
 const inflected = (forms: { one: string; many: string }, count: number): string =>
   fmt(count === 1 ? forms.one : forms.many, { count });
 
-function ListLink({ gruppe }: { gruppe: Gruppe }) {
+/** „ · davon 1 von Hand gezeichnet", or nothing where no Bahn was drawn. */
+const drawnNote = ({ drawn }: Gruppe): string =>
+  drawn === 0 ? '' : fmt(de.admin.eigenhand.statistikTreue.davonVonHand, { count: drawn });
+
+const grundName = (grund: Grund): string =>
+  grund.unmeasuredDrawings ? fmt(de.admin.eigenhand.statistikTreue.ungemessen, { name: grund.name }) : grund.name;
+
+function ListLink({ gruppe, name }: { gruppe: Gruppe; name: string }) {
   const t = de.admin.eigenhand.statistikTreue;
   if (!gruppe.link) return null;
   return (
@@ -60,7 +69,7 @@ function ListLink({ gruppe }: { gruppe: Gruppe }) {
       size="small"
       component={RouterLink}
       to={listenLinkUrl(gruppe.link)}
-      aria-label={fmt(t.linkAria, { name: gruppe.name, kaesten: inflected(t.kasten, gruppe.count) })}
+      aria-label={fmt(t.linkAria, { name, kaesten: inflected(t.kasten, gruppe.count) })}
       sx={{ minHeight: TOUCH_TARGET, textTransform: 'none', flexShrink: 0 }}
     >
       {t.link}
@@ -131,23 +140,26 @@ export function TintentreuePanel({ hand }: { hand: string }) {
           </Typography>
           {verteilung.gemessen === 0 && (
             <Typography variant="body2" sx={{ color: paper.inkSoft }}>
-              {t.nothingMeasured}
+              {t.nothingJudged} {de.admin.eigenhand.nachfahren.notRankedHint}
             </Typography>
           )}
 
           <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1.5 }}>
             {verteilung.stufen.map((zeile) => (
               <Box component="li" key={zeile.stufe}>
-                <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
+                {/* `gap`, not Stack's margins: on a phone the count wraps below
+                    its chip and would keep the margin as an indent. */}
+                <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1.5, rowGap: 0.5 }}>
                   <StufeChip stufe={zeile.stufe} />
                   <Typography variant="body2" sx={{ color: paper.ink, fontVariantNumeric: 'tabular-nums' }}>
                     {fmt(t.count, {
                       kaesten: inflected(t.kasten, zeile.count),
                       share: percent(zeile.count, verteilung.kaesten),
                     })}
+                    {drawnNote(zeile)}
                   </Typography>
-                  <ListLink gruppe={zeile} />
-                </Stack>
+                  <ListLink gruppe={zeile} name={zeile.name} />
+                </Box>
                 {/* „folgt" carries one reason, „nichts fällt auf", and listing
                     it would only repeat the step. The other three name WHY:
                     the sensor that decided a measured step, or the grey state's
@@ -165,9 +177,11 @@ export function TintentreuePanel({ hand }: { hand: string }) {
                           sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}
                         >
                           <Typography variant="body2" sx={{ color: paper.ink, fontVariantNumeric: 'tabular-nums' }}>
-                            {fmt(t.grund, { name: grund.name, count: grund.count })}
+                            {fmt(t.grund, { name: grundName(grund), count: grund.count })}
+                            {/* The unmeasured drawings say it in their name. */}
+                            {!grund.unmeasuredDrawings && drawnNote(grund)}
                           </Typography>
-                          <ListLink gruppe={grund} />
+                          <ListLink gruppe={grund} name={grundName(grund)} />
                         </Box>
                       ))}
                     </Box>

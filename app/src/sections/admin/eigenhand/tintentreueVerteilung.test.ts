@@ -141,6 +141,46 @@ describe('the hand-wide Tintentreue distribution', () => {
     expect(tintentreueVerteilung(calibrated).schwellenStaende).toEqual(['2026-10-01', '2026-10-02']);
   });
 
+  it('keeps a measured drawing apart inside its step, and an unmeasured one under grey', () => {
+    const drawn = (index: number, over: Partial<EigenhandPfadBox>) => box(index, { verfahren: 'authored', ...over });
+    const verteilung = tintentreueVerteilung([
+      fassung('S0001', [
+        measured(0, 'folgt', 'nichts fällt auf'),
+        // What `pfad --messen` leaves behind: the origin stays `authored`, the
+        // verdict is a verdict like any other.
+        drawn(1, {
+          offen: false,
+          tintentreue: urteil({ stufe: 'folgt', grund: 'nichts fällt auf', gemessen: true }),
+        }),
+        drawn(2, {
+          tintentreue: urteil({ stufe: 'folgt nicht', grund: 'AIoU', gemessen: true, sensor: 'AIoU' }),
+        }),
+        measured(3, 'folgt nicht', 'AIoU'),
+        drawn(4, { offen: false, tintentreue: urteil({ grund: 'von Hand gezeichnet' }) }),
+        // Measured once, and the Fleckenmaske changed since: grey and open.
+        drawn(5, { stale: true, tintentreue: urteil({ grund: 'Maske geändert' }) }),
+      ]),
+    ]);
+    expect(verteilung.stufen.map((entry) => [entry.stufe, entry.count, entry.drawn])).toEqual([
+      ['folgt', 2, 1],
+      ['folgt teils', 0, 0],
+      ['folgt nicht', 2, 1],
+      ['nicht beurteilt', 2, 2],
+    ]);
+    // Only the boxes with a verdict count as judged, drawn or followed.
+    expect(verteilung.gemessen).toBe(4);
+    expect(
+      zeile(verteilung, 'nicht beurteilt').gruende.map((g) => [g.name, g.count, g.drawn, g.unmeasuredDrawings]),
+    ).toEqual([
+      ['von Hand gezeichnet', 1, 1, true],
+      ['Maske geändert', 1, 1, false],
+    ]);
+    expect(zeile(verteilung, 'folgt nicht').gruende[0].unmeasuredDrawings).toBe(false);
+    // The „von Hand" chip also selects the measured drawings, so it no longer
+    // shows exactly the unmeasured one.
+    expect(zeile(verteilung, 'nicht beurteilt').gruende[0].link).toBeNull();
+  });
+
   it('has nothing to say about thresholds for a hand without boxes', () => {
     const empty = tintentreueVerteilung([]);
     expect(empty.kaesten).toBe(0);

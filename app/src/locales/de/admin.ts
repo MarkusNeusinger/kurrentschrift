@@ -1429,7 +1429,7 @@ export const admin = {
     // here is more honest than a surface that looks as though there is
     // nothing to be had.
     statistikIntro:
-      'Was die Tinte dieser Hand sagt — im Unterschied zum Bestand, der sagt, wie weit die Hand gekommen ist. Gemessen wird je Fassung beim Einlesen; hier steht die Zusammenfassung über alle.',
+      'Was die Tinte dieser Hand sagt — im Unterschied zum Bestand, der sagt, wie weit die Hand gekommen ist. Die Feder wird je Fassung beim Einlesen gemessen, die Tintentreue je Wortkasten erst an seiner Bahn; hier steht beides über alle Fassungen zusammengefasst.',
     statistikNibTitle: 'Feder-Halbbreite',
     statistikNibCaption:
       'Median der halben Strichbreite auf der Mittellinie, in x-Höhen — über alle angenommenen Fassungen dieser Hand, an denen eine Messung liegt, unabhängig davon, ob ihr Streifenbild schon hochgeschoben ist. Dieselbe Zahl dient jeder Fassung als Vergleichsmaß am Befund.',
@@ -1449,7 +1449,7 @@ export const admin = {
     statistikTreue: {
       title: 'Tintentreue-Verteilung',
       caption:
-        'Bei wie vielen Wortkästen dieser Hand die Bahn der Tinte folgt, teils folgt oder nicht folgt — und wie viele noch niemand beurteilt hat, mit ihrem Grund. Gezählt über alle abgelegten Fassungen, dieselben Kästen wie in der Nachfahr-Liste.',
+        'Bei wie vielen Wortkästen dieser Hand die Bahn der Tinte folgt, teils folgt oder nicht folgt — und wie viele noch niemand beurteilt hat, mit ihrem Grund. Gezählt über alle abgelegten Fassungen, dieselben Kästen wie in der Nachfahr-Liste. Eine von Hand gezeichnete Bahn zählt erst in einer Stufe, wenn sie nachgemessen ist.',
       vorlaeufig: 'vorläufig',
       vorlaeufigTitle: 'Schwellen der Ampel',
       vorlaeufigAria: 'Warum die Verteilung vorläufig ist',
@@ -1468,9 +1468,16 @@ export const admin = {
       summary: '{{kaesten}} in {{fassungen}} · {{gemessen}} davon beurteilt',
       kasten: { one: '{{count}} Kasten', many: '{{count}} Kästen' },
       fassung: { one: '{{count}} Fassung', many: '{{count}} Fassungen' },
-      nothingMeasured:
-        'Noch ist kein Kasten gemessen — alle stehen grau. Die Ampel liest die Sensoren, die der Folger beim Nachfolgen mitschreibt; Fassungen aus einem Lauf vor dem Formatwechsel bleiben grau, bis sie einmal neu gefolgt werden.',
+      // Followed by the list's own `notRankedHint`, which says what the Ampel
+      // reads. „beurteilt", not „gemessen": a measured box whose Fleckenmaske
+      // changed since is grey too.
+      nothingJudged: 'Noch ist kein Kasten beurteilt — alle stehen grau.',
       count: '{{kaesten}} ({{share}} %)',
+      // A drawing measured by `pfad --messen` counts in its step like any other
+      // Bahn and is named as drawn (V21); an unmeasured one is a grey reason.
+      // The leading separator belongs to the string: it stands only with it.
+      davonVonHand: ' · davon {{count}} von Hand gezeichnet',
+      ungemessen: '{{name}} (ungemessen)',
       gruendeSensor: 'entschieden von',
       gruendeGrau: 'Grund',
       grund: '{{name}}: {{count}}',

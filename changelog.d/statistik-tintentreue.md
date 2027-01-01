@@ -10,6 +10,9 @@
   the Nachfahr-Liste, so the two surfaces cannot disagree, and never folded
   into one number (the Ampel refuses a scalar). The head says „vorläufig"
   with its (i) while any counted box was graded under borrowed thresholds. A
-  count links into the Nachfahr-Liste only where an existing list axis
+  Bahn drawn by hand stays apart: measured by `pfad --messen` it counts in its
+  step and is named there („davon 1 von Hand gezeichnet"), unmeasured it stays
+  grey under „von Hand gezeichnet (ungemessen)", so the author's own lines
+  never read as the follower's work. A count links into the Nachfahr-Liste only where an existing list axis
   selects exactly its boxes: the list deliberately has no axis per step, and
   a superset behind a number would contradict it.

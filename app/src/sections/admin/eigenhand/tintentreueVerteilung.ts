@@ -1,4 +1,4 @@
-// Die Tintentreue-Verteilung — the per-box Ampel COUNTED over one hand, for the
+// The Tintentreue-Verteilung: the per-box Ampel COUNTED over one hand, for the
 // statistik Unteransicht (`admin-redesign.md` §6.3, Stufe 1 of §15.1).
 //
 // Pure and JSX-free, like `stripBoxRows.ts`, whose row model it reuses: the
@@ -15,12 +15,18 @@
 // And the count stays ONE hand's. The thresholds are calibrated per hand and
 // never comparable across hands (`tintentreue.py`, rule 3), so nothing here
 // takes more than one hand's read.
+//
+// A Bahn the author DREW is kept apart at both ends (V21). Measured by
+// `pfad --messen` it carries a verdict like any other and counts in its step,
+// where it is named as drawn — otherwise the author's own lines would read as
+// the follower's work. Unmeasured it stays grey under a reason of its own.
 
 import type { EigenhandPfadFassung, EigenhandTintentreueStufe } from '@/lib/api';
 import {
   BOX_FILTERS,
   BOX_STATUSES,
   buildStripBoxRows,
+  matchesBoxFilter,
   matchesStripBoxFilters,
   STRIP_BOX_LIST_SPEC,
   type BoxFilter,
@@ -50,15 +56,25 @@ export type Gruppe = {
   count: number;
   /** The box addresses behind the count, in the read's order. */
   keys: string[];
+  /** How many of them carry a Bahn the author drew, measured or not — the
+   * list's „von Hand" chip, which reads the origin and never the verdict. */
+  drawn: number;
   /** Set only where an existing list axis selects this very set of boxes. */
   link: ListenLink | null;
+};
+
+export type Grund = Gruppe & {
+  /** Whether this reason IS „a drawing nothing has measured yet". The server's
+   * sentence for it names only the origin, which a measured drawing one step
+   * up shares, so the view adds „(ungemessen)" like the list's counter does. */
+  unmeasuredDrawings: boolean;
 };
 
 export type StufenZeile = Gruppe & {
   stufe: EigenhandTintentreueStufe;
   /** For a measured step, the sensors that named it; for the grey state, its
    * reasons. Most frequent first, ties in the order they were first met. */
-  gruende: Gruppe[];
+  gruende: Grund[];
 };
 
 export type FassungsZeile = {
@@ -142,16 +158,32 @@ export function listenLinkUrl(link: ListenLink): string {
   return `${path}?${next.toString()}`;
 }
 
-function groupBy(rows: readonly StripBoxRow[], nameOf: (row: StripBoxRow) => string): Map<string, string[]> {
+function groupBy(
+  rows: readonly StripBoxRow[],
+  nameOf: (row: StripBoxRow) => string,
+): Map<string, StripBoxRow[]> {
   // A Map keeps insertion order, which is the tiebreak the sort below relies on.
-  const groups = new Map<string, string[]>();
+  const groups = new Map<string, StripBoxRow[]>();
   for (const row of rows) {
     const name = nameOf(row);
-    const keys = groups.get(name);
-    if (keys) keys.push(row.key);
-    else groups.set(name, [row.key]);
+    const members = groups.get(name);
+    if (members) members.push(row);
+    else groups.set(name, [row]);
   }
   return groups;
+}
+
+/** One group counted. `all` is every row of the hand, because a link is only
+ * exact against the whole list. */
+function gruppeOf(name: string, members: readonly StripBoxRow[], all: readonly StripBoxRow[]): Gruppe {
+  const keys = members.map((row) => row.key);
+  return {
+    name,
+    count: keys.length,
+    keys,
+    drawn: members.filter((row) => matchesBoxFilter(row, 'von-hand')).length,
+    link: exactLink(all, keys),
+  };
 }
 
 /** The hand-wide distribution of the Ampel, counted over every word box the
@@ -161,17 +193,17 @@ export function tintentreueVerteilung(fassungen: readonly EigenhandPfadFassung[]
 
   const stufen: StufenZeile[] = VERTEILUNG_STUFEN.map((stufe) => {
     const inStufe = rows.filter((row) => row.tintentreue.stufe === stufe);
-    const keys = inStufe.map((row) => row.key);
+    // `sort` is stable, so groups of one size keep the order they were met in.
     const gruende = [...groupBy(inStufe, (row) => row.tintentreue.grund).entries()]
-      .map(([name, groupKeys], order) => ({ name, keys: groupKeys, order }))
-      .sort((a, b) => b.keys.length - a.keys.length || a.order - b.order)
-      .map(({ name, keys: groupKeys }) => ({
-        name,
-        count: groupKeys.length,
-        keys: groupKeys,
-        link: exactLink(rows, groupKeys),
-      }));
-    return { stufe, name: stufe, count: keys.length, keys, link: exactLink(rows, keys), gruende };
+      .map(([name, members]) => ({
+        ...gruppeOf(name, members, rows),
+        // Off the severity, which rests on the server's typed `offen`, and not
+        // off `grund`: a sentence compared here is a rename in `core` away from
+        // silently losing the suffix.
+        unmeasuredDrawings: members.every((row) => row.severity === 'von-hand'),
+      }))
+      .sort((a, b) => b.count - a.count);
+    return { stufe, ...gruppeOf(stufe, inStufe, rows), gruende };
   });
 
   const proFassung = fassungen.map((fassung) => {
