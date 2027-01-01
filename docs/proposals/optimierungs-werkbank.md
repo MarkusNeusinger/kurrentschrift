@@ -209,8 +209,7 @@ erst recht.
 
 ### 5.3 Wie ein guter Eintrag aussieht
 
-`understanding` — drei Sätze, kein Absatz: was ich als Beschwerde
-verstehe · was ich beim Nachprüfen gesehen habe · welche Stufe ich
+`understanding` — drei Sätze: was ich als Beschwerde verstehe · was ich beim Nachprüfen gesehen habe · welche Stufe ich
 zuerst verdächtige. Ohne einleitendes „Verstanden als:" — der Korb
 beschriftet das Feld bereits.
 
@@ -220,8 +219,8 @@ beschriftet das Feld bereits.
 > Verdacht zuerst auf der Laufform, nicht auf der Tafel-Form — solo
 > stimmt das n.
 
-`resolution` — Stufe, Änderung, PR, Messstand; bei `yes`/`partly` dazu
-`Test:` mit neuem pytest-/vitest-Fall, rot ohne Fix, sonst
+`resolution` — Stufe, Änderung, PR, Messstand; bei `done` nach `yes`/`partly`
+dazu `Test:` mit neuem pytest-/vitest-Fall, rot ohne Fix, sonst
 Wortbench-Probe, sonst `keiner:` mit Grund:
 
 > Laufform: Median über 41 Vorkommen neu abgeleitet und angewandt

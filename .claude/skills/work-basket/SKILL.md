@@ -172,8 +172,8 @@ the very restatement the author just rejected
 `resolution` names the stage, the change, the PR and the measurement.
 The PR description names `Korb #<id>` in return, so the archive is
 findable from both ends.
-If `reproduced` is `yes` or `partly`, add `Test:` — a new pytest or vitest
-case that is red without the fix; if none is possible, an existing wordbench
+On `done` after `yes` or `partly`, add `Test:` — a new pytest or vitest case
+that is red without the fix; if none is possible, an existing wordbench
 sample ID with before→after; if neither applies, `keiner:` and the reason.
 
 ## 6 · Handing an item back

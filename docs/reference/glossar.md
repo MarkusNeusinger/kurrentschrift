@@ -3939,8 +3939,9 @@ Geo-Anteil. → qualitaetsmetrik.md §5
   `pair_override` · `word_trace` · `landmark_detector` ·
   `not_reproducible`. Ein geschlossenes Vokabular macht aus dem Archiv eine
   Abfrage statt einer Lesearbeit.
-- **`resolution`** — Stufe, Änderung, PR, Messstand, bei `yes`/`partly` auch
-  `Test:`. Querverweis-Regel: die PR-Beschreibung nennt `Korb #<id>`.
+- **`resolution`** — Stufe, Änderung, PR, Messstand, bei `done` nach
+  `yes`/`partly` auch `Test:`. Querverweis-Regel: die PR-Beschreibung nennt
+  `Korb #<id>`.
 
 **Triage-Pflicht · Regel-Fix vor Override** — die Reihenfolge, in der ein
 Auftrag geprüft wird: Tafel-Duktus falsch? → Laufform/Fit? → Klassenregel?
