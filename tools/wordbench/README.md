@@ -125,16 +125,15 @@ digest=219182189b93
   page a set was frozen from; the measuring run now re-checks it against
   `data/sources/<source_id>/<page>` and aborts on a mismatch. Previously only
   the rebuild path (`fetch_fixtures.py`) ever looked.
-- **The same sensor everywhere.** `roots.py` holds the one implementation
-  (`root_digest`, `check_expected_roots`, `announce_roots` and the flag helper
-  `add_expect_root_argument`), and since `sep05` every entry point that reads a
-  fixture root prints those two lines and takes `--expect-root`:
-  `tools.wordbench.run`, `tools.tracebench.run` / `.k0eval` / `.view` /
-  `.excursions`, and `tools.pairlab` itself plus `.follow` / `.spanmeas` /
-  `.chainbench` / `.bindab` / `.gradlab` / `.peaklab` / `.landmarklab` /
-  `.harvest`. A round pins them ALL to one prefix — otherwise the acceptance,
-  the follower and the two scorings cannot be shown to have run on one base
-  (`docs/reference/werkzeuge.md`, Mess-Liturgie).
+- **The same sensor in the trace tools.** `roots.py` holds the one
+  implementation (`root_digest`, `check_expected_roots`, `announce_roots` and
+  the flag helper `add_expect_root_argument`). Since `sep05` every entry point
+  of `tools/tracebench` and `tools/pairlab` that reads a fixture root prints
+  those two lines and takes `--expect-root`, as do `tools.laufform.harvest` and
+  `tools.eigenhand.spans --check`. The tools that do not are listed in
+  `docs/reference/werkzeuge.md`, „Die Wurzel-Angabe“. A round pins ALL of its
+  calls to one prefix — otherwise the acceptance, the follower and the two
+  scorings cannot be shown to have run on one base.
 - **`--compare` is checked too** (`check_compared_roots`). The header pins the
   RUN; a baseline report measured on another export would still pair with it and
   print a delta that reads like a result. So `--compare` reads the stored

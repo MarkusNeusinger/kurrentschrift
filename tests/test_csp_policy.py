@@ -127,10 +127,10 @@ def test_the_policy_is_delivered_enforcing():
     """The header name, which is the whole difference between a log and an outage.
 
     Report-Only from 2026-09-02, enforcing since 2026-09-05 by the author's
-    decision: that time — 40 hours of it on the nonce path — produced no report
-    from the site's own code, only the deliberate probe and once two reports
-    from a single client whose injected Cloudflare script had not been stamped
-    (see the conf for the evidence and the rollback).
+    decision: that time — about 30 hours of it on the nonce path — produced no
+    report from the site's own code, only the deliberate probe and once two
+    reports from a single client whose injected Cloudflare script had not been
+    stamped (see the conf for the evidence and the rollback).
 
     This test is the record of that state, not a ban on ever going back. A
     deliberate return to Report-Only — a source turns up that nothing found —
@@ -325,6 +325,22 @@ def test_the_transport_and_frame_headers_are_all_present():
     # includeSubDomains and WITHOUT preload — both are hard to walk back.
     hsts = re.search(r'add_header\s+Strict-Transport-Security\s+"([^"]+)"', conf).group(1)
     assert hsts == "max-age=15552000", hsts
+
+
+def test_no_same_origin_request_carries_the_full_address():
+    """`strict-origin`, in the header AND as the shell's <meta>: two pages keep
+    the visitor's typed word in the query (`?text=`), and the default policy
+    would hand it to every same-origin request — the Plausible script load and
+    each `/pa/event` POST that the Worker forwards to plausible.io."""
+    conf = HEADERS_CONF.read_text(encoding="utf-8")
+    policy = re.search(r'^add_header\s+Referrer-Policy\s+"([^"]+)"', conf, re.MULTILINE).group(1)
+    assert policy == "strict-origin", policy
+    shell = (ROOT / "app" / "index.html").read_text(encoding="utf-8")
+    meta = re.search(r'<meta name="referrer" content="([^"]+)"', shell)
+    assert meta and meta.group(1) == policy, "app/index.html must carry the same referrer policy"
+    # Before the first request the shell makes: preloads, the analytics script
+    # and the hero preload all come later in <head>.
+    assert shell.index('<meta name="referrer"') < min(shell.index("<script"), shell.index("<link"))
 
 
 def test_every_header_is_marked_always():

@@ -67,12 +67,16 @@ cd app && npm install --no-audit --no-fund && npm run dev
 Expected: `{"status":"healthy","database_configured":true}` and
 `vite:200`. `curl -fsS http://localhost:8000/sources` must list the
 four seeded sources incl. `suetterlin-1922` (the public default) —
-that proves the DB path works. If the schema is stale:
-`uv run alembic upgrade head` — but **only after the DB-target
-preflight from `/verify-api`** (alembic is DDL against the shared
-Cloud SQL DB, and `.env` has pointed at the wrong database before).
-Without `DATABASE_URL` every endpoint except `/health` and `/`
-returns 503.
+that proves the DB path works. If the schema is stale, this branch
+carries a revision the deploy job has not run yet — **do not
+migrate.** Read-only flows run against the deployed schema; a flow that
+needs the new schema runs on the throwaway stack (§1b), and the shared
+database gets DDL only from the `kurrentschrift-migrate` job. Without
+`DATABASE_URL` every endpoint except `/health` and `/` returns 503 —
+the expected state in a git worktree without its own `.env` (§1b). A
+read flow then runs from the main checkout, on the throwaway stack or
+after a deliberate `export DATABASE_URL=…` — or the PR body says it did
+not run.
 
 Admin preflight — **mandatory whenever the flow under test writes**
 (saves, traces, wizard finish). Without both tokens every save fails
@@ -104,22 +108,12 @@ write flow is driven against a **throwaway Postgres**, and the PR body
 says which stack the flow ran on. Read-only frontend work keeps using
 §1 as before.
 
-**The nested-worktree trap, measured.** `api/main.py:9`,
-`alembic/env.py:20` and `tools/dbsnapshot/__init__.py:40` call
-`load_dotenv()`, which walks UP from the calling file's directory; a
-fourth reader, `core/config.py:28`, names `.env` through pydantic's
-`env_file`. A fresh worktree under `.claude/worktrees/…` has no `.env`
-of its own — and that walk reaches the main checkout anyway:
-
-```
-$ uv run python -c "from dotenv import find_dotenv; print(find_dotenv())"
-/home/…/projects/kurrentschrift/.env
-```
-
-„No `.env` here" is therefore not safety. What makes it safe is an
-EXPORTED `DATABASE_URL`: `load_dotenv()` defaults to `override=False`
-and pydantic-settings puts the process environment above the file, so
-the export wins over all four.
+**A worktree without its own `.env` has no database:** every reader
+names its own checkout's `.env` and none walks up the tree
+(`tests/test_dotenv_path.py`). The write flow still runs on an
+EXPORTED throwaway `DATABASE_URL`, because the main checkout HAS the
+shared `.env` and only an export wins over it (`override=False`;
+pydantic-settings ranks the environment above the file).
 
 ### The exports — all four in the SAME bash call
 
@@ -239,7 +233,8 @@ question the seeder's hand check asks one layer up.
 3. **API** — `uv run uvicorn api.main:app --port 8000` (background) in
    that same shell. `core/database/connection.py:24` reads the URL at
    IMPORT time, so a server started in a shell without the export
-   silently serves the shared DB and nothing later can fix it.
+   serves whatever its checkout's `.env` names — in the main checkout
+   the shared DB — and nothing later can fix it.
 4. **SPA** — `app/.env` with `VITE_ADMIN_TOKEN=` matching
    `ADMIN_TOKEN` (gitignored), then `cd app && npm run dev`.
    **The API port is not free to choose:** `app/vite.config.ts:21`
@@ -306,11 +301,14 @@ forget which database the next command means.
 
 ### The `/dbsnapshot` trap
 
-`tools/dbsnapshot/__init__.py:40` calls `load_dotenv()`, and
-`load_dotenv()` does not override exports. A snapshot taken **inside**
-the throwaway shell therefore snapshots the THROWAWAY: an almost-empty
-archive that looks like safety. A prod snapshot is taken in a shell
-WITHOUT these exports, and its row counts are checked before filing.
+`tools/dbsnapshot/fetch.py` reads over the API — `--api`, default
+`$API_BASE_URL`, else production — with the `ADMIN_TOKEN` of the
+environment, and its checkout's `.env` never overrides an export. A
+snapshot taken **inside** the throwaway shell therefore sends the
+made-up token: production answers 401, and pointed at the local API it
+snapshots the THROWAWAY — an almost-empty archive that looks like
+safety. A prod snapshot is taken in a shell WITHOUT these exports, and
+its row counts are checked before filing.
 Conversely `tools/dbsnapshot/restore.py:171-173` refuses a target equal
 to `DATABASE_URL`, so a restore drill into the throwaway needs a second
 database name.
@@ -373,9 +371,9 @@ actual write path was never run). The admin's **bulk / state-toggle
 writes are the ones that silently no-op**: „Alle Glyphen neu ableiten"
 reported per-glyph deltas while persisting nothing — a re-run gave the
 same non-zero deltas instead of 0 — and an unlock left the lock in the
-DB so the sidebar and quiz never updated. For these the follow-up read
-is non-negotiable: re-run the bulk action and expect delta 0, or read
-the bbox/template back and confirm the new `locked`/`anchors`. A 2xx in
+DB so the letter grid and quiz never updated. For these the follow-up
+read is non-negotiable: re-run the bulk action and expect delta 0, or
+read the bbox/template back and confirm the new `locked`/`anchors`. A 2xx in
 `list_network_requests` is necessary but not sufficient — only a read
 that shows the mutation proves it. For UI that displays factual or
 derived values (presets, size chips), cross-check the displayed
@@ -383,12 +381,12 @@ numbers against their source of truth in the same run — a
 chips/preset mismatch once shipped and was found on a printout.
 
 Reference flows — pick **only** those the diff touches, this is a
-catalog, not a checklist: landing → „Schreiben üben" →
-switch Start-Schrift presets (Sütterlin sets 1:1:1 and disables the
-Schräglage) → „Schulheft um 1900" (blue ruling + „Rote Randleiste"
-switch appears) — and `/quiz`: „Auswahl (Multiple Choice)" → „Quiz
-starten" → answer (choices vs. zones: of h/j/a/l only `a` stays within
-the Mittellänge) → „beenden" → Auswertung.
+catalog, not a checklist: landing → „Übungsblatt erstellen →" → switch
+the „Ausgangsschrift" presets (the page opens on Sütterlin, which sets
+1:1:1 and disables the Schräglage) → „Schulheft um 1900" (blue ruling +
+the „Rote Randleiste (Korrekturrand)" switch appears) — and `/quiz`:
+„Aufgabe" „Buchstaben" or „Wörter" → „Quiz starten" → answer at least
+one question → „beenden" → „Auswertung".
 
 **Admin flows are the most regression-prone surface and the least
 covered by the catalog above — drive them whenever the diff touches
@@ -399,16 +397,18 @@ was caught only by the user clicking the live admin: the Vorlage/source
 switcher not switching the rendered chart; a setup-wizard bbox
 letterboxed (small, black border) in one step but full-width in
 another; the Lücken-füllen / Radierer-Tinte mask not changing the chart
-preview; lock state not fanning out from the admin to the sidebar icon
-and the quiz. Two invariants they share: (1) **cross-step / cross-layer
-state needs the SAME entity checked on BOTH surfaces in one run** —
-switch the source and confirm the picker AND the chart image change;
-lock a glyph and confirm the sidebar icon AND the quiz de-dup; compare
-a glyph's crop across the Ausschluss and Lineatur steps at the same
-viewport. (2) **a wizard control that drives a derived preview
-(hole-fill, eraser/ink mask, slant) is only verified once you move the
-control and see the preview pixels change** — a 200 on the mask/crop
-request is not proof.
+preview; lock state not fanning out from the admin to the letter grid's
+lock icon and the quiz. Two invariants they share: (1) **cross-step /
+cross-layer state needs the SAME entity checked on BOTH surfaces in one
+run** — switch the source and confirm the picker AND the chart image
+change; lock a glyph and confirm its lock icon in the letter grid (behind
+the letter chip on `/admin/buchstaben`,
+`app/src/sections/admin/shell/LetterPicker.tsx`) AND the quiz pool, which
+asks only locked, traced glyphs; compare a glyph's crop across the
+Ausschluss and Lineatur steps at the same viewport. (2) **a wizard
+control that drives a derived preview (hole-fill, eraser/ink mask,
+slant) is only verified once you move the control and see the preview
+pixels change** — a 200 on the mask/crop request is not proof.
 
 ## 2b · Probe fallback — drive Chromium via Playwright (no MCP)
 
@@ -421,10 +421,11 @@ install` — the maintainer's WSL machine has exactly this and no
 `/opt`). Drive it with `playwright-core` and you keep the core
 channels — interaction, console + network, and screenshots (a perf
 trace is reachable via a CDP session but is rarely worth it here). The
-name still says „cloud" for history; the path is **verified working
-locally and in the cloud container**. It does not replace §2 where the
-MCP exists (the MCP is richer and interactive) — it is the substitute
-wherever it does not.
+name says „cloud", but the probe serves a local box just the same. If it
+throws „no chromium-…", `ls` those three roots before concluding that no
+browser exists: Playwright's folder layout varies between versions. The
+probe does not replace §2 where the MCP exists (the MCP is richer and
+interactive) — it is the substitute wherever it does not.
 
 One-time setup (per container/session — the scratchpad is ephemeral):
 
@@ -619,6 +620,19 @@ per route —, and the type-floor run over those eleven boot screens reported
 the seeded throwaway stack of §1b, and say in the PR body which stack the
 numbers come from.
 
+**Every screen state is swept twice — in place, and at the end of the
+page** (the `· Seitenende` rows). The in-place sweep is one synchronous
+run, so a layer that only appears on scroll (`position: fixed`) is still
+hidden while it measures: on 2026-12-10 it reported all 45 targets of
+`/schriftkunde`, `/lesen/vergleichen` and `/impressum` green while the
+back-to-top button covered the footer's Impressum link at 390 px. The
+second pass scrolls to the end, lets the scroll-triggered layers settle and
+fails every on-screen target where a fixed layer answers instead of the
+target, naming the layer. A change that adds or moves anything floating
+runs the sweep at all three viewports of §2 (`--width`/`--height`; the
+default is the phone): that collision was width-bound and reached
+~1304 px.
+
 **Two things the scripts cannot reach, and you do by hand:**
 
 - **The Eigenhand tiles.** A hand is a deliberate pick kept in
@@ -667,13 +681,15 @@ then open `http://localhost:3000/` (Vite is pinned to 3000 — not 5173).
   URL changes immediately but the snapshot still shows the *previous*
   view until the chunk loads. Always `wait_for` target text first.
 - **`wait_for` matches DOM text, not rendered text.** Section labels
-  like „START-SCHRIFT" are `Start-Schrift` in the DOM with
+  like „AUSGANGSSCHRIFT" are `Ausgangsschrift` in the DOM with
   `text-transform: uppercase` — waiting for the uppercase form times
-  out. Wait for the h1 („Lineatur-Vorlage zum Schreiben") instead.
-- **The quiz auto-advances 650 ms after a correct answer** (timer in
-  `app/src/sections/quiz/useQuizEngine.ts`). The feedback alert (with
-  the Loth crop) is gone before a follow-up screenshot lands. Capture
-  it via `includeSnapshot: true` on the answer click.
+  out. Wait for the h1 („Übungsblatt für die deutsche Schreibschrift")
+  instead.
+- **The quiz auto-advances `AUTO_ADVANCE_MS` after a correct answer**
+  (`app/src/sections/quiz/useQuizEngine.ts`); a wrong pick stays until
+  „Weiter →". The success reveal can be gone before a follow-up
+  screenshot lands. Capture it via `includeSnapshot: true` on the answer
+  click.
 - **Snapshot uids go stale** after DOM changes (uid namespace prefix
   changes per snapshot). Never reuse uids across interactions that
   mutate the page.

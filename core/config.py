@@ -1,9 +1,10 @@
 """Centralised configuration via pydantic-settings.
 
-Loaded once at process start from `.env` + environment variables. Import the
-singleton: `from core.config import settings`.
+Loaded once at process start from the checkout's `.env` + environment
+variables. Import the singleton: `from core.config import settings`.
 """
 
+from datetime import date
 from pathlib import Path
 
 from pydantic import field_validator
@@ -25,7 +26,14 @@ _CORS_DEVELOPMENT_REGEX = (
 class Settings(BaseSettings):
     """Application settings."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore")
+    # The checkout root's .env, the same file every load_dotenv() call names
+    # (api/main.py, alembic/env.py, the tools): a cwd-relative ".env" would make
+    # the file depend on where the process happened to start. A missing file is
+    # skipped, so Cloud Run and CI, which set their variables directly, are
+    # unaffected; the process environment ranks above the file.
+    model_config = SettingsConfigDict(
+        env_file=REPO_ROOT / ".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore"
+    )
 
     # ------------------------------------------------------------------ Database
     database_url: str | None = None
@@ -45,20 +53,49 @@ class Settings(BaseSettings):
     # same relative path, so the default holds in the image and in a checkout;
     # `PRERENDER_DIR` overrides it (tests point it at a temp dir).
     prerender_dir: Path = REPO_ROOT / "app" / "prerender"
+    # The link-preview card (`tools/ogcard` builds it) that `GET /og/{page}.png`
+    # serves for every page until each gets its own. Same relative path in the
+    # image (api/Dockerfile) as in a checkout; `OG_IMAGE_PATH` overrides it.
+    og_image_path: Path = REPO_ROOT / "app" / "public" / "og.png"
 
-    # ------------------------------------------------------------------ Bot analytics
-    # Crawler page reads (the /seo-proxy path) are reported server-side to a
-    # SECOND Plausible site, never the human one (api/analytics.py). On by
-    # default only in production — a dev run must not write to the live bot
-    # site; `BOT_ANALYTICS=true|false` overrides either way.
-    plausible_bots_domain: str = "bots.kurrentschrift.ink"
-    bot_analytics: bool | None = None
+    # ------------------------------------------------------------------ Crawler hop proof
+    # The secret the site's nginx sends as `X-Prerender-Proof` on its hop to
+    # `/seo-proxy/*` (app/seo-hop.conf.template). Only with it does the API
+    # believe the hop's verdict copy and its `live` (api/verdict.py); the path
+    # is exempt from the origin gate, so anyone can reach it and send the other
+    # two headers. UNSET MEANS NOTHING MATCHES: every crawler page read counts
+    # `synthetic` — fewer, never forged. Attached by `--update-secrets` in
+    # api/cloudbuild.yaml, never by hand (docs/proposals/statistik-seite.md §9 S3).
+    seo_hop_secret: str | None = None
 
-    @property
-    def bot_analytics_enabled(self) -> bool:
-        if self.bot_analytics is not None:
-            return self.bot_analytics
-        return self.environment == "production"
+    # ------------------------------------------------------------------ Statistics
+    # `<project>.<dataset>` of the machine-read views (api/machine_reads_query.py):
+    # the queries read `_AllLogs` of the linked log dataset `<this>_logs`, so the
+    # one value names both. Not a secret: api/cloudbuild.yaml passes its default
+    # `kurrentschrift.machine_reads` in `--set-env-vars` on every deploy (a value
+    # set by hand would be gone after the next one). Unset — every local run —
+    # answers `not_configured`; set without the dataset or the runtime account's
+    # rights, `unavailable` (docs/proposals/statistik-seite.md §4).
+    machine_reads_dataset: str | None = None
+
+    # The visitors tile (`GET /stats/visitors`, api/plausible_visitors.py) reads
+    # the Plausible Stats API v2. The key is account-wide — it reads anyplot's
+    # sites too — so it lives in Secret Manager only and reaches the service via
+    # `--update-secrets` in api/cloudbuild.yaml (docs/proposals/statistik-seite.md
+    # §9 S12). UNSET MEANS `not_configured`: every local run and every test, so
+    # nothing here ever calls Plausible by accident.
+    plausible_api_key: str | None = None
+    plausible_site_id: str = "kurrentschrift.ink"
+    plausible_api_url: str = "https://plausible.io/api/v2/query"
+    # The Plausible site's reporting time zone: its `time:day` buckets and
+    # `date_range` dates are days of this zone, so the tile's today is taken
+    # here. It must match the site's setting in Plausible (plan §9 S11).
+    plausible_timezone: str = "Europe/Zurich"
+    # The first FULL day of the `stayed_10s` event in that zone (owner decision,
+    # plan §6, §11 E9) — the tracker (plan PR 1) shipped on 2026-12-19, and a
+    # partly measured day would count too few. Days before it carry no engaged
+    # number and stay out of both sums. `ENGAGED_SINCE` overrides it.
+    engaged_since: date = date(2026, 12, 20)
 
     # ------------------------------------------------------------------ Rate limit
     # Two token buckets per client, both in `api/rate_limit.py`, narrow first.
@@ -125,11 +162,18 @@ class Settings(BaseSettings):
     # newline while an HTTP header physically cannot transport one — the
     # X-Admin-Token break-glass path then rejects every request with 401 and no
     # token value can ever fix it. Strip at the source rather than at each use
-    # site; whitespace is meaningless in all five Secret-Manager-backed values,
-    # and `origin_secret` is compared against a header for exactly the same
-    # reason the ADMIN_TOKEN incident of 2026-08 happened.
+    # site; whitespace is meaningless in all seven Secret-Manager-backed values,
+    # and `origin_secret` and `seo_hop_secret` are compared against a header for
+    # exactly the same reason the ADMIN_TOKEN incident of 2026-08 happened.
     @field_validator(
-        "database_url", "cf_access_team_domain", "cf_access_aud", "admin_token", "origin_secret", mode="after"
+        "database_url",
+        "cf_access_team_domain",
+        "cf_access_aud",
+        "admin_token",
+        "origin_secret",
+        "seo_hop_secret",
+        "plausible_api_key",
+        mode="after",
     )
     @classmethod
     def _strip_secret(cls, value: str | None) -> str | None:

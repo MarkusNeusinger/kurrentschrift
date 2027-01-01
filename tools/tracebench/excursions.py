@@ -150,7 +150,7 @@ def main() -> None:
 
     root = find_fixture_root(DEFAULT_FIXTURES_DIR, "suetterlin", "words")
     # The sensor reads the evidence ink of a root, so its numbers belong to
-    # that root — named before the first distance, pinnable like every bench.
+    # that root — named before the first distance, pinnable like the word bench.
     announce_roots([root], args.expect_root)
     reference = load_reference(root)
     dist_cache: dict[str, np.ndarray | None] = {}

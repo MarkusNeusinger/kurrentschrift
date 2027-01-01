@@ -80,6 +80,9 @@ export const common = {
     // robots.txt (crawler-richtlinie.md §3).
     github: 'GitHub',
     githubUrl: 'https://github.com/MarkusNeusinger/kurrentschrift',
+    // „Die Seite in Zahlen" (/statistik): linked here and from the Impressum
+    // only, never from the header or a hub (statistik-seite.md §7).
+    statistik: 'Statistik',
   },
   // The one recognizable (i) affordance (InfoHint) used across public + admin:
   // surfaces stay minimal, the detail sits a tap away.
@@ -104,14 +107,41 @@ export const common = {
     // Followed in JSX by the <code>uv run uvicorn …</code> dev-server hint.
     apiUnreachableDevHint: 'Im lokalen Dev läuft sie über',
   },
-  // Router-level error surface (RouteError) — stale-deploy chunk load etc.
+  // The router's error surfaces (routes/RouteError + routes/AdminRouteError).
+  // Two cases, two texts: a STALE chunk (a deploy replaced the files an open
+  // tab still asks for — a reload is the fix) and an UNEXPECTED error (a bug,
+  // which a reload rarely cures). Until 2026-12-10 one sentence promised a
+  // reload would help with both. The raw exception never appears on the page:
+  // it is English, it means nothing to a visitor, and the console already
+  // carries it.
   routeError: {
-    title: 'Da ist etwas schiefgegangen.',
-    body: 'Vermutlich ist die Seite veraltet (neue Version veröffentlicht). Ein Neuladen behebt das in der Regel.',
     reload: 'Seite neu laden',
+    toHome: 'Zur Startseite',
     // Shown for the blink between recognising a stale chunk and the automatic
     // reload — the visitor should see a reason, not an empty page.
     reloading: 'Die Seite war veraltet — die neue Fassung wird geladen …',
+    stale: {
+      title: 'Diese Seite ließ sich nicht laden',
+      body: 'Meist heißt das nur, dass eben eine neue Fassung der Seite erschienen ist und dein Browser noch nach Teilen der alten sucht. Lade die Seite neu, dann holt er sich die neuen.',
+    },
+    unexpected: {
+      title: 'Da ist etwas schiefgegangen',
+      body: 'Beim Aufbau dieser Seite ist ein Fehler passiert. Lade sie neu oder fang auf der Startseite wieder an — kommt er wieder, liegt er bei mir und nicht bei dir.',
+    },
+    // The workbench's copy, here rather than in the admin catalog: its error
+    // surface sits in the route table, which ships in the entry chunk, and the
+    // admin catalog must stay out of that (locales/index.ts).
+    admin: {
+      stale: {
+        title: 'Diese Ansicht ließ sich nicht laden',
+        body: 'Vermutlich ist gerade eine neue Fassung ausgeliefert worden, und der Browser sucht noch Teile der alten. Neu laden holt die neue.',
+      },
+      unexpected: {
+        title: 'Diese Ansicht ist beim Aufbau gescheitert',
+        body: 'Die technische Meldung steht in der Browser-Konsole. Kopfleiste und geladene Daten bleiben stehen — die anderen Ansichten lassen sich weiter öffnen.',
+      },
+      toStart: 'Zur Vorlagen-Auswahl',
+    },
   },
   // 404 surface (NotFoundPage).
   notFound: {

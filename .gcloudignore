@@ -59,6 +59,8 @@ tools/glyphbench/fixtures
 tools/glyphbench/runs
 tools/wordbench/fixtures
 tools/wordbench/runs
+laufform_*.json
+laufform_*.csv
 runs
 temp
 

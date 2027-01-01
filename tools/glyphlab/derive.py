@@ -105,11 +105,7 @@ def derive_stages(case: GlyphCase, n_anchors: int | None = None) -> list[Stage]:
     if not case.is_constant:
         raise ValueError(f"stage capture is Gleichzug-only; {case.key} is {case.width_resolver!r}")
     from core.pipeline import DEFAULT_N_ANCHORS, _resample_strokes, _split_raw_strokes  # noqa: PLC0415
-    from core.suetterlin import (  # noqa: PLC0415
-        _smooth_snapped_strokes,
-        _snap_strokes_to_skeleton,
-        _verticalize_downstrokes,
-    )
+    from core.suetterlin import _smooth_snapped_strokes, _snap_strokes_to_skeleton, _verticalize_downstrokes  # noqa: PLC0415
 
     crop, mask, skel, aux = _crop_stack(case)
     width_map = aux["width_map"]

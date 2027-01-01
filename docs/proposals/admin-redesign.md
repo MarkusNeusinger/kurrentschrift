@@ -1,6 +1,6 @@
 # Admin-Redesign auf der grünen Wiese 2026-09-17 — Optionen, Szenarien, Rückfragen
 
-> **Status (2026-09-24): teil-umgesetzt.** **Die Phasen 0 und 1 sind im Code ausgeliefert**
+> **Status (2027-01-01): teil-umgesetzt.** **Die Phasen 0 und 1 sind im Code ausgeliefert**
 > — die neun PRs aus §15.2 und die acht aus §15.4 (#621, #622, #626, #625, #624, #627,
 > #629, #631) plus der Nachzug #628, behoben mit #633; die drei Autor-Entscheide vom
 > 2026-09-19 (§4.6) sind mit #623 gebucht. Offen aus Phase 0 ist genau ein Schritt, der
@@ -16,14 +16,17 @@
 > am 2026-09-20 entschieden (§4.7; H gegen die Empfehlung und zugleich die Antwort auf
 > FM3 der Freigabe-Maschine). Offen bleibt aus PR 13 allein die RUNDE — das Instrument
 > steht, die Kalibrierung braucht mindestens 30 unter Format 2 GEMESSENE Kästen, und davon
-> gibt es noch keinen. Heute misst nur ein Folger-Lauf; eine von Hand gezeichnete Bahn
-> bleibt grau, solange sie ungemessen ist — `pfad --messen` (V21) ist nicht gebaut (§14,
-> Schritt 9; berichtigt am 2026-09-24, hier stand „bis auf zwei PRs"): **die Ampel steht,
+> gibt es noch keinen. Gemessen wird von einem Folger-Lauf und seit #662 auch von
+> `pfad --messen` (V21), das eine von Hand gezeichnete Bahn nachmisst — bis dahin bleibt sie
+> grau (§14, Schritt 9; berichtigt am 2026-09-24, hier stand „bis auf zwei PRs"). In die Runde
+> kommen nur Kästen aus `practice` und keine gezeichneten Bahnen (Autor-Entscheid vom
+> 2026-12-25, §15.7 Nr. 34; der Filter dazu fehlt noch): **die Ampel steht,
 > geeicht ist sie nicht**, ihre acht Schwellen bleiben „vorläufig". **Phase 5 wartet auf den
 > Autor:** FM1, FM2, FM4, FM5, FM6 aus [`freigabe-maschine.md`](freigabe-maschine.md) §10 (FM3 ist
 > entschieden), der Lese-Sweep über die Admin-API vor M1 (dort §12, mit Rückfrage) und V1 (§15.3).
-> Die Phasen 3 und 4 sind unberührt bis auf die Tintentreue-Verteilung der Stufe 1, die seit dem
-> 2026-09-25 in der Statistik-Ansicht steht (§15.1, Zeile 3); die offenen Geschmacksfragen — jede mit der Empfehlung gebaut,
+> Die Phasen 3 und 4 sind unberührt bis auf ein Stück der Stufe 1: die Tintentreue-Verteilung
+> steht seit #661 in der Statistik-Ansicht der Eigenhand (§15.1, Zeile 3). Die offenen
+> Geschmacksfragen — jede mit der Empfehlung gebaut,
 > jede mit einem Wort kippbar — sammeln §15.5 (Phase 0/1) und §15.7 (Phase 2, dort auch die drei
 > Schritte, die nur der Autor tun kann; die Ziehung der zwei Rückhaltemengen ist davon am
 > 2026-09-21 getan, Nr. 32). Auf Wunsch des Autors entstanden („noch nichts
@@ -333,7 +336,7 @@ Verworfen-Listen der Metrik bleiben geschlossen.
 |---|---|---|
 | 2026-07-31 | „nicht immer Screenshot in Paint" — EINE Werkbank und der Korb als `work_items` | umgesetzt (W1–W6, Redesign „aus einem Guss") |
 | 2026-07-31 | „In meiner Hand, aber jeden Text" — Vorkommen speichern auf allen drei Ebenen | H0–H2 umgesetzt, H3–H5 offen |
-| 2026-08-02 | Issues #270 (Laufform-Apply in der SPA), #271 (veraltete Overrides), #272 (Ernte aus dem Admin), #274 (Kopplungshöhen persistieren) | #270 bis auf die Paarseite geschlossen; #271, #272, #274 offen |
+| 2026-08-02 | Issues #270 (Laufform-Apply in der SPA), #271 (veraltete Overrides), #272 (Ernte aus dem Admin), #274 (Kopplungshöhen persistieren) | #270 bis auf die Paarseite geschlossen; #274 geschlossen (2026-12-25); #271, #272 offen |
 | 2026-08-03 | „`min_n` goes to 1 — better once than never" | teilweise (Apply-Boden 3 bleibt) |
 | 2026-08-07 | Manuelle Autorenschritte → Todoist | bindend |
 | 2026-08-22 bis 27 | Eigenhand: Wortvorrat, Bögen, Buchführung und Streifen in der DB, Übergangsraum als eine Zeile, Wortsuche als Einstieg, Lineatur ausblendbar | umgesetzt (Phasen 1–4f) |
@@ -2915,7 +2918,8 @@ berührt oder sichtbar Geschmackssache ist.
   — wiederholt wird NICHTS von selbst.
 - **V21 Nachgefahrene Bahnen werden gemessen** (`pfad --messen`, Sensoren
   1/3/4/5 sind referenzfrei); „von Hand" ist ein Herkunfts-Chip, nie eine
-  Ampelfarbe; bis dahin zwei Zähler (gemessen / ungemessen).
+  Ampelfarbe; bis dahin zwei Zähler (gemessen / ungemessen). Gebaut mit
+  #662 (§15.7).
 - **V22 Guard-Eigner-Regel:** Apply nur, wenn `hand.id == sources.hand_id`
   einer Quelle desselben Stils oder der Stempel
   `templates.trace_meta["laufform"]["hand_id"]` der V100-Zeile passt; fehlt
@@ -3188,18 +3192,20 @@ wer eine davon wieder aufmacht, braucht einen neuen Entscheid.
    (`tools/eigenhand/tintentreue_calibration.py::boxes_of_hand` fragt nach
    `gemessen`, nicht nach der Herkunft) — gemessen unter Format 2, also mit
    den bewerteten Sensoren im Eintrag (`core/eigenhand/tintentreue.py`,
-   `VOLLSTAENDIG_AB_FORMAT = 2`). Die rechnet heute nur der Folger beim
-   Nachfolgen; der Streifen-Editor speichert eine gezeichnete Bahn mit
-   leerem `meta`. Eine von Hand gezeichnete Bahn steht darum grau als „von
-   Hand gezeichnet", **solange sie ungemessen ist**: das Grau hängt an der
+   `VOLLSTAENDIG_AB_FORMAT = 2`). Die rechnet der Folger beim Nachfolgen;
+   der Streifen-Editor speichert eine gezeichnete Bahn mit leerem `meta`.
+   Eine von Hand gezeichnete Bahn steht darum grau als „von Hand
+   gezeichnet", **solange sie ungemessen ist**: das Grau hängt an der
    fehlenden Messung, nicht an der Herkunft (`tintentreue.py`, grauer
    Zustand 3), und nach V21 misst `pfad --messen` sie nach, worauf sie
-   dieselbe Ampel trägt. `pfad --messen` ist nicht gebaut — bis dahin zählt
-   eine gezeichnete Bahn nicht mit. Nicht entschieden ist, ob eine
-   gezeichnete Bahn, sobald sie gemessen ist, überhaupt in die Runde gehört:
+   dieselbe Ampel trägt — gebaut mit #662 (`tools/eigenhand/measure.py`,
+   → Nachmessung). **In die Runde gehört sie auch gemessen nicht**
+   (Autor-Entscheid vom 2026-12-25, §15.7 Nr. 34): beurteilt werden nur
+   Kästen aus `practice`, und nur Bahnen, die ein Folger gelegt hat — der
+   Gegenstand, den
    [`menschliche-bewertung.md`](../reference/menschliche-bewertung.md) §8b
-   nennt als Gegenstand „die Bahn, die ein Folger über seine Tinte gelegt
-   hat", der Filter fragt nur nach `gemessen` (§15.7, Nr. 34). Am 2026-09-24
+   schon nennt. Der Filter selbst fragt bis zu seinem eigenen PR noch
+   allein nach `gemessen`. Am 2026-09-24
    gibt es keinen einzigen gemessenen Kasten: über die Admin-API gelesen
    tragen sieben Kästen von `mn-suetterlin` eine Bahn,
    alle unter Format 1 und darum grau (Entscheid I). Bis zur Runde bleiben
@@ -3230,16 +3236,16 @@ PRs des Schnitts sind **alle dreizehn gemergt** (§15.6, mit Nummern und
 einer Zeile je Zeile) — zuletzt **PR 12** (`pfad --spans`, #650) und das
 **Instrument** von PR 13 (#649). Was von PR 13 offen bleibt, ist die RUNDE
 selbst: sie beurteilt 30 unter Format 2 gemessene Kästen blind, und davon
-gibt es noch keinen. Heute misst nur der Folger; eine von Hand gezeichnete
-Bahn bleibt grau, solange sie ungemessen ist — `pfad --messen` (V21) ist
-nicht gebaut (§14, Schritt 9). **Die
+gibt es noch keinen. Es misst der Folger, und seit #662 misst
+`pfad --messen` (V21) eine von Hand gezeichnete Bahn nach; bis dahin bleibt
+sie grau (§14, Schritt 9). **Die
 Phase ist darum gebaut, aber nicht abgeschlossen: die Ampel steht, geeicht
 ist sie nicht**, und ihre acht Schwellen bleiben ausdrücklich „vorläufig". Phase 5 hat ihr
 erstes Doc (§15.3, Schritt 1) und ihren Pin-PR (Schritt 2); gebaut ist von
 ihr nichts, und fünf Rückfragen (FM1, FM2, FM4, FM5, FM6 — FM3 ist seit dem
 2026-09-20 entschieden) plus der Lese-Sweep halten den Bau an. Die
-Phasen 3 und 4 sind unberührt — bis auf ein Stück der Stufe 1: die
-Tintentreue-Verteilung steht seit dem 2026-09-25 in der Statistik-Ansicht
+Phasen 3 und 4 sind unberührt bis auf ein Stück der Stufe 1: die
+Tintentreue-Verteilung steht seit #661 in der Statistik-Ansicht
 (§15.1, Zeile 3). Was Phase 2 an Geschmacksfragen und
 Autor-Schritten hinterlässt, sammelt **§15.7**. Die Reihenfolge der Sätze in
 §15.2–§15.7 ist die Chronologie, nicht die Nummerierung: §15.4 bis §15.7
@@ -3251,8 +3257,8 @@ sind angehängt, weil § Nummern nie umgeschrieben werden.
 |---|---|---|---|
 | **0** Reparaturen + Regeln | die eine Liste aus §5.2: Overflow · Tab-Titel · erwartete 404 stumm · Wort-Detail ohne `word_instance` · Korb-Drawer mit Filtern · Rohzahlen-Chip · Apply-Guard · authored-Regel · Ebenen-, Rollen- und `mono`-Token — dazu der Wegwerf-Verify-Stack als ausführbares Rezept | V1, V8, V17, V22, V23, V26; Kleinkram | §5.2, §6.7; Schnitt in §15.2 |
 | **1** Scope + Arbeitslisten | Scope-Leiste mit zwei Feldern, die nicht schaltet; `h=` optional in den `focus.ts`-Buildern, Korb- und Todoist-Links tragen es immer; kompakte Liste als Vorgabe mit URL-Zustand in den drei Übersichten; `?reiter=`-Split der Eigenhand-Seite; Übergabekarten-Bauteil + `report --faellig`; Tastatur-Regel; Rollen-Etiketten und „Bahn" statt „Pfad" in der Oberfläche. Der Picker bleibt Einstieg; ein „Heute" vor Phase 4 läge unter `/admin/heute` | Q2 a, Q7 b, Q8 a + b (nicht c), Q25 a, **P1-Q1 c, P1-Q3 a, P1-Q11 b** (§4.6); V2, V14, V15, V19, V24 | §5.1 Ideen 1, 4, 11, 18; §7.1–§7.2; PR-Schnitt §15.4 |
-| **2** Tintentreue + Nachfahren | **Zeile neu geschrieben 2026-09-20 nach der Erkundung** — sie führte sonst den alten und den berichtigten Plan nebeneinander. Was gebaut wird: die Archiv-Kette für authored-Bahnen und authored-Spans VOR dem ersten nachgefahrenen Kasten; der gespeicherte Format-Marker; dann PFAD_FORMAT 2 im Lockstep mit seinen DREI echten Schema-Änderungen — Skip-Einträge, Span-Herkunft je Kasten, Feld-Schutz (die Sensoren 4/5 sind additiv und gehören nicht zum Format, §6.3); das Werkzeug schreibt im zweiten Release die fünf Sensoren; `tintentreue.py` mit „vorläufigen" Schwellen und §14-Vorregistrierung, zuletzt die EINE Kalibrierung je Hand samt dem Instrument, das es dafür noch nicht gibt; meta-only Read; der Vorab-Split von `StripsPanel`; eine ganze Nachfahr-Listenfläche mit einer Zeile je KASTEN (kein „Filter", §7.2) in der Ordnung Schwere → Streifen; `PATCH …/pfade/{box}` + ETag; der Streifen-Editor mit „Speichern & weiter", Absetzer-Soll und den Buchstabengrenzen (Vollbild und Werkzeuge oben sind schon gebaut, §6.4); `pfad --spans`; der lokale Trainings-Export. **Stand 2026-09-21: alle dreizehn PRs sind gemergt**, zuletzt `pfad --spans` (#650) und das Kalibrier-INSTRUMENT (#649); offen ist nur noch die Kalibrier-RUNDE selbst, die ohne 30 unter Format 2 gemessene Kästen nicht laufen kann (heute misst nur der Folger; eine von Hand gezeichnete Bahn bleibt grau, solange sie ungemessen ist — `pfad --messen`, V21, ist nicht gebaut; berichtigt 2026-09-24) — §15.6 | Q4 a + (i), Q6 b, Q9 b, Q10 b, Q12 b, Q13 (Phase 2: b), Q14 a, Q15 b mit Korrektur, Q18; V5, V7, V20, V21; **Entscheide A–I** (§4.7) | §6.3, §6.4, §6.7; PR-Schnitt **§15.6**, Offenes **§15.7** |
-| **3** Rollen-Spalten + Stufe 1 | Router-Zeilen; Rollen-Spalten in Buchstabe · Übergang · Wort mit der zweiten Hand eingeklappt, beschriftet, nie verrechnet; Belegleiste; beschriftete Leerflächen für Phase 5; `hands.kind` + `work_items.hand_id` als EIN Schema-PR; Stufe 1 = Belegzahlen, Tintentreue-Verteilung, Ausschnitt-Stapel, Feder-Halbbreite — keine Pipeline aus Bahnen; Kohorten-Filter + Warn-Chip „gemischte Federn". **Stand 2026-09-25: aus der Stufe 1 ist die Tintentreue-Verteilung gebaut** — auf `/admin/eigenhand?reiter=statistik` (`TintentreuePanel` + die reine `tintentreueVerteilung.ts`), gezählt aus dem schon bestehenden Hand-Read `GET /eigenhand/pfade/{hand}` ohne neue Route und ohne neuen Server-Code: folgt · folgt teils · folgt nicht mit dem entscheidenden Sensor, grau mit seinen Gründen, auf Wunsch je Fassung, „vorläufig" am Kopf, solange die Schwellen geliehen sind, und nie zu einer Zahl verrechnet (§6.3 „keine Skalarzahl"). Ein Sprung in die Nachfahr-Liste steht nur, wo eine bestehende Listenachse GENAU die gezählten Kästen wählt; eine Achse je Ampelstufe bekam die Liste nicht. Der Rest der Phase 3 ist unberührt | Q3 a, Q11 b, Q16 a; V1, V4, V7, V16 | §5.1 Ideen 2, 3, 9; §6.1, §6.2, §6.5 |
+| **2** Tintentreue + Nachfahren | **Zeile neu geschrieben 2026-09-20 nach der Erkundung** — sie führte sonst den alten und den berichtigten Plan nebeneinander. Was gebaut wird: die Archiv-Kette für authored-Bahnen und authored-Spans VOR dem ersten nachgefahrenen Kasten; der gespeicherte Format-Marker; dann PFAD_FORMAT 2 im Lockstep mit seinen DREI echten Schema-Änderungen — Skip-Einträge, Span-Herkunft je Kasten, Feld-Schutz (die Sensoren 4/5 sind additiv und gehören nicht zum Format, §6.3); das Werkzeug schreibt im zweiten Release die fünf Sensoren; `tintentreue.py` mit „vorläufigen" Schwellen und §14-Vorregistrierung, zuletzt die EINE Kalibrierung je Hand samt dem Instrument, das es dafür noch nicht gibt; meta-only Read; der Vorab-Split von `StripsPanel`; eine ganze Nachfahr-Listenfläche mit einer Zeile je KASTEN (kein „Filter", §7.2) in der Ordnung Schwere → Streifen; `PATCH …/pfade/{box}` + ETag; der Streifen-Editor mit „Speichern & weiter", Absetzer-Soll und den Buchstabengrenzen (Vollbild und Werkzeuge oben sind schon gebaut, §6.4); `pfad --spans`; der lokale Trainings-Export. **Stand 2026-09-21: alle dreizehn PRs sind gemergt**, zuletzt `pfad --spans` (#650) und das Kalibrier-INSTRUMENT (#649); offen ist nur noch die Kalibrier-RUNDE selbst, die ohne 30 unter Format 2 gemessene Kästen nicht laufen kann (eine von Hand gezeichnete Bahn bleibt grau, solange sie ungemessen ist; berichtigt 2026-09-24 — `pfad --messen`, V21, misst sie seit #662 nach) — §15.6 | Q4 a + (i), Q6 b, Q9 b, Q10 b, Q12 b, Q13 (Phase 2: b), Q14 a, Q15 b mit Korrektur, Q18; V5, V7, V20, V21; **Entscheide A–I** (§4.7) | §6.3, §6.4, §6.7; PR-Schnitt **§15.6**, Offenes **§15.7** |
+| **3** Rollen-Spalten + Stufe 1 | Router-Zeilen; Rollen-Spalten in Buchstabe · Übergang · Wort mit der zweiten Hand eingeklappt, beschriftet, nie verrechnet; Belegleiste; beschriftete Leerflächen für Phase 5; `hands.kind` + `work_items.hand_id` als EIN Schema-PR; Stufe 1 = Belegzahlen, Tintentreue-Verteilung, Ausschnitt-Stapel, Feder-Halbbreite — keine Pipeline aus Bahnen; Kohorten-Filter + Warn-Chip „gemischte Federn". **Nachgetragen mit #661: aus der Stufe 1 ist die Tintentreue-Verteilung gebaut** — auf `/admin/eigenhand?reiter=statistik` (`TintentreuePanel` + die reine `tintentreueVerteilung.ts`), gezählt aus dem bestehenden Hand-Read `GET /eigenhand/pfade/{hand}` ohne neue Route und ohne neuen Server-Code: folgt · folgt teils · folgt nicht mit dem entscheidenden Sensor, grau mit seinen Gründen, auf Wunsch je Fassung, „vorläufig" am Kopf, solange die Schwellen geliehen sind, und nie zu einer Zahl verrechnet (§6.3 „keine Skalarzahl"). Von Hand gezeichnete Bahnen bleiben nach V21 getrennt: gemessen zählen sie in ihrer Stufe und stehen dort als „davon N von Hand gezeichnet", ungemessen stehen sie unter Grau. Ein Sprung in die Nachfahr-Liste steht nur, wo eine bestehende Listenachse GENAU die gezählten Kästen wählt; eine Achse je Ampelstufe bekam die Liste nicht. Der Rest der Phase 3 ist unberührt | Q3 a, Q11 b, Q16 a; V1, V4, V7, V16 | §5.1 Ideen 2, 3, 9; §6.1, §6.2, §6.5 |
 | **4** C-Bausteine auf A | „Heute" wird `/admin`, mit Bestandskopf (nur Zahlen, keine Marke) und nach der Wachstumsschleife der Eigenhand geordnet; der Picker wandert in den Vorlagen-Chip; `?liste=` + ‹ ›; Arbeitsvorrat; Nachfahr-Liste nach Schwere → Bahn-Deckung → Gewicht → Streifen, die Streifenfolge als Umschalter; „Speichern & weiter" entlang der Liste; Korb-Seite `/admin/korb` | Q5 a, Q7 a, Q13 (ab Phase 4: a + c), Q24 a; Leitsatz 2 | §9.1–§9.2 mit dem Vokabular aus §5.0 |
 | **5** Produktionshand | läuft PARALLEL ab Phase 1 — eigenes Gleis, §15.3 | Q1 a, Q17, Q19–Q24 | §6.6, §6.7 |
 
@@ -3778,7 +3784,7 @@ hier stand „Elf sind gemergt, zwei offen", geschrieben vor #649 und #650).
 | 10 | **#644** | **die Zeile erwartete EINEN umgebauten Dialog, gebaut ist ein ZWEITER, schlanker** (Entscheid G) — mit der Zeichenfläche als gemeinsamem Bauteil, nicht als Kopie. Neu gegenüber der Zeile: die nominale Lineatur des Kastens aus der API, ohne die ein aufgegebener Kasten gar keinen Rahmen hätte (§6.4) |
 | 11 | **#647** | **die Zeile sagte „Er zieht KEINE Rückhaltemenge" — Entscheid H hat das umgedreht:** zwei getrennte Mengen, gezogen als eigener, einmaliger Akt über die Streifen des eingefrorenen Plans. Derselbe Entscheid beantwortet FM3 der Freigabe-Maschine (§15.3) |
 | 12 | **#650** | `pfad --spans` — er musste die Ausnahme der Wellen-Ordnung nicht in Anspruch nehmen. **A48 bestätigt am Code:** die Zuordnung des Folgers entsteht aus Slot-Etiketten, die der DEKODIERER ausgibt, also war sie für eine gezeichnete Bahn wirklich neue Arbeit. Gemessen gegen die Zuordnung des Folgers, `dtw` adoptiert; die ausdrücklich benannte Grenze ist die Zirkularität der Referenz, und die Messung, die sie bricht, läuft erst auf den Bahnen des Autors |
-| 13 | **#649 — nur das INSTRUMENT** | Kalibrier-Instrument gebaut, `menschliche-bewertung.md` §8b vorher nachgezogen, die Runde vorregistriert. **Die RUNDE selbst ist die Abschlussbedingung und steht aus:** sie beurteilt 30 unter Format 2 gemessene Kästen blind, und davon existiert noch keiner; heute misst nur der Folger, und eine von Hand gezeichnete Bahn bleibt grau, solange sie ungemessen ist — `pfad --messen` (V21) ist nicht gebaut (berichtigt 2026-09-24; ob eine gemessene gezeichnete Bahn in die Runde gehört, ist §15.7 Nr. 34). Bis dahin bleiben die acht Schwellen „vorläufig", `VORLAEUFIG` ist unberührt, und die Ampel sagt das in ihrer Antwort mit |
+| 13 | **#649 — nur das INSTRUMENT** | Kalibrier-Instrument gebaut, `menschliche-bewertung.md` §8b vorher nachgezogen, die Runde vorregistriert. **Die RUNDE selbst ist die Abschlussbedingung und steht aus:** sie beurteilt 30 unter Format 2 gemessene Kästen blind, und davon existiert noch keiner; eine von Hand gezeichnete Bahn bleibt grau, solange sie ungemessen ist (berichtigt 2026-09-24), und `pfad --messen` (V21) misst sie seit #662 nach (in die Runde gehört sie auch gemessen nicht, §15.7 Nr. 34). Bis dahin bleiben die acht Schwellen „vorläufig", `VORLAEUFIG` ist unberührt, und die Ampel sagt das in ihrer Antwort mit |
 
 Zwei PRs fuhren neben dem Schnitt: **#645** (die Sprachregel als
 [`sprachregelung.md`](../reference/sprachregelung.md) §5) und **#646** (was
@@ -3922,10 +3928,11 @@ prüfbar, und Nr. 32 ist am 2026-09-21 getan worden:
     der Autor blind bleibt. **Die lokale Datenwurzel
     `data/samples/own-hand/mn-suetterlin` war am 2026-09-24 veraltet** —
     Kartei vom 2026-09-09, ohne Ziehung —, weil die Sitzung vom 2026-09-21
-    in einer anderen Datenwurzel arbeitete. Die Eigenhand-Werkzeuge laden
-    `.env` nicht und sehen das Archiv darum nur mit `--archive` (oder einem
-    in der Shell gesetzten `KURRENTSCHRIFT_ARCHIVE`); ohne das hätte ein
-    lokales `training_set --draw` die Ziehung übersehen und eine ZWEITE
+    in einer anderen Datenwurzel arbeitete. Die Eigenhand-Werkzeuge sehen
+    das Archiv nur, wo `--archive` oder `KURRENTSCHRIFT_ARCHIVE` es nennt —
+    exportiert oder in der `.env` des Checkouts (berichtigt 2026-12-23: hier
+    stand, sie läsen `.env` nicht; sie tun es seit #411). Ohne beides hätte
+    ein lokales `training_set --draw` die Ziehung übersehen und eine ZWEITE
     erlaubt — für diese Hand läuft `--draw` nie wieder. Die sieben angehefteten Referenzwörter
     `S0182`–`S0188` sind in der Ziehung, geschrieben sind sie noch nicht:
     sie kommen auf den nächsten im Admin erzeugten Bogen, und das ist
@@ -3940,14 +3947,21 @@ prüfbar, und Nr. 32 ist am 2026-09-21 getan worden:
 Und der eine Posten, der am Autor hängt, aber an keinem der drei Schritte
 oben: die **Kalibrier-Runde** aus PR 13. Das Instrument steht seit #649;
 die Runde braucht mindestens 30 unter Format 2 gemessene Kästen, und messen
-tut heute nur der Folger (`tools.eigenhand.pfad --apply`, ein
-Schreibschritt des Autors). Eine von Hand gezeichnete Bahn bleibt grau,
-solange sie ungemessen ist — `pfad --messen` (V21) ist nicht gebaut —, und
-zählt bis dahin nicht mit (berichtigt 2026-09-24 — der Satz hängte die
-Runde an die drei Schritte oben und damit an die erste von Hand gezeichnete
-Bahn). Bis zur Runde bleiben die acht Schwellen „vorläufig", und die Ampel
-sagt das in ihrer eigenen Antwort mit. Daran hängt eine Frage, die heute
-folgenlos ist:
+tut der Folger (`tools.eigenhand.pfad --apply`, ein Schreibschritt des
+Autors). Eine von Hand gezeichnete Bahn bleibt grau, solange sie ungemessen
+ist, und zählt bis dahin nicht mit (berichtigt 2026-09-24 — der Satz hängte
+die Runde an die drei Schritte oben und damit an die erste von Hand
+gezeichnete Bahn). **Nachgetragen mit #662: V21 ist gebaut.**
+`tools.eigenhand.pfad --messen` misst eine gezeichnete Bahn nach
+(`tools/eigenhand/measure.py`, → Nachmessung im Glossar) — auf derselben
+Tinte, die der Folger bekäme, Papier-Exkursion und AIoU mit dem Code des
+Folgers, „Tinte ohne Bahn" und Absetzer als Lesart derselben Frage ohne
+Dekodierung; Züge, Registrierung und Buchstabengrenzen bleiben Byte für
+Byte, geschrieben wird je Kasten per `PATCH` mit `If-Match`. Auch das ist
+ein Schreibschritt des Autors (`--apply`, Snapshot davor). Bis zur Runde
+bleiben die acht Schwellen „vorläufig", und die Ampel sagt das in ihrer
+eigenen Antwort mit. Daran hing eine Frage, die ohne `pfad --messen`
+folgenlos war; sie ist entschieden:
 
 34. **Gehört eine gezeichnete Bahn, sobald sie gemessen ist, in die
     Kalibrier-Runde?** (angelegt 2026-09-24) Die zwei Stellen, die das
@@ -3961,4 +3975,11 @@ folgenlos ist:
     gezeichnete Bahnen draußen bleiben sollen: eine Herkunfts-Bedingung in
     `boxes_of_hand` und ein Satz in §8b. V21 bleibt davon unberührt — die
     Ampel darf eine gezeichnete Bahn beurteilen, auch wenn die Runde sie
-    nicht nimmt.
+    nicht nimmt. **Entschieden am 2026-12-25: nein.** Die Runde nimmt nur
+    Kästen aus `practice` und keine gezeichneten Bahnen, auch keine
+    nachgemessenen. Der Filter ist noch nicht gebaut:
+    `tintentreue_calibration.py` fragt bis zu seinem eigenen PR allein nach
+    `gemessen`, und dieser PR muss auf `main` sein, **bevor** das erste
+    `pfad --messen --apply` läuft. Die Herkunfts-Bedingung findet eine
+    Zeichnung an `verfahren: "authored"` (die Nachmessung schreibt dazu
+    `meta.measurement.measured_by: "messen"`).

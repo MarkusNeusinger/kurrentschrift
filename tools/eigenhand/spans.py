@@ -474,9 +474,9 @@ def check(
     the seed (`wobbled`), because the clean reading is an upper bound by
     construction.
 
-    `expect_root` is the house precondition every entry point that reads a
-    frozen root carries: the base is named before the first measurement and the
-    run aborts on a mismatch. Anyone carrying a number out of a session passes
+    `expect_root` is the precondition the word bench and the trace tools carry
+    (`tools/wordbench/roots.py`): the base is named before the first measurement
+    and the run aborts on a mismatch. Anyone carrying a number out of a session passes
     it — the roots are gitignored, so a re-export is otherwise invisible.
     """
     from tools.eigenhand.pfad import KONFIGURATION

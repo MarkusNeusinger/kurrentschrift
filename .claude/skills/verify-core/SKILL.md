@@ -20,12 +20,13 @@ uv run --extra test pytest
 async deps live in the `test` extra; in an already-synced checkout
 plain `uv run pytest` happens to work.)
 
-Expected: all pass (~350 tests across ~30 modules in well under a
-minute; a handful of tool-fixture tests skip when the local-only bench
-fixtures are absent — normal). Check "all pass", not an exact count —
-the suite grows continuously. The fixtures in `tests/conftest.py` are synthetic (an
-800×800 chart with a vertical bar) — no real data, DB, or network is
-touched, so pytest is always safe to run.
+Expected: all pass (a handful of tool-fixture tests skip when the
+local-only bench fixtures are absent — normal). The full suite takes
+several minutes in a cloud container, longer than the Bash tool's
+default 120 s timeout: run it with `run_in_background: true` or a
+`timeout` of 600000. The fixtures in `tests/conftest.py` are synthetic
+(an 800×800 chart with a vertical bar) — no real data, DB, or network
+is touched, so pytest is always safe to run.
 
 Lint + format — the same checks CI gates (CI syncs
 `--extra dev --extra test --frozen` first and then calls ruff
@@ -61,7 +62,7 @@ bbox = {"y0": 100, "y1": 700, "x0": 300, "x1": 500, "mask_strokes": [],
 raw_path = [{"x": 400.0, "y": float(y)} for y in range(200, 601, 10)]  # downstroke
 
 tpl = canonical_from_path(raw_path, bbox, "/tmp/kurrentschrift-smoke-chart.png",
-                          glyph="l", position="medial")
+                          glyph="l")
 print("keys:", sorted(tpl.keys()))
 print("n anchors:", len(tpl["anchors"]), "| slant:", round(tpl["measurements"]["slant_deg"], 1),
       "| mean half-width (template units):", round(float(np.mean(tpl["half_widths"])), 3))
@@ -69,14 +70,14 @@ EOF
 ```
 
 Verified output: keys `['advance', 'anchors', 'entry', 'exit_pt',
-'glyph', 'half_widths', 'measurements', 'position', 'raw_path',
-'trace_meta']`, 120 anchors (DEFAULT_N_ANCHORS, bench-calibrated),
-slant `0.0` for the vertical bar, mean half-width ≈ `0.08` template
+'glyph', 'half_widths', 'measurements', 'raw_path', 'trace_meta']`,
+120 anchors (DEFAULT_N_ANCHORS, bench-calibrated), slant `90.0` for
+the vertical bar (90° = upright), mean half-width ≈ `0.08` template
 units — physically sensible: the bar is 16 px wide (8 px half-width)
 and the baseline→midband unit is 100 px.
 
 Sanity-check changed numerics the same way: pick an input whose
-expected value you can compute by hand (vertical bar → slant 0,
+expected value you can compute by hand (vertical bar → slant 90,
 half-width = bar/2 ÷ unit), not just "it didn't crash".
 
 To check against **real** data instead of synthetic, don't reach for
@@ -102,9 +103,11 @@ endpoints.
   and scores them `1.0`, so `bench_loss` stays populated and **there is
   no stdout Traceback** — re-run with `--json /tmp/bench.json` and read
   the crashing glyph's `error` field to see it. The bench reads
-  pre-exported fixtures from disk (no live DB/HTTP at run time); a fresh
-  checkout needs the one-time read-only
-  `uv run python -m tools.glyphbench.export_fixtures` first.
+  pre-exported, gitignored fixtures from disk (no live DB/HTTP at run
+  time). **A missing fixture root in a cloud session means the bench did
+  NOT run** — the export reads Cloud SQL, which has no egress there —
+  so report the crash net as not run, never as passed. Anywhere else,
+  read the freeze note in `/optimize-glyphs` §1 before any export.
 - **Plain `uv run ruff` fails on a fresh venv** with
   `Failed to spawn: ruff` — ruff lives in the `dev` extra, not the
   default deps. After any `--extra dev` sync it silently works (the

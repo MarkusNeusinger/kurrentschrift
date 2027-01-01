@@ -1,6 +1,7 @@
 // Route map assembly. Pages are lazy() so each route ships as its own chunk;
-// one pathless root route provides the shared Suspense boundary and the error
-// surface (RootBoundary.tsx).
+// one pathless root route provides the shared Suspense boundary
+// (RootBoundary.tsx) and the error surface (RouteError.tsx). The workbench
+// keeps a second error surface inside its own layout (sections/admin.tsx).
 import { createBrowserRouter } from 'react-router-dom';
 
 import { RootBoundary } from '@/routes/RootBoundary';

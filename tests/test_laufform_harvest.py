@@ -21,8 +21,11 @@ Two halves:
 from __future__ import annotations
 
 import json
+import urllib.request
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -1503,3 +1506,31 @@ def test_apply_refuses_the_measured_occurrence_source(monkeypatch: pytest.Monkey
         else:
             assert f"--occurrences {source} is a measurement arm (A48)" in str(exc.value)
             assert "it is not writable" in str(exc.value)
+
+
+def test_a_batch_no_request_could_carry_stops_the_apply_before_its_first_write(monkeypatch):
+    """`--apply` writes the drafts, then each replace-batch in one request; a
+    batch above the platform's cap would be refused only after the drafts
+    landed. The batches are built and measured first."""
+    import api.body_limit as body_limit  # noqa: PLC0415
+
+    small = harvest_mod.batch_body([{"glyph_key": "a"}], "h", "H")
+    assert json.loads(small)["replace"] is True
+    monkeypatch.setattr(body_limit, "PLATFORM_MAX_BODY_BYTES", len(small))
+    harvest_mod.refuse_oversized_batches({"instances": small})
+    with pytest.raises(SystemExit, match="nothing written: word-instances"):
+        harvest_mod.refuse_oversized_batches({"instances": small, "word-instances": small + b" "})
+
+
+def test_every_write_names_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The edge refuses urllib's default agent before the API sees the call."""
+    agents: list[str | None] = []
+
+    def _urlopen(request: urllib.request.Request, **_: object):
+        agents.append(request.get_header("User-agent"))
+        return nullcontext(SimpleNamespace(status=200, read=lambda: b"{}"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", _urlopen)
+    harvest_mod.apply_batch("instances", b"{}", "https://api.example", "source", "token")
+    harvest_mod.apply_drafts({"a": {}}, "https://api.example", "source", "token")
+    assert agents == [harvest_mod.USER_AGENT] * 2

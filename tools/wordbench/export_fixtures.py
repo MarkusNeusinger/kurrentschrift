@@ -623,7 +623,10 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    load_dotenv()  # before any core.database import — env is read at import time
+    # Before any core.database import — env is read at import time. This
+    # checkout's .env only: a bare load_dotenv() walks up past a git worktree
+    # into the main checkout's.
+    load_dotenv(REPO_ROOT / ".env")
     asyncio.run(export(args.source, args.out, args.which, only=args.only))
 
 

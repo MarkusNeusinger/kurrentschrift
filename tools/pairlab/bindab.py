@@ -333,7 +333,7 @@ def main() -> None:
     weights = tuple(float(w) for w in args.weights.split(","))
     if weights[0] != 0.0:
         raise SystemExit("the first weight must be 0.0 — the baseline arm is re-fitted in the SAME run")
-    # A pre-registered A/B run states the base it measured, like every bench.
+    # A pre-registered A/B run states the base it measured, like the word bench.
     announce_roots([_root_for(DEFAULT_FIXTURES_DIR, args.style, args.which)], args.expect_root)
     cases = list(iter_fixture_word_cases(which=args.which, style=args.style))
     if args.max_cases:

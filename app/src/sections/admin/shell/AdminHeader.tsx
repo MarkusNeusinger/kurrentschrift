@@ -25,7 +25,7 @@ import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
 import { Box, IconButton, Tooltip } from '@mui/material';
 import { useLocation } from 'react-router-dom';
 
-import { HeaderBar, HeaderNavLink, Wordmark } from '@/components/HeaderBar';
+import { HeaderBar, HeaderNavLink, Wordmark, adminTap } from '@/components/HeaderBar';
 import { useAdmin } from '@/context/adminState';
 import { de, fmt, styleLabel } from '@/locales/admin';
 import { paths } from '@/routes/paths';
@@ -69,8 +69,15 @@ export function AdminHeader({ openCount, onOpenKorb }: { openCount: number | nul
       contentSx={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}
       below={<ScopeBar openCount={openCount} />}
     >
-      {/* The wordmark leaves the workbench (→ the public landing). */}
-      <Wordmark to={paths.home} />
+      {/* The wordmark leaves the workbench (→ the public landing) — except for
+          the rest of the tap burst that just opened admin: a 6th quick tap on
+          the public wordmark lands here and must not lead straight back. */}
+      <Wordmark
+        to={paths.home}
+        onClick={(e) => {
+          if (adminTap()) e.preventDefault();
+        }}
+      />
 
       {/* The four views. `order` puts them on their own full-width row on
           phones, under the wordmark instead of squeezed beside it. */}

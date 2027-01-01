@@ -70,10 +70,27 @@ export const seo = {
     title: 'Impressum & Datenschutz · kurrentschrift.ink',
     description: 'Impressum, Datenschutz, Quellen und Lizenzen von kurrentschrift.ink.',
   },
+  // noindex like the error pages: the page is about the website, not about
+  // the script, and nobody searches for it (statistik-seite.md §7).
+  statistik: {
+    title: 'Die Seite in Zahlen · kurrentschrift.ink',
+    description:
+      'Besuche, lesende Programme und geteilte Links von kurrentschrift.ink in den letzten 28 Tagen — gezählt ohne Namen und ohne dass eine Person darin steckt.',
+    noindex: true,
+  },
   notFound: {
     title: 'Seite nicht gefunden · kurrentschrift.ink',
     description: 'Unter dieser Adresse liegt nichts — der Link ist veraltet oder vertippt.',
     // Soft-404 (nginx answers 200): keep it out of the index, see usePageMeta.
+    noindex: true,
+  },
+  // The route error page (routes/RouteError), the second surface without a
+  // route of its own. Without it the tab kept the title, description and
+  // canonical of whatever page came before; noindex because an error is not
+  // the content of the address it happened at.
+  routeError: {
+    title: 'Da ist etwas schiefgegangen · kurrentschrift.ink',
+    description: 'Beim Laden dieser Seite ist ein Fehler aufgetreten — meist genügt es, sie neu zu laden.',
     noindex: true,
   },
 } as const;

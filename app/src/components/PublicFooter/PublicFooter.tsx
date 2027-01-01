@@ -1,7 +1,7 @@
 // Shared footer for every public page: a hairline, a warm one-line sign-off
 // (the "private Liebhaberei" voice from the impressum) on the left, and a
-// small link row on the right — the public GitHub repository and
-// Impressum/Datenschutz. The machine guide llms.txt is deliberately NOT
+// small link row on the right — the public GitHub repository, the statistics
+// page and Impressum/Datenschutz. The machine guide llms.txt is deliberately NOT
 // linked here (owner decision 2026-08-28): it is for agents, not visitors —
 // the prerendered pages' footer and robots.txt carry that link instead.
 // Rendered by <PublicLayout> after the page content
@@ -81,6 +81,12 @@ export function PublicFooter() {
             sx={footerLink}
           >
             {de.common.footer.github}
+          </Link>
+          <Dot />
+          {/* The statistics page is linked from here and from the Impressum
+              only — no header entry, no hub card (owner, 2026-12-20). */}
+          <Link component={RouterLink} to={paths.statistik} variant="body2" sx={footerLink}>
+            {de.common.footer.statistik}
           </Link>
           <Dot />
           <Link component={RouterLink} to={paths.impressum} variant="body2" sx={footerLink}>

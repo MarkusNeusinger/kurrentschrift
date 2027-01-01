@@ -8,12 +8,17 @@
 // It only appears after two screens of scrolling, so it never sits on a page
 // that does not need it, and it honours `prefers-reduced-motion` by jumping
 // instead of gliding (design-system §8).
+//
+// At the end of a page it rides above the footer instead of over it: the
+// corner it floats in is where PublicFooter ends its link row, and on a phone
+// the button covered the Impressum link (`useFooterLift` has the measurement).
 
 import { useEffect, useState } from 'react';
 
 import { Box, IconButton } from '@mui/material';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 
+import { useFooterLift } from '@/hooks/useFooterLift';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { de } from '@/locales';
 import { TOUCH_TARGET } from '@/styles/hitArea';
@@ -22,9 +27,26 @@ import { paper } from '@/styles/paper';
 /** Screens of scrolling before the button shows itself. */
 const APPEAR_AFTER_SCREENS = 2;
 
+/**
+ * Lift the button by as far as the footer reaches into the viewport, so it
+ * keeps its 16px from the footer's top edge instead of from the screen's. The
+ * button's resting place and the footer's bottom padding both carry the
+ * home-indicator inset, which is why the inset comes back out of the lift:
+ * otherwise a notched phone would park the button that much (34px on an
+ * iPhone) further above the footer than any other screen does.
+ *
+ * No transition, in either motion mode: the button tracks the footer the way a
+ * sticky element would, and easing it would let a fast scroll carry the footer
+ * links under it for a moment — the collision the lift exists to prevent.
+ */
+function liftTransform(footerReach: number): string | undefined {
+  return footerReach > 0 ? `translateY(min(0px, env(safe-area-inset-bottom) - ${footerReach}px))` : undefined;
+}
+
 export function BackToTop() {
   const [visible, setVisible] = useState(false);
   const reduced = usePrefersReducedMotion();
+  const footerReach = useFooterLift();
 
   useEffect(() => {
     const onScroll = () => setVisible(window.scrollY > APPEAR_AFTER_SCREENS * window.innerHeight);
@@ -51,6 +73,9 @@ export function BackToTop() {
         visibility: visible ? 'visible' : 'hidden',
         transition: reduced ? 'none' : 'opacity .25s ease, visibility .25s',
       }}
+      // Inline rather than in `sx`: the lift changes on every frame while the
+      // footer scrolls in, and emotion would mint and inject a class per pixel.
+      style={{ transform: liftTransform(footerReach) }}
     >
       <IconButton
         aria-label={de.common.backToTop.label}

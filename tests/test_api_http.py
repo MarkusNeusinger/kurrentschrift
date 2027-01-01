@@ -192,18 +192,59 @@ async def test_head_answers_like_get_with_an_empty_body(api: Harness):
         assert head.headers.get("content-length") == get.headers.get("content-length"), path
 
 
-async def test_head_on_a_seo_page_answers_but_is_not_counted_as_a_read(api: Harness, monkeypatch):
-    """A HEAD probe fetches no page. The counter keys on the REAL method, which
-    is why the middleware sits innermost rather than outermost as in anyplot."""
-    import api.main as api_main
-
-    seen: list[tuple[str, int]] = []
-    monkeypatch.setattr(api_main, "track_bot_fetch", lambda _req, page, status: seen.append((page, status)))
-
+async def test_head_on_a_seo_page_answers_but_is_not_counted_as_a_read(api: Harness, machine_lines, production):
+    """A HEAD probe fetches no page. The machine-read line keys on the REAL
+    method, which is why HeadAsGet sits innermost rather than outermost as in
+    anyplot (api/machine_reads.py)."""
     assert (await api.client.request("HEAD", "/seo-proxy/schriftkunde")).status in (200, 404)
-    assert seen == []
+    assert machine_lines.lines == []
     await api.client.request("GET", "/seo-proxy/schriftkunde")
-    assert [page for page, _ in seen] == ["/schriftkunde"]
+    assert [(line["route"], line["method"]) for line in machine_lines.lines] == [("schriftkunde", "GET")]
+
+
+# ------------------------------------------------------------ forwarded scheme
+
+
+async def test_a_trailing_slash_redirect_keeps_https_behind_the_front_end(api: Harness):
+    """`ForwardedProtoMiddleware`: TLS ends at Cloud Run's front end, which says
+    so in `X-Forwarded-Proto`. Without it the app saw http, and
+    `https://api.kurrentschrift.ink/styles/` answered 307 to
+    `http://api.kurrentschrift.ink/styles` (live, 2026-12-10)."""
+    for path in ("/styles/", "/sources/", "/quiz-words/"):
+        res = await api.client.request("GET", path, headers={"X-Forwarded-Proto": "https"})
+        assert res.status == 307, path
+        assert res.headers["location"] == f"https://testserver{path.rstrip('/')}", path
+
+
+async def test_without_the_header_the_scheme_is_left_as_it_came(api: Harness):
+    """Only an exact `https` switches the scheme — local dev on plain http, a
+    request without the header, and a value that is not `https` keep theirs."""
+    plain = await api.client.request("GET", "/styles/")
+    assert plain.headers["location"] == "http://testserver/styles"
+    other = await api.client.request("GET", "/styles/", headers={"X-Forwarded-Proto": "http"})
+    assert other.headers["location"] == "http://testserver/styles"
+
+
+async def test_only_the_scheme_is_taken_from_the_forwarded_headers():
+    """The socket peer stays the server's own: taking the scheme must not turn
+    into trusting `X-Forwarded-For`, whose leftmost entry the client writes
+    (`api/request_context.py`) — which is what uvicorn's
+    `--forwarded-allow-ips=*` would have done."""
+    from api.main import ForwardedProtoMiddleware
+
+    seen: list[dict] = []
+
+    async def inner(scope, _receive, _send):
+        seen.append(scope)
+
+    headers = [(b"x-forwarded-proto", b"https"), (b"x-forwarded-for", b"198.51.100.7")]
+    scope = {"type": "http", "scheme": "http", "client": ("10.0.0.1", 50000), "headers": headers}
+    await ForwardedProtoMiddleware(inner)(scope, None, None)
+    assert seen[0]["scheme"] == "https"
+    assert seen[0]["client"] == ("10.0.0.1", 50000)
+    assert seen[0]["headers"] == headers
+    # The caller's scope is left as it was; the rewrite is a copy.
+    assert scope["scheme"] == "http"
 
 
 async def test_styles_empty_db_returns_empty_list_with_cache_control(api: Harness):

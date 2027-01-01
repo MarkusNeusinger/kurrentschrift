@@ -1,29 +1,26 @@
 # Werkzeuge — die Dev-Tools unter `tools/`
 
-> **Status (2026-09-05): lebend.** Der Index über die Dev-Tools unter
+> **Status (2026-12-10): lebend.** Der Index über die Dev-Tools unter
 > `tools/` — was es gibt, wie man es aufruft, und welche Invariante daran
 > hängt. **Nicht** der Ablauf einer Mess-Runde: der steht in
 > `/verify-trace` und nur dort.
 >
-> **Was gilt.** Drei Gattungen, streng getrennt. **Labs** zeigen
+> **Was gilt.** **Labs** zeigen
 > (matplotlib-PNGs nach `temp/`, immer `uv run --extra viz`):
 > [Inspektions-Labs](#die-drei-inspektions-labs-sehen-nicht-nur-messen).
 > **Benches** messen gegen eingefrorene Referenzen:
 > [Benches und Generator](#benches-und-generator-verweise) — glyphbench
 > (Buchstabe) · wordbench (komponiertes Wort/Paar) · tracebench
-> (Wortbahn). **Schreibende** gibt es genau drei:
-> die [Ernte-Werkzeuge](#die-zwei-ernte-werkzeuge-vorlage--db-über-die-admin-api)
-> (über die Admin-API), das
-> [Lesart-Wörterbuch](#das-lesart-wörterbuch-toolslesarten) und die
+> (Wortbahn). In die DB **schreiben** über die Admin-API genau vier:
+> die [Ernte-Werkzeuge](#die-zwei-ernte-werkzeuge-vorlage--db-über-die-admin-api),
+> das [Lesart-Wörterbuch](#das-lesart-wörterbuch-toolslesarten), die
 > Eigenhand ([Erfassung](#die-eigenhand-erfassung-toolseigenhand) ·
-> [Bahnen](#die-eigenhand-bahnen-toolseigenhand)); Labs und Benches
-> schreiben **nie** in die DB, `--live` liest nur.
-> Der [Archiv-Schnappschuss](#der-archiv-schnappschuss-toolsdbsnapshot)
-> ist create-only, der
-> [Changelog-Schnitt](#der-changelog-schnitt-toolschangelog), die
-> [Teilen-Karte](#die-teilen-karte-toolsogcard) und die
-> [Seiten-Icons](#die-seiten-icons-toolsfavicon) fassen nur den Arbeitsbaum
-> an.
+> [Bahnen](#die-eigenhand-bahnen-toolseigenhand)) und
+> `wordbench.shift_registrations`; Labs und Benches **nie**, `--live` liest
+> nur. Der [Archiv-Schnappschuss](#der-archiv-schnappschuss-toolsdbsnapshot)
+> ist create-only, der [Changelog-Schnitt](#der-changelog-schnitt-toolschangelog),
+> die [Teilen-Karte](#die-teilen-karte-toolsogcard) und die
+> [Seiten-Icons](#die-seiten-icons-toolsfavicon) fassen nur den Arbeitsbaum an.
 >
 > **Zwei Invarianten, die nicht verhandelbar sind.** `core/`, `api/` und
 > `alembic/` importieren **nie** `tools` (das API-Image liefert es nicht
@@ -31,9 +28,9 @@
 > eines Laufs weder Lineal noch Fixture-Wurzel.
 >
 > **Was offen ist.** Für Labs und Ernte gibt es keinen `/verify-*`-Loop,
-> die Prüfung ist der Bench-Lauf und das Auge; einen Skill hat nur die
-> Tintenfolger-Runde (`/verify-trace`). Die Methode und die Zahlen eines
-> Laufs stehen nicht hier, sondern in
+> die Prüfung ist der Bench-Lauf und das Auge; als eigener Skill laufen
+> `/verify-trace`, `/optimize-glyphs`, `/dbsnapshot` und `/release`. Die
+> Methode und die Zahlen eines Laufs stehen in
 > [`qualitaetsmetrik.md`](qualitaetsmetrik.md) (Regeln) und
 > [`messjournal.md`](messjournal.md) (Läufe).
 >
@@ -43,17 +40,21 @@
 
 Einstiegspunkt für die Entwickler-Werkzeuge, die bislang nur in den
 Agenten-Guides (`CLAUDE.md`, `.github/copilot-instructions.md`)
-dokumentiert waren. Die meisten Tools haben eine eigene README im jeweiligen
-`tools/<name>/`-Verzeichnis mit allen Optionen; hier steht das Wesentliche.
+dokumentiert waren. Die Labs, die Benches, `inksight` und `routeg` haben eine
+eigene README im jeweiligen `tools/<name>/`-Verzeichnis, alle Optionen stehen
+im jeweiligen `--help`; hier steht das Wesentliche.
 
 Alle Labs rendern matplotlib-PNGs nach `temp/` (git-ignoriert; Pfad wird
 ausgegeben). matplotlib ist das dev-only `viz`-Extra — Aufruf immer mit
 `uv run --extra viz`. `--live` liest die Datenbank **nur lesend** (braucht
 `DATABASE_URL`, `.env` wird automatisch geladen); Labs, Benches und
-Generator schreiben nie in die DB. Einzige schreibende Gattung sind die
-beiden **Ernte-Werkzeuge** weiter unten — und auch die schreiben nicht
-selbst, sondern über die admin-gegateten Endpunkte, damit deren Validierung
-greift.
+Generator schreiben nie in die DB. In die DB schreiben nur die beiden
+**Ernte-Werkzeuge**, das **Lesart-Wörterbuch**, die **Eigenhand**
+(Erfassung und Bahnen) und `wordbench.shift_registrations` weiter unten —
+und auch die schreiben nicht selbst, sondern über die admin-gegateten
+Endpunkte, damit deren Validierung greift; direkt in eine Datenbank
+schreibt allein `dbsnapshot.restore`, und das in ein ausdrücklich
+genanntes Ziel.
 
 Aus diesem Rahmen fallen zwei Familien: der **Urteils-Durchgang** (kein
 `viz`-Extra, weil seine Ausgabe eine HTML-Seite statt eines
@@ -61,9 +62,9 @@ matplotlib-PNGs ist; kein `--live` — was er überhaupt liest, liest er über
 die deployte Lese-API; geschrieben wird nichts) und die
 **Eigenhand-Erfassung** weiter unten (kein `viz`-Extra — PDF und
 HTML-Seite entstehen dependency-frei, Bildarbeit läuft über
-Pillow/scikit-image aus den Runtime-Deps; keine DB in beiden Richtungen —
-geschrieben werden ausschließlich lokale Dateien unter dem gitignorten
-`data/samples/own-hand/`).
+Pillow/scikit-image aus den Runtime-Deps; kein direkter DB-Zugriff —
+lokal entstehen Dateien unter dem gitignorten `data/samples/own-hand/`,
+in die geteilte DB und zurück geht es nur über die Admin-API).
 
 ## Die drei Inspektions-Labs (sehen, nicht nur messen)
 
@@ -308,7 +309,7 @@ gegen den Bestand gehört zum Teil dieser Bewegung und nicht dem gemessenen
 Arm.
 `--laufform` nimmt dieselbe Datei wie `wordbench.run --laufform`
 (Overlay, die eingefrorene Wurzel bleibt unberührt), `--expect-root`
-nennt und prüft die Basis wie jeder Bench — die Ernte ist das Werkzeug,
+nennt und prüft die Basis wie der Wordbench — die Ernte ist das Werkzeug,
 dessen Ausgabe ein Write in die Produktion stellt, also nennt sie ihre
 Wurzel. Die zweite stehende Vergleichsgröße bleibt die **Kontrollkarte**
 aus demselben Lauf mit `--chain-seed composed`: eine Karte gegen den
@@ -374,8 +375,36 @@ Gewinner frei, `--store-occurrences` schreibt zusätzlich die
 
 ```bash
 uv run python -m tools.pairlab.harvest [--style suetterlin] [--sets pairs]
-    [--ids Bi,Du] [--apply] [--store-occurrences] [--approve B:i,D:u]
+    [--ids Bi,Du] [--apply] [--store-occurrences] [--no-drafts]
+    [--approve B:i,D:u] [--api http://127.0.0.1:8000]
 ```
+
+**Nur die Statistik auffrischen: `--no-drafts`** (seit 2026-12-25). Ein
+Entwurf ist ein **Upsert**: Ohne den Schalter legt jeder `--apply`-Lauf auch
+`glyph_pairs`-Zeilen an und ersetzt dabei einen gespeicherten Override
+desselben Paars samt seiner Freigabe. Mit ihm schreibt der Lauf allein die
+`pair_instances`; er verlangt `--store-occurrences` und verträgt sich nicht
+mit `--approve`. Voll wird der Lauf erst mit
+`--sets words,pairs --apply --store-occurrences --no-drafts`; danach folgt
+`POST /hands/{hand_id}/pair-aggregates/rebuild`.
+
+**Was eine Vorkommens-Zeile seither zusätzlich trägt** (Issue #274):
+`tail_adapt`/`head_adapt`, die gemessenen Kopplungshöhen und die Strichenden
+im Duktus-Fit ([`glossar.md`](glossar.md) §3), dazu
+`a_trace_converged`/`b_trace_converged`, weil jedes Strichende an genau einem
+Fit hängt und das Aggregat einen nicht konvergierten nicht mitzählt. **Eine
+Zahl verschiebt sich:** Die Tintenhöhen `real_depart_y`/`real_arrive_y` ließen
+bis dahin die vertikale Registrierung des Worts weg (bis 0,125 xh) und standen
+damit in einem anderen Rahmen als die Fit-Höhen daneben. Das betrifft die
+Zeile `real y` der pairlab-Karte, die JSON-Ausgabe der Dissektion und eine
+früher daraus gelesene Größe: Die Abgangshöhe des d hinter `STEM_DEPART_Y`
+(Band 0,824–1,118, Median 0,961) liest sich heute als 0,851–1,137, Median
+0,968; die Konstante bleibt. Geometrie, `gen_chamfer` und alle übrigen
+Messwerte rechnet der neue Code über alle 248 Vorkommen gleich. Die
+**gespeicherten** Zeilen hat die Ernte vom selben Tag trotzdem fast alle
+bewegt, weil die alten aus einer früheren Ernte stammten; was das für die
+Mess-Spalten der Wordbench heißt, steht in
+[`qualitaetsmetrik.md`](qualitaetsmetrik.md) §6, Re-Baseline `dez25`.
 
 ## Der Urteils-Durchgang (was keine Kennzahl sieht)
 
@@ -835,12 +864,54 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   zurück"), und ein Lauf ohne neue Grenze schickt gar keinen Push — eine
   Voll-Ersetzung ist nie folgenlos, sie hebt die Inhaltsmarke und stempelt
   eine Format-1-Zeile auf 2.
-  **Trockenlauf ist die Vorgabe** — ohne `--apply`
-  landet das Ergebnis nur als JSON unter der lokalen Hand; `--apply` schreibt
-  es über `PUT /eigenhand/strips/{hand}/{strip}/{fassung}/pfade` in die
-  GETEILTE DB, braucht `ADMIN_TOKEN` und gehört hinter einen
-  `tools.dbsnapshot.fetch`. `--fassung` und `--box` grenzen ein; weil der
-  Schreibweg eine VOLLE Ersetzung ist, mischt **jeder** Lauf die gefolgten
+  **`--messen` ist der dritte Modus** (V21, seit #662, → Nachmessung)
+  und folgt ebenfalls NICHTS: er misst die Bahnen, die der Autor im
+  Streifen-Editor GEZEICHNET hat — die speichert der Editor mit leerem
+  `meta`, und ohne Sensoren steht der Kasten in der Ampel grau „von Hand
+  gezeichnet". Der Lauf schneidet die Tinte des Kastens wie ein Folgen
+  (Vorgabe: Beschriftungsmaske an; `--no-mask-labels` ist die einzige
+  Eingabestufe, die er annimmt, `--resample-plate`/`--register-seed` passen
+  die Dekodierung an und sind verweigert) und schreibt denselben
+  Sensor-Block nach `meta.tintenpfad`: Papier-Exkursion und AIoU mit dem
+  Code des Folgers, „Tinte ohne Bahn" auf dessen Strängen (ein Strang gilt
+  als befahren, wenn die Hälfte seiner Länge innerhalb 0,10 x-Höhen der
+  Zeichnung liegt), die Absetzer als Züge − 1 − die Absetzer der Saat;
+  Sprünge und Haken bleiben `null` (`tools/eigenhand/measure.py`). Ein
+  Kasten, an dem eine der vier bewerteten Zahlen nicht zu lesen ist, wird
+  genannt und nicht gespeichert — halb gemessen gälte er als gemessen und
+  bliebe trotzdem grau. Aus demselben Grund misst der Lauf keine Fassung, die
+  noch als Format 1 abgelegt ist: erst ein gewöhnliches `pfad --apply` (es
+  behält die Zeichnungen und stempelt Format 2), dann `--messen`. Dazu
+  `meta.measurement` (`measured_by: "messen"`, `origin: "authored"`, Datum,
+  Eingabestufen, Befahren-Regel) und `flecken_n` = die Maske, unter der die
+  Zahlen entstanden — sonst könnte „Maske geändert" eine gemessene
+  Zeichnung nie mehr grau stellen. **Züge, Registrierung und
+  Buchstabengrenzen gehen Byte für Byte zurück**, das Werkzeug prüft es vor
+  dem Senden und an der Antwort des Servers und bricht sonst ab. Nur
+  `authored`-Kästen: ein `--box`, der eine gefolgte Bahn, einen Skip oder
+  nichts nennt, wird verweigert, und bei mehreren Fassungen verlangt `--box`
+  ein `--fassung`; ein schon gemessener Kasten bleibt ohne
+  `--neu` stehen, außer seine Zahlen stammen unter einer älteren
+  Fleckenmaske. Trockenlauf legt die Liste als
+  `pfade/<Streifen>-<Fassung>.messen.json` ab; `--apply` schreibt **je
+  Kasten** über `PATCH …/pfade/{box}` mit `If-Match` (der ETag wandert von
+  Antwort zu Antwort) und deklariert das Format der ZEILE — nie die
+  Voll-Ersetzung. Eine gemessene Zeichnung, die der Autor später neu
+  speichert, verliert die Messung wieder (der Editor schreibt `meta: {}`)
+  und wird erneut gemessen.
+  **Trockenlauf ist die Vorgabe**, in allen drei Modi — ohne `--apply`
+  landet das Ergebnis nur als JSON unter der lokalen Hand (`--out` nennt EINE
+  Datei und ist darum verweigert, solange der Streifen mehrere Fassungen hat
+  und `--fassung` keine davon nennt); `--apply` schreibt in die GETEILTE DB,
+  braucht `ADMIN_TOKEN` und gehört hinter einen `tools.dbsnapshot.fetch`.
+  Der lässt `eigenhand_strips.pfade` aber aus: vor `--messen --apply` und
+  `--spans --apply` gehören darum auch `tools.eigenhand.pull --pfade` und
+  `tools.eigenhand.snapshot`, und danach noch einmal, weil die Archivkopie
+  sonst die Fassung ohne Messung und ohne Grenzen ist.
+  `--fassung` und `--box` grenzen ein. **Folgen und `--spans` schreiben die
+  ganze Liste** über `PUT /eigenhand/strips/{hand}/{strip}/{fassung}/pfade`
+  (nur `--messen` geht je Kasten, siehe oben); weil dieser
+  Schreibweg eine VOLLE Ersetzung ist, mischt **jeder** Folger-Lauf die gefolgten
   Kästen über die gespeicherten — auch der Zeilenlauf, denn der überspringt
   einen Kasten ohne Rahmen, ohne autorierte Glyphen oder mit gescheitertem
   Folger, und nur das Gefolgte zu schicken löschte deren Pfade still. Der
@@ -874,12 +945,17 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   wird; Kasten-Rechteck und gespeicherter Rahmen bleiben, wie sie sind);
   `--resample-plate` folgt den Kasten bei den 31 px je x-Höhe der Platte
   (nur außerhalb ihres Bereichs 28–33, also auf keinem Plattenwort) und
-  bildet die Bahn exakt auf die Streifenpixel zurück; `--register-seed` legt
-  die Saat auf x-Höhe, Grundlinie und Breite der Hand statt auf die gedruckte
-  Lineatur — anisotrop, sy und Grundlinie aus den Moden der spaltenweisen
-  Skelett-Extreme (an der Platte kalibriert), sx aus Tinten- gegen
-  Kompositionsbreite; unlesbare Moden oder ein Maß jenseits der
-  x-Höhen-Toleranz der API lassen die Saat unverändert. Die Rechnung steht
+  bildet die Bahn exakt auf die Streifenpixel zurück; `--register-seed ky`
+  legt die Saat auf x-Höhe, Grundlinie und Breite der Hand statt auf die
+  gedruckte Lineatur — anisotrop, sy und Grundlinie aus den Moden der
+  spaltenweisen Skelett-Extreme (an der Platte kalibriert), sx aus Tinten-
+  gegen Kompositionsbreite —, `--register-seed k` nur die Breite (sx gegen
+  die x-Höhe des Falls, Grundlinie und x-Höhe bleiben gedruckt; seit
+  `sep24b`, R-split); ohne den Schalter ist die Stufe aus. Unlesbare Moden
+  oder ein Maß jenseits der x-Höhen-Toleranz der API lassen die Saat
+  unverändert. Die Saat-Registrierung läuft nur auf einem Fall aus einem
+  Bogen-Streifen (`origin` `eigenhand:`, das Stufe-3-Tor); ein Plattenfall
+  kommt unverändert zurück, den Grund in den `readings`. Die Rechnung steht
   in `core/eigenhand/follower_input.py`; eine gespeicherte Zeile nennt die
   Stufen (`konfiguration.input`) und was sie gemessen haben (`meta.input`).
   Herkunft: die Eigenhand-Diagnose vom 2026-09-24 (Beschriftung als Tinte
@@ -933,9 +1009,10 @@ Ablage — steht im Abschnitt darüber, die Doktrin in
   `--archive`, nur lesend): liegt dort eine Ziehung, bricht der Lauf ab und
   nennt den Schnappschuss, aus dem die Kartei zurückzuholen ist. Seit
   2026-09-24 verweigert `--draw` die Erst-Ziehung auch, wenn es GAR kein
-  Archiv zum Nachsehen gibt: Die Werkzeuge lesen `.env` nicht, und „nicht
-  nachsehen können“ galt vorher als „nichts gezogen“. Damit wäre auf einem
-  veralteten Datenbestand beinahe eine zweite Ziehung entstanden. **Der Export** schneidet jeden Kasten mit
+  Archiv zum Nachsehen gibt — weder `--archive` noch die Variable, exportiert
+  oder in der `.env` des Checkouts. „Nicht nachsehen können“ galt vorher als
+  „nichts gezogen“; auf einem veralteten Datenbestand hätte das eine zweite
+  Ziehung zugelassen. **Der Export** schneidet jeden Kasten mit
   Handarbeit — gezeichnete Bahn ODER von Hand korrigierte Grenzen — genau so
   heraus, wie der Folger ihn liest (`path.json` + `crop.png` + `ink.png`),
   seit 2026-09-24 also mit gelöschten Druckbeschriftungen in `ink.png` wie
@@ -1169,7 +1246,7 @@ veröffentlichte Icon eines Buchstabens.
 
 ## Die Wurzel-Angabe jedes Messlaufs (`--expect-root`)
 
-Jeder Einstieg, der eine Fixture-Wurzel liest, nennt sie **vor** der ersten
+Wordbench und Spur-Werkzeuge nennen ihre Fixture-Wurzel **vor** der ersten
 Messung — `root: <name> exported_at=…` und `digest=<12 hex>` — und
 `--expect-root <präfix>[,<präfix>…]` macht die erwartete Grundlage zur
 Vorbedingung: passt eine Wurzel nicht, oder passt ein genanntes Präfix zu
@@ -1178,13 +1255,16 @@ gitignored, ein Neu-Export hinterlässt sonst keine Spur (Prüfung
 `sep02`). **Wer eine Zahl aus der Sitzung trägt, läuft mit
 `--expect-root`** — und eine Runde nimmt denselben Präfix in *jeden* ihrer
 Aufrufe, sonst ist nicht belegt, dass Abnahme, Folger und Wertungen
-dieselbe Grundlage gesehen haben. Eine Umsetzung für alle:
-`tools/wordbench/roots.py`, getragen seit `sep05` von **jedem** Einstieg,
-der eine Wurzel liest — `tools.wordbench.run`, `tools.tracebench.run` ·
-`.k0eval` · `.view` · `.excursions`, `tools.pairlab` selbst sowie
-`.follow` · `.spanmeas` · `.chainbench` · `.bindab` · `.gradlab` ·
-`.peaklab` · `.landmarklab` · `.harvest` sowie `tools.eigenhand.spans
---check`; volle Digests im `--json` unter `roots`. Der Kopf nagelt den **Lauf** fest; den **Vergleich** nageln
+dieselbe Grundlage gesehen haben. Eine Umsetzung:
+`tools/wordbench/roots.py`. Es tragen sie `tools.wordbench.run`, seit
+`sep05` jeder Einstieg in `tools/tracebench` und `tools/pairlab`, der eine
+Wurzel liest, dazu `tools.laufform.harvest` und `tools.eigenhand.spans
+--check`. **Nicht** tragen sie `glyphbench` und `glyphlab` (eigene,
+gemeinsame Wurzel), `humanbench`, `inkpilot`, `inksight`, `routeg`,
+`wordlab`, `fitview`, `tools.wordbench.fetch_fixtures --verify` und die
+übrigen Werkzeuge in `tools/laufform` und `tools/eigenhand` — berichtigt
+2026-12-23, hier stand „jeder Einstieg“. Volle Digests stehen im
+`--json` unter `roots`. Der Kopf nagelt den **Lauf** fest; den **Vergleich** nageln
 `--compare` (Wordbench, Tracebench), `--rows` (Duell-Seite) und `--base`
 (spanmeas) fest: sie lesen den `roots`-Block der gespeicherten Datei und
 verweigern eine Basis aus einem anderen Export, bevor gemessen wird — eine
@@ -1465,12 +1545,21 @@ Warnung versehen. Begriff und Hausregel:
   jeder in `CLAUDE.md` benannte Lesepfad bleiben unter ihrem Budget — die
   Liste wird **aus `CLAUDE.md` gelesen**, nicht dort abgeschrieben, also
   hebt ein neuer Listenpunkt die gemessene Summe; (2) ein `lebend`-Doc über
-  10 000 Token trägt einen Stand-Block von 12 bis 40 Zeilen, dessen Datum
-  höchstens 30 Tage alt ist — die Obergrenze zählt so viel wie die untere, ein
-  Block über 40 Zeilen ist eine zweite Kopie des Docs; (3) die Karte in
+  10 000 Token trägt einen datierten Stand-Block von 12 bis 40 Zeilen — die
+  Obergrenze zählt so viel wie die untere, ein Block über 40 Zeilen ist eine
+  zweite Kopie des Docs; (3) die Karte in
   [`../index.md`](../index.md) trägt genau eine Zeile je `.md`-Datei unter
   `docs/`; (4) jeder relative Markdown-Link und jeder `#`-Anker im Repo
-  löst auf. Zählt **ohne Tokenizer**: ein eigener, deterministischer Proxy
+  löst auf. **Nicht im Gate** steht seit dem Autor-Entscheid vom
+  2026-12-10 das Alter des Stand-Blocks (höchstens 30 Tage): ein Datum
+  reißt seine Grenze durch den Kalender, nicht durch einen Diff — nach der
+  Pause ab 2026-09-25 stand das Gate deshalb auf jeder PR rot (Hergang im
+  Modul-Docstring). Das Alter fragt
+  `… fresh [--as-of JJJJ-MM-TT] [--issue-body]` ab, wöchentlich aus
+  `.github/workflows/docs-freshness.yml`, mit **einem** Issue, das die
+  fälligen Docs nennt und sich schließt, sobald keines mehr fällig ist.
+  Fällig heißt: gegen den Code nachlesen, **dann** neu datieren. Zählt
+  **ohne Tokenizer**: ein eigener, deterministischer Proxy
   (Wortstücke, lange deutsche Komposita alle vier Zeichen geteilt, mal
   einem Kalibrierungsfaktor), damit der Job wie die anderen Doc-Gates in
   der Standardbibliothek läuft und nicht bei jedem Lauf die BPE-Tabelle von
@@ -1478,5 +1567,5 @@ Warnung versehen. Begriff und Hausregel:
   vergleicht das Gate Gleiches mit Gleichem; der Abgleich gegen `tiktoken`
   `o200k_base` vom 2026-09-04 steht im Modul-Docstring. Ein Budget wird
   bewusst gehoben, mit Begründung im PR — nie stillschweigend.
-- **`tools/quizgen`** — generiert die Lese-Quiz-Wortbank (~500 Wörter);
+- **`tools/quizgen`** — generiert die Lese-Quiz-Wortbank (641 Wörter);
   Quellen + Distraktor-Modell in [`quiz-wortbank.md`](quiz-wortbank.md).

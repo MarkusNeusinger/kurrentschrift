@@ -103,7 +103,9 @@ export function VergleichenView() {
   useEffect(() => {
     if (!text) return undefined;
     let cancelled = false;
-    getLesarten(text)
+    // Retried like every other public read (the quiz's word bank, the render
+    // cache): a cold start or a 429 is a wait, not a lookup that failed.
+    getLesarten(text, { retries: 3 })
       .then((out) => {
         if (!cancelled) setAnswer(out);
       })

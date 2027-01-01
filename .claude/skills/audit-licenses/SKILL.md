@@ -19,7 +19,7 @@ read them fresh when judging — this skill only encodes the audit
 so a combined call can print a false OK; hypothetical paths are fine):
 
 ```bash
-for p in data/corpora/some-corpus.csv data/derived/from-nc-sa/stats.json; do git check-ignore -q "$p" && echo "OK ignored: $p" || echo "VIOLATION: not ignored: $p"; done
+for p in data/corpora/some-corpus.csv data/derived/from-nc-sa/stats.json data/samples/own-hand/strip.png tools/glyphbench/fixtures/x.json tools/wordbench/fixtures/x.json laufform_drafts.json laufform_diag.csv; do git check-ignore -q "$p" && echo "OK ignored: $p" || echo "VIOLATION: not ignored: $p"; done
 ```
 
 **Tracked binaries, three nets** — extension sweep, content-type
@@ -53,9 +53,18 @@ identifier or a quote there. Verified 2026-09-02 — zero hits repo-wide,
 and it still catches a synthetic 400-character embedding.
 
 **History** — publishing exposes every blob ever committed, not just
-HEAD. First command: binaries that existed but are gone from HEAD
-(must be empty). Second: all deleted paths, eyeballed for protected
-names:
+HEAD. **Check the clone first: a cloud checkout is shallow, and there the
+history nets below read as clean without having looked.**
+
+```bash
+[ "$(git rev-parse --is-shallow-repository)" = false ] && echo "OK: full history" || echo "SHALLOW: history battery NOT RUN — git fetch --unshallow origin, then start here again"
+```
+
+If the unshallow is not possible, report the history battery as not run,
+never as clean.
+
+First command: binaries that existed but are gone from HEAD (must be
+empty). Second: all deleted paths, eyeballed for protected names:
 
 ```bash
 comm -23 <(git rev-list --objects --all | awk '{print $2}' | grep -iE '\.(png|jpe?g|woff2?|ttf|otf|eot|pdf|gif|webp|zip|tar|t?gz|bz2|xz)$' | sort -u) <(git ls-files | sort)
@@ -79,11 +88,13 @@ format — anything else is a finding**, because nothing outside those trees
 has a reason to carry a rendered template.
 
 **This net is now a test, so run the test rather than the loop above:**
-`uv run --extra test pytest tests/test_reserved_history.py`. It walks every
-blob ever committed outside the code trees and reports each one carrying a
-render payload — a payload key AND a long run of numbers, so a mere mention
-of a field name in prose or in a generator script does not fire. The blobs
-already on record are pinned there by hash; anything else fails.
+`uv run --extra test pytest -rs tests/test_reserved_history.py`. It walks
+every blob ever committed outside the code trees and reports each one
+carrying a render payload — a payload key AND a long run of numbers, so a
+mere mention of a field name in prose or in a generator script does not
+fire. The blobs already on record are pinned there by hash; anything else
+fails. On a shallow clone its history tests SKIP and pytest still exits 0:
+a `SKIPPED` line is not a pass.
 
 `.design-sync/previews/_writtenGlyphData.ts` (added 2026-06-20 in 84c6332 /
 PR #108, 32219 bytes, the diagnostic payloads of two templates; removed
@@ -107,11 +118,20 @@ for two months.
 subsets are self-hosted as TRACKED verbatim copies in `app/public/fonts/`
 (the `@fontsource/*` packages remain devDependencies as source and update
 channel; nothing in `app/src` imports them anymore). Check both directions:
-every tracked font file is covered by `app/THIRD_PARTY_NOTICES.md`, and the
-copies still match their package source byte-for-byte:
+every tracked font file is covered by `app/THIRD_PARTY_NOTICES.md` — the
+subsets by their package name, every other font by its own file name — and
+the copies still match their package source byte-for-byte:
 
 ```bash
-for f in $(git ls-files 'app/public/fonts/*.woff2' 'app/public/fonts/*.ttf'); do b=$(basename "$f"); grep -qE "(fonts/|files/)?$b|@fontsource" app/THIRD_PARTY_NOTICES.md && echo "OK covered: $b" || echo "MISSING from notices: $b"; done
+for f in $(git ls-files 'app/public/fonts/*.woff2' 'app/public/fonts/*.ttf'); do
+  b=$(basename "$f")
+  case "$b" in
+    eb-garamond-*) k='@fontsource/eb-garamond';;
+    playfair-display-*) k='@fontsource/playfair-display';;
+    *) k="fonts/$b";;
+  esac
+  grep -qF "$k" app/THIRD_PARTY_NOTICES.md && echo "OK covered: $b" || echo "MISSING from notices: $b"
+done
 cd app && npm run fonts:sync && git diff --exit-code public/fonts/ && node -p '"OK: copies byte-identical to @fontsource v" + require("./node_modules/@fontsource/eb-garamond/package.json").version'
 ```
 
@@ -123,10 +143,12 @@ git ls-files | grep -i -E 'suess|süß|suss' || echo "OK: no such file"
 ```
 
 **SOURCE.md required fields per source** (License, Retrieved,
-Origin/Direct permalink; attribution may live in per-file lines):
+Origin/Direct permalink; attribution may live in per-file lines).
+`data/variants/*/` is left out on purpose: it is for results derived from a
+source and points at that source's SOURCE.md instead of carrying its own.
 
 ```bash
-for d in data/sources/*/ data/corpora/*/ data/samples/*/ data/humanbench/ data/variants/*/; do
+for d in data/sources/*/ data/corpora/*/ data/samples/*/ data/humanbench/; do
   [ -d "$d" ] || continue
   s="${d}SOURCE.md"
   if [ ! -f "$s" ]; then echo "MISSING: $s"; continue; fi
@@ -207,13 +229,15 @@ Every binary-sweep hit must be one of:
 
 1. **PD/CC0 source bytes** under `data/sources/<id>/` with a complete
    `SOURCE.md` next to them.
-2. **Own-hand samples** under `data/samples/own-hand/` (author's
-   copyright, SOURCE.md).
-3. **Bundled fonts** covered by `app/THIRD_PARTY_NOTICES.md` (note:
+2. **Bundled fonts** covered by `app/THIRD_PARTY_NOTICES.md` (note:
    it lives under `app/`, not the repo root) with license texts in
    `app/public/fonts/`.
-4. **Own-created assets** (e.g. `app/src/assets/paper-grain.png`) —
+3. **Own-created assets** (e.g. `app/src/assets/paper-grain.png`) —
    own expression, MIT-covered.
+
+**Own-hand strips are NOT a bucket**, despite the author's copyright: they
+are the reserved dataset, so every tracked file under
+`data/samples/own-hand/` except `SOURCE.md` and `README.md` is a finding.
 
 Anything else — and any hidden-payload, history, or notices finding —
 is judged against the rules in `quellen-und-rechte.md` /

@@ -1,13 +1,13 @@
 # Qualitätsmetrik & Glyph-Bench
 
-> **Status (2026-09-24): lebend.** Die Messlatte und ihre **Regeln**. Das
+> **Status (2026-12-10): lebend.** Die Messlatte und ihre **Regeln**. Das
 > Journal der Läufe ist am 2026-09-04 in eine eigene Datei gezogen —
 > [`messjournal.md`](messjournal.md), dort weiterhin §14; hier §1–§13, §15.
 > **Aktuelle Headlines: Wörter 0,108339 · Paare 0,148236** (Re-Baseline
 > `sep10`: EINE Laufform-Zeile — `d` — auf Autor-Entscheid A44 nach der
-> humanbench-Runde 10 geschrieben; Wurzeln neu `a4eb48420ccb…` /
-> `e3a5d03d0f37…`, die Paar-Zahl trotzdem byte-gleich; `messjournal.md`
-> §14 „Laufform LF17 `sep10`“). Sie stehen an genau dieser einen Stelle;
+> humanbench-Runde 10 geschrieben, die Paar-Zahl trotzdem byte-gleich;
+> §14 „Laufform LF17 `sep10`“; Wurzeln seit `sep12` neu, ohne Re-Baseline:
+> `c7f2efd9cf37…` / `548b11b77338…`). Sie stehen an genau dieser einen Stelle;
 > ihre Historie samt Fixture-Wurzeln führt der Headline-Ledger im Messjournal.
 >
 > **Was gilt.** **Zwei Metriken, eine pro Schrift, nie gemittelt** — die
@@ -21,7 +21,7 @@
 > Wort-/Paar-Bench misst komponierte Wörter gegen Vorlagen **derselben
 > Hand** ([§6](#6-wort-bench-übergänge-gegen-echte-wortproben-2026-07-02)).
 >
-> **Was offen ist.** Die Verworfen-Listen (§4, §5, §6) bleiben
+> **Was offen ist.** Die Verworfen-Listen (§4–§8, §10, §11d) bleiben
 > **geschlossen** — ein dort abgelehnter Mechanismus ist eine
 > Wiederholung, keine Hypothese. Offene Arme, Autorenschritte und
 > Rettungswege der laufenden Kampagne stehen in
@@ -38,8 +38,8 @@
 > **Nachzieh-Anlass.** Jede Änderung an `core/quality.py`,
 > `core/quality_suetterlin.py`, `core/geometry.py`, `core/word_metric.py`,
 > `core/quality_localize.py` und jedes Re-Baseline der eingefrorenen
-> Fixtures. Ein Lauf, der eine Zahl hervorbringt, schreibt seinen datierten
-> Abschnitt ins Messjournal — nicht hierhin.
+> Fixtures — seit #657 keins von beidem. Ein Lauf, der eine Zahl hervorbringt,
+> schreibt seinen datierten Abschnitt ins Messjournal — nicht hierhin.
 
 Wie die Qualität einer kanonischen Glyphe gemessen wird, wie der
 hermetische Benchmark (`tools/glyphbench`) und der Experiment-Loop
@@ -1636,6 +1636,23 @@ kein Fortschritt am Composer, sondern der entfernte Rahmen-Artefakt —
 schlechtesten Verbindungen sind seither die echten Platzierungsfehler
 (`Za` 0,78 in *Zaum*, `re` 0,71 in *regieren*, `an` 0,65) statt der
 Kapitalanschlüsse.
+
+**Re-Baseline dieser Spalten `dez25`:** Am 2026-12-25 ist die Paar-Schicht der
+1922er-Platten neu geerntet (Issue #274). Die Zeilen davor stammten aus einer
+früheren Ernte mit älterem Stand von Code und Vorlagen, darum bewegt sich fast
+jede. Derselbe Composer auf einer Wurzel von vor und einer von nach der Ernte:
+
+| Spalte | vorher | nachher |
+|---|---|---|
+| Wörter: zugeordnet · `fit_ok`-Ausschlüsse | 188/214 · 11 | 207/214 · 7 |
+| Wörter: doff-Median · dconn-Median | 0,167 · 0,157 | 0,111 · 0,090 |
+| Paare: zugeordnet · `fit_ok`-Ausschlüsse | 30/34 · 3 | 31/34 · 3 |
+| Paare: doff-Median · dconn-Median | 0,172 · 0,198 | 0,150 · 0,158 |
+
+Auch dieser Rückgang ist **kein Fortschritt am Composer**, sondern eine
+frischere Referenz; `bench_loss` 0,108339 und `pair_loss` 0,148236 stehen
+unverändert. Wer eine Mess-Spalte mit einem älteren Bericht vergleicht,
+vergleicht sonst zwei Ernten.
 
 ### Re-Baseline `aug04` — Nib-Präzision + erster Stufe-B-Kettenschrieb
 

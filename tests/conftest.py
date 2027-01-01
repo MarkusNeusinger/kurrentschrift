@@ -3,8 +3,24 @@ real data, plus the in-memory HTTP `api` harness shared by the API suites."""
 
 from __future__ import annotations
 
+import json
+import logging
+from collections.abc import Iterator
+from typing import Any
+
 import numpy as np
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _stats_cache_open() -> Iterator[None]:
+    """Every test that runs the API's lifespan to its end calls `stats_cache.shutdown`, which refuses new queries
+    for the rest of the process; lift that around each test so no suite depends on the order the others ran in."""
+    from api import stats_cache
+
+    stats_cache._closing = False
+    yield
+    stats_cache._closing = False
 
 
 @pytest.fixture
@@ -88,6 +104,14 @@ async def api(monkeypatch):
 
     app.dependency_overrides[get_db] = _override_get_db
     monkeypatch.setattr(api_dependencies, "is_db_configured", lambda: True)
+    # The statistics read through `get_db_context`, not `get_db`, so the override above never reaches them: they
+    # see no database unless a test wires one (tests/test_api_stats.py) — never the real one a `.env` names.
+    import api.routers.stats as stats_router
+
+    monkeypatch.setattr(stats_router, "is_db_configured", lambda: False)
+    monkeypatch.setattr(settings, "machine_reads_dataset", None)
+    # Likewise no Plausible key, so no suite reaches the Stats API with one a `.env` names.
+    monkeypatch.setattr(settings, "plausible_api_key", None)
     monkeypatch.setattr(settings, "admin_token", ADMIN_TOKEN)
     write_limiter.reset()
     public_limiter.reset()
@@ -97,3 +121,55 @@ async def api(monkeypatch):
     finally:
         app.dependency_overrides.pop(get_db, None)
         await engine.dispose()
+
+
+class MachineLines(logging.Handler):
+    """Collects what the machine-read logger writes during one test (ported from anyplot's API conftest)."""
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.INFO)
+        self._raw: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self._raw.append(record.getMessage())
+
+    @property
+    def raw(self) -> list[str]:
+        """What was written, once the writer thread has handed over everything queued so far."""
+        from api.machine_reads import flush
+
+        assert flush(), "the machine-read writer did not empty its queue in time"
+        return self._raw
+
+    @property
+    def lines(self) -> list[dict[str, Any]]:
+        return [json.loads(message) for message in self.raw]
+
+
+@pytest.fixture
+def machine_lines() -> Iterator[MachineLines]:
+    """The machine-read lines of the test. The logger does not propagate (its lines must reach stdout bare), so
+    `caplog` never sees them; this handler hangs on the logger itself.
+
+    The in-process test client runs no lifespan, so this fixture starts the writer thread the lifespan would
+    (without it the API acks nothing and queues nothing) and stops it again."""
+    from api import machine_reads
+
+    machine_reads.stop_writer()
+    handler = MachineLines()
+    lines_logger = logging.getLogger(machine_reads.LOGGER_NAME)
+    lines_logger.addHandler(handler)
+    machine_reads.start_writer()
+    try:
+        yield handler
+    finally:
+        machine_reads.stop_writer()
+        lines_logger.removeHandler(handler)
+
+
+@pytest.fixture
+def production(monkeypatch):
+    """Run the test as the deployed service: the machine-read lines are written in production only."""
+    from core.config import settings
+
+    monkeypatch.setattr(settings, "environment", "production")

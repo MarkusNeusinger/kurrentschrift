@@ -34,7 +34,7 @@ curl -fsS -H "X-Admin-Token: $ADMIN_TOKEN" \
 
 - **Host matters.** Only `api.kurrentschrift.ink` works. The apex
   `kurrentschrift.ink/api/*` sits behind Cloudflare Access and 302s
-  before the header is ever seen (CLAUDE.md, `admin-token-two-values`).
+  before the header is ever seen (CLAUDE.md, „Local dev").
 - **Token.** `printenv ADMIN_TOKEN >/dev/null && echo set` — never print
   the value. Locally it comes from `.env`; in a cloud session it is an
   environment variable and the deployed API is the only admin path.
@@ -54,18 +54,24 @@ Never restate a complaint you have not looked at. Depending on the level:
 - **word** — `GET /sources/{src}/word-samples/{specimen_id}/score`
   (admin-gated, uncached): the frozen wordbench ruler on the same
   composition `/write/word` serves, with per-letter/per-join attribution.
-  `python -m tools.wordlab <id> [--set pairs] [--live]` draws it over the
-  specimen with penalty callouts.
-- **pair** — `python -m tools.pairlab <left> [<right>,…]` dissects the
-  join against its real occurrences and separates connector shape from
-  placement error.
+  `uv run --extra viz python -m tools.wordlab <id> [--set pairs]` draws it
+  over the specimen with penalty callouts.
+- **pair** — `uv run --extra viz python -m tools.pairlab re` (multi-letter
+  keys with a comma: `longs,e`) dissects the join against its real
+  occurrences and separates connector shape from placement error.
 - **letter** — the Werkbank letter lens (chart form vs. every stored
-  occurrence, worst residual first); `python -m tools.glyphlab <key>
-  --live --stages` for the derivation.
+  occurrence, worst residual first); for the derivation
+  `uv run --extra viz python -m tools.glyphlab <key> --live --stages`, which
+  reads Cloud SQL — in a cloud session take
+  `GET /sources/{src}/templates/{key}/diagnostic` instead.
 - **note** — the target-less kind: a general Kleinigkeit (an admin-UI
   wrinkle, a wording slip) whose whole content is the text. There is no
   specimen to score; reproduce it where it lives — usually the admin SPA
   (`/verify-frontend`) or the endpoint the note names.
+
+wordlab, pairlab and the bench of §4 read the gitignored word fixtures. Where
+those are missing, build them over HTTPS with `fetch_fixtures` (CLAUDE.md,
+„Local dev"); the `export_fixtures` their error names needs Cloud SQL.
 
 Write down what you actually measured. `reproduced` is `yes`, `partly`
 or `no` — and `no` is a legitimate outcome, not a failure to try.
@@ -109,9 +115,13 @@ composer, never the ruler:
 uv run python -m tools.wordbench.run --style suetterlin --set all
 ```
 
-Compare against the baseline in `docs/reference/qualitaetsmetrik.md` §6.
-A change that does not move the number needs a visual argument
-(wordlab/pairlab before-after) or it does not ship.
+Compare against the current headlines in the Stand block at the top of
+`docs/reference/qualitaetsmetrik.md` (their history is the Headline-Ledger in
+`docs/reference/messjournal.md`; the baselines in §6 are superseded). Run the
+unchanged code first: if your root does not reproduce the headlines, say so
+and judge the change by your own before/after pair. A change that does not
+move the number needs a visual argument (wordlab/pairlab before-after) or it
+does not ship.
 
 ## 5 · Close it
 

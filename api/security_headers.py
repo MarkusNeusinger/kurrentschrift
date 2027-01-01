@@ -11,8 +11,12 @@ measured it answering with none (finding 6).
 * `X-Content-Type-Options: nosniff` — this host hands out SVG, JSON and PNG to
   callers that are frequently not browsers. Content sniffing is how a payload
   served as one type gets executed as another.
-* `Referrer-Policy: strict-origin-when-cross-origin` — the same value the site
-  uses, so a link out of an API-served page cannot leak a full path.
+* `Referrer-Policy: strict-origin-when-cross-origin` — a link out of an
+  API-served page cannot leak a full path. The site itself uses the stricter
+  `strict-origin` (app/security-headers.conf): its pages keep a typed word in
+  the query, which the default would hand to every same-origin request; the
+  API serves no such page (its crawler pages go out through the site's nginx,
+  which replaces this header).
 * `Strict-Transport-Security` — the same 180 days without `includeSubDomains`
   and without `preload` the author approved for the apex. It has to be repeated
   here precisely BECAUSE that decision left `includeSubDomains` off: HSTS is

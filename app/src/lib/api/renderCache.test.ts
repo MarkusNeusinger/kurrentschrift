@@ -179,9 +179,30 @@ describe('renderCache', () => {
       .mockResolvedValueOnce(jsonRes(glyphsOut([glyph('a-medial')])));
 
     const p = rc.fetchRenderGlyph('src', 'a-medial');
-    await vi.advanceTimersByTimeAsync(1000); // first backoff step
+    await vi.advanceTimersByTimeAsync(1200); // first backoff step, 1 s plus up to a fifth of jitter
     await expect(p).resolves.toMatchObject({ glyph_key: 'a-medial' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for a line the rate limiter refused instead of failing the text', async () => {
+    // The Federprobe composes a wrapped text line by line under ONE
+    // Promise.all (WrittenWord), so a single 429 used to fail every line.
+    vi.useFakeTimers();
+    let refused = false;
+    fetchMock.mockImplementation((url: string) => {
+      const text = new URL(url, 'http://localhost').searchParams.get('text') ?? '';
+      if (text === 'mm' && !refused) {
+        refused = true;
+        return Promise.resolve(new Response(null, { status: 429, headers: { 'Retry-After': '1' } }));
+      }
+      return Promise.resolve(jsonRes(word(text)));
+    });
+
+    const lines = Promise.all(['nn', 'mm', 'uu'].map((text) => rc.fetchRenderWord('src', text)));
+    await vi.advanceTimersByTimeAsync(1200); // Retry-After 1 s, plus up to a fifth of jitter
+
+    await expect(lines).resolves.toMatchObject([{ text: 'nn' }, { text: 'mm' }, { text: 'uu' }]);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('dedupes and caches composed words per (source, text)', async () => {

@@ -7,8 +7,9 @@
 // block, hairline rows for the hosting table) but stays deliberately compact —
 // the audience here is far less technical.
 
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, type ReactNode } from 'react';
 import { Box, Link, Typography } from '@mui/material';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 
 import portraitUrl from '@/assets/markus-neusinger.webp';
 import { CategoryHeading } from '@/components/CategoryHeading';
@@ -16,9 +17,18 @@ import { BackToTop } from '@/components/BackToTop';
 import { PageContainer } from '@/components/PageContainer';
 import { PublicLayout } from '@/layouts/public/PublicLayout';
 import { de } from '@/locales';
+import { paths } from '@/routes/paths';
 import { display, letterpress, paper } from '@/styles/paper';
 
 const t = de.impressum;
+
+// The anchors of the counting paragraphs (statistik-seite.md §8.2) — the
+// /statistik tiles link to /impressum#zaehlung and #geteilte-links, and the
+// crawler prerender carries the same ids.
+const ANCHOR = { counting: 'zaehlung', shares: 'geteilte-links' } as const;
+// Clear of the sticky header when a jump lands on the paragraph — the same
+// offsets as the Schriftkunde's section anchors.
+const anchorSx = { scrollMarginTop: { xs: 133, sm: 84 } } as const;
 
 // --- shared text styles -----------------------------------------------------
 // Body prose inherits size/family from the theme `body1` variant (19px Garamond);
@@ -52,6 +62,16 @@ function Section({ heading, children }: { heading: string; children: ReactNode }
 }
 
 export function ImpressumView() {
+  // An /impressum#zaehlung URL: the router's ScrollToTop has run for the
+  // pathname and the browser's own fragment jump predates this lazy chunk —
+  // so scroll to the paragraph once the page is on screen (the Schriftkunde
+  // does the same for its sections).
+  const { hash } = useLocation();
+  useEffect(() => {
+    const id = hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, [hash]);
+
   return (
     <PublicLayout>
       <PageContainer sx={{ pt: { xs: 4, md: 6 } }}>
@@ -135,14 +155,25 @@ export function ImpressumView() {
               again (author's call, 2026-09-03). The service table went with
               them — „Google Cloud in den Niederlanden, Cloudflare davor" is
               the whole of what it said. */}
-          <Typography sx={prose}>{t.privacy.data}</Typography>
+          {/* The two anchors the /statistik tiles link to (statistik-seite.md
+              §8.2): `zaehlung` on the paragraph that says what the visitor
+              count counts, `geteilte-links` on the one that carries the share
+              sentence — and the machine-read sentence beside it, so the
+              machine-reader tile links here too. */}
+          <Typography id={ANCHOR.shares} sx={{ ...prose, ...anchorSx }}>
+            {t.privacy.data}
+          </Typography>
 
-          <Typography sx={prose}>
+          <Typography id={ANCHOR.counting} sx={{ ...prose, ...anchorSx }}>
             {t.privacy.analyticsBeforeLink}
             <Link href={t.privacy.analyticsUrl} target="_blank" rel="noopener noreferrer">
               {t.privacy.analyticsLinkText}
             </Link>
             {t.privacy.analyticsAfterLink}
+            <Link component={RouterLink} to={paths.statistik}>
+              {t.privacy.statsLinkText}
+            </Link>
+            {t.privacy.analyticsAfterStatsLink}
           </Typography>
 
           <Typography sx={prose}>{t.privacy.hosting}</Typography>

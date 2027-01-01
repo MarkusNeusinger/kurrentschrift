@@ -15,3 +15,4 @@ export const TafelPage = lazy(() => import('@/pages/TafelPage'));
 export const QuizPage = lazy(() => import('@/pages/QuizPage'));
 export const VergleichenPage = lazy(() => import('@/pages/VergleichenPage'));
 export const ImpressumPage = lazy(() => import('@/pages/ImpressumPage'));
+export const StatistikPage = lazy(() => import('@/pages/StatistikPage'));

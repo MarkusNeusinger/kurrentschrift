@@ -15,8 +15,8 @@ authors:
     email: admin@kurrentschrift.ink
 license: MIT
 license-url: "https://github.com/MarkusNeusinger/kurrentschrift/blob/main/LICENSE"
-version: 0.28.0
-date-released: "2026-09-04"
+version: 0.29.0
+date-released: "2026-12-23"
 repository-code: "https://github.com/MarkusNeusinger/kurrentschrift"
 url: "https://kurrentschrift.ink"
 keywords:

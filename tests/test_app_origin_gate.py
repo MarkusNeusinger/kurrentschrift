@@ -328,7 +328,7 @@ def test_the_bot_monitor_carries_the_header_and_fails_loudly_without_it():
 
     That is also why the gate could not be a Host rule. A missing repository
     secret has to be an error that names itself — otherwise an armed gate turns
-    all 32 checks into 403s and opens an incident saying every crawler page is
+    all ~38 checks into 403s and opens an incident saying every crawler page is
     broken, which is the wrong thing to go looking for at 06:41 UTC.
     """
     workflow = BOT_CHECK.read_text(encoding="utf-8")

@@ -21,10 +21,12 @@ changes. Frozen rulers and fixture roots stay frozen for the whole round.
 
 ## 0 · Before the first number: pre-register
 
-Read `docs/reference/messjournal.md` §14 and
-`docs/proposals/tintenfolger.md` §7 first — a mechanism already rejected
-there is a repeat, not a hypothesis, and §7.9 lists which rescue paths are
-still open for each closed arm.
+Read the HEAD of `docs/reference/messjournal.md` first — Stand block,
+register, headline ledger, never the whole §14; from the register jump to
+the one entry you need — and in `docs/proposals/tintenfolger.md` the Stand
+block, §7.11 (open arms) and the §7.9 rows of your route. A mechanism
+already rejected there is a repeat, not a hypothesis, and §7.9 lists which
+rescue paths are still open for each closed arm.
 
 Write down BEFORE running: the one knob being changed, the gates it must
 pass, and what counts as a kill. Softening a gate after seeing the number is
@@ -46,7 +48,10 @@ uv run python -m tools.wordbench.fetch_fixtures --set all --verify
 (so does `tools.pairlab.follow`; `uv run --extra viz …` works too).
 
 A repaired plate is NOT a free refresh: a fixture re-export is a declared
-re-baseline and owes a dated entry in `qualitaetsmetrik.md` §15.
+re-baseline. In one PR it owes a dated §14 entry in
+`docs/reference/messjournal.md` with its register row, its line in the
+Headline-Ledger there (`exported_at` + digest), and a moved headline in the
+Stand block of `docs/reference/qualitaetsmetrik.md`.
 
 **Then read the round's base off the header and carry it through every
 call below.** Any of these tools prints it:

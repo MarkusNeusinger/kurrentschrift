@@ -28,6 +28,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { mixHex } from '@/sections/admin/shell/pathOverlay';
+import { STRIP } from '@/sections/statistik/strip';
 
 import {
   layer,
@@ -307,6 +308,25 @@ describe('role tokens', () => {
 
   it('gives every role exactly one stroke style', () => {
     expect(Object.keys(roleDash)).toEqual(Object.keys(role));
+  });
+});
+
+describe('the day strip of /statistik', () => {
+  // The bars and floors are non-text graphics a reader needs (WCAG 1.4.11):
+  // ≥ 3:1 against the tile's `paper.hi` and the page's `paper.bg`
+  // (statistik-seite.md §7). One hue for all of them — the tile draws one
+  // series, and „not counted" differs from „nothing" by Strichart (dotted vs
+  // solid floor), never by colour.
+  it('clears 3:1 on the tile and on the page', () => {
+    for (const [name, hex] of Object.entries(STRIP)) {
+      expect(contrast(hex, paper.hi), name).toBeGreaterThanOrEqual(GROUND_FLOOR);
+      expect(contrast(hex, paper.bg), name).toBeGreaterThanOrEqual(GROUND_FLOOR);
+    }
+  });
+
+  it('draws the bar in the accent and the floor in ink, nothing else', () => {
+    expect(STRIP.bar).toBe(paper.viridian);
+    expect(STRIP.floor).toBe(paper.sepia);
   });
 });
 

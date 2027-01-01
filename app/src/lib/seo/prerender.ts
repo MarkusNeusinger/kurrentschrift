@@ -26,6 +26,7 @@ import { quiz } from '../../locales/de/quiz.ts';
 import { schriftkunde } from '../../locales/de/schriftkunde.ts';
 import { scribe } from '../../locales/de/scribe.ts';
 import { seo } from '../../locales/de/seo.ts';
+import { statistik } from '../../locales/de/statistik.ts';
 import { tafel } from '../../locales/de/tafel.ts';
 import { vergleichen } from '../../locales/de/vergleichen.ts';
 import { worksheet } from '../../locales/de/worksheet.ts';
@@ -43,9 +44,40 @@ export const ORIGIN = 'https://kurrentschrift.ink';
 // prerender.test.ts holds the two in step.
 export const PUBLIC_API = 'https://api.kurrentschrift.ink';
 export const PUBLIC_SOURCE_ID = 'suetterlin-1922';
-// The site card index.html declares — route-independent on purpose, so link
-// previews (which never run JS) always get the same image.
-const OG_IMAGE = `${ORIGIN}/og.png`;
+// Every page key of the API's preview image `/og/{key}.png` and the canonical
+// route it previews — the TS twin of `OG_PAGES` in api/shared_links.py, which
+// counts a share per key (docs/proposals/statistik-seite.md §5);
+// tests/test_shared_links.py holds the two equal, and the Python table against
+// paths.ts. Literal routes rather than `paths.*` so that test can read this
+// object as plain text.
+export const OG_PAGES = {
+  home: '/',
+  schriftkunde: '/schriftkunde',
+  lesen: '/lesen',
+  vergleichen: '/lesen/vergleichen',
+  schreiben: '/schreiben',
+  uebungsblatt: '/schreiben/uebungsblatt',
+  federprobe: '/federprobe',
+  tafel: '/tafel',
+  quiz: '/quiz',
+  statistik: '/statistik',
+} as const;
+export type OgPage = keyof typeof OG_PAGES;
+// The previous, uncounted card on the apex (nginx's static location). It stays
+// served for previews cached before the switch, and it is still the image of
+// the pages without a key — the Impressum and the 404, which the share counter
+// deliberately leaves out: lending them `home`'s key would count their shares
+// as shares of the landing page.
+export const LEGACY_OG_IMAGE = `${ORIGIN}/og.png`;
+// Absolute and on the API host: on the apex, `/og/*.png` would hit nginx's
+// static-file location (a 404), and any detour through nginx would lose the
+// edge's verdict the counter records.
+export const ogImageUrl = (page: OgPage): string => `${PUBLIC_API}/og/${page}.png`;
+/** The preview image of a route: its own key's counted card, else the legacy card. */
+export function ogImageFor(route: string | null): string {
+  const key = (Object.keys(OG_PAGES) as OgPage[]).find((k) => OG_PAGES[k] === route);
+  return key ? ogImageUrl(key) : LEGACY_OG_IMAGE;
+}
 // The card is written by the engine, not set in the show font (tools/ogcard),
 // so the alt text says what it shows AND in which script — the same honesty the
 // hero caption keeps (HeroWritten: never claim a live synthesis over a font).
@@ -145,8 +177,9 @@ export interface LastmodEvidence {
 export function staleLastmods(pages: readonly PageSpec[], evidence: LastmodEvidence): StaleRoute[] {
   const stale: StaleRoute[] = [];
   for (const page of pages) {
-    // The 404 has no <loc> of its own; it carries the file's newest date.
-    if (page.route === null) continue;
+    // The 404 and the noindex pages have no <loc> of their own; they carry
+    // the file's newest date (renderAll).
+    if (page.route === null || page.noindex) continue;
     const file = prerenderPath(page);
     const uncommitted = evidence.dirty.has(file);
     const changed = uncommitted ? evidence.today : evidence.newestCommit(file);
@@ -161,6 +194,9 @@ export function staleLastmods(pages: readonly PageSpec[], evidence: LastmodEvide
 const abs = (route: string) => `${ORIGIN}${route}`;
 const a = (href: string, label: string) => `<a href="${e(href)}">${e(label)}</a>`;
 const p = (text: string) => `<p>${e(text)}</p>`;
+// An already escaped paragraph body that is a fragment target (the
+// Impressum's counting paragraphs carry the ids the SPA gives them).
+const pWithId = (id: string, html: string) => `<p id="${e(id)}">${html}</p>`;
 // `id` makes a heading a fragment target — the Schriftkunde sections carry the
 // same ids as the SPA's <section>s (sections/schriftkunde/sections.ts), so a
 // /schriftkunde#… URL resolves for a person and a bot alike.
@@ -674,8 +710,13 @@ const impressumBody = () => {
     p(t.privacy.intro),
     // Six paragraphs, no sub-headings and no service table — the section was
     // cut back to its core on 2026-09-03 (author's call).
-    p(t.privacy.data),
-    `<p>${e(t.privacy.analyticsBeforeLink)}${a(t.privacy.analyticsUrl, t.privacy.analyticsLinkText)}${e(t.privacy.analyticsAfterLink)}</p>`,
+    // The two anchors of ImpressumView (statistik-seite.md §8.2), so an
+    // /impressum#zaehlung link resolves for a bot as it does for a person.
+    pWithId('geteilte-links', e(t.privacy.data)),
+    pWithId(
+      'zaehlung',
+      `${e(t.privacy.analyticsBeforeLink)}${a(t.privacy.analyticsUrl, t.privacy.analyticsLinkText)}${e(t.privacy.analyticsAfterLink)}${a(abs(paths.statistik), t.privacy.statsLinkText)}${e(t.privacy.analyticsAfterStatsLink)}`,
+    ),
     p(t.privacy.hosting),
     p(t.privacy.basis),
     p(t.privacy.rights),
@@ -687,6 +728,26 @@ const impressumBody = () => {
     h2(t.transparency.heading),
     p(t.transparency.text),
     em(t.lastUpdated),
+  ].join('\n');
+};
+
+// /statistik: the numbers are fetched in the browser, so the crawler page
+// carries what the tiles ARE — their titles and the exact headline of each —
+// and where the same numbers stand as JSON (the three public routes of
+// api/routers/stats.py). noindex like the SPA page (statistik-seite.md §7).
+const statistikBody = () => {
+  const t = statistik;
+  const json = (tile: string) => a(`${PUBLIC_API}/stats/${tile}`, `${PUBLIC_API}/stats/${tile}`);
+  return [
+    `<h1>${e(t.title)}</h1>`,
+    `<p>${e(t.introBeforePrivacy)}${a(`${abs(paths.impressum)}#zaehlung`, t.introPrivacyLink)}${e(t.introBeforeDashboard)}${a(t.dashboardUrl, t.introDashboardLink)}${e(t.introEnd)}</p>`,
+    h2(t.visitors.title),
+    p(`${t.visitors.headline} · ${t.windowSum.replace('{{days}}', '28')}.`),
+    h2(t.machineReaders.title),
+    p(`${t.machineReaders.headline} · ${t.windowSum.replace('{{days}}', '28')}.`),
+    h2(t.sharedLinks.title),
+    p(`${t.sharedLinks.headline} · ${t.windowSum.replace('{{days}}', '28')}.`),
+    `<p>Die Zahlen selbst lädt die Seite im Browser mit JavaScript — unter derselben Adresse, und dieselben Zahlen als JSON: ${json('visitors')} · ${json('machine-readers')} · ${json('shared-links')}</p>`,
   ].join('\n');
 };
 
@@ -760,6 +821,14 @@ export const PAGES: readonly PageSpec[] = [
     ...seo.impressum,
     breadcrumbs: [crumbHome],
     body: impressumBody,
+  },
+  {
+    // noindex and in no sitemap (statistik-seite.md §7), so no <lastmod> of
+    // its own either: like the 404 it carries the newest date in the file.
+    route: paths.statistik,
+    file: 'statistik.html',
+    ...seo.statistik,
+    body: statistikBody,
   },
   {
     // No route, so no <lastmod> of its own — it carries the newest date in the
@@ -837,6 +906,7 @@ const WEBSITE_LD = {
 export function renderPage(spec: PageSpec, { stand }: { stand: string }): string {
   const url = spec.route === null ? null : abs(spec.route);
   const ld = spec.route === '/' ? WEBSITE_LD : breadcrumbLd(spec);
+  const ogImage = ogImageFor(spec.route);
   const head = [
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -846,21 +916,23 @@ export function renderPage(spec: PageSpec, { stand }: { stand: string }): string
     // The 404 must not become an indexable soft-404; every other page asks
     // for large image previews (the site card).
     `<meta name="robots" content="${spec.noindex ? 'noindex,follow' : 'max-image-preview:large'}">`,
-    url ? `<link rel="canonical" href="${e(url)}">` : '',
+    // A noindex page declares no canonical, as usePageMeta does in the SPA:
+    // „not this page" and „this is the page" in one head contradict.
+    url && !spec.noindex ? `<link rel="canonical" href="${e(url)}">` : '',
     '<meta property="og:type" content="website">',
     '<meta property="og:site_name" content="kurrentschrift.ink">',
     '<meta property="og:locale" content="de_DE">',
     url ? `<meta property="og:url" content="${e(url)}">` : '',
     `<meta property="og:title" content="${e(spec.title)}">`,
     `<meta property="og:description" content="${e(spec.description)}">`,
-    `<meta property="og:image" content="${OG_IMAGE}">`,
+    `<meta property="og:image" content="${ogImage}">`,
     '<meta property="og:image:width" content="1200">',
     '<meta property="og:image:height" content="630">',
     `<meta property="og:image:alt" content="${e(OG_IMAGE_ALT)}">`,
     '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:title" content="${e(spec.title)}">`,
     `<meta name="twitter:description" content="${e(spec.description)}">`,
-    `<meta name="twitter:image" content="${OG_IMAGE}">`,
+    `<meta name="twitter:image" content="${ogImage}">`,
     `<meta name="twitter:image:alt" content="${e(OG_IMAGE_ALT)}">`,
     ld ? jsonLd(ld) : '',
     spec.jsonLd ? jsonLd(spec.jsonLd) : '',
@@ -876,7 +948,7 @@ export function renderPage(spec: PageSpec, { stand }: { stand: string }): string
     `<footer><p>${e(common.footer.tagline)}${e(common.footer.taglineRest)} ${a(common.footer.githubUrl, common.footer.github)}` +
     ` · ${a(`${ORIGIN}/llms.txt`, 'llms.txt')}` +
     ` · ${a(abs(paths.impressum), `${impressum.footerLink}${impressum.footerLinkRest}`)}</p>` +
-    `<p>Stand: ${e(stand)}${url ? ` · Kanonische Fassung: ${a(url, url)}` : ''}</p>` +
+    `<p>Stand: ${e(stand)}${url && !spec.noindex ? ` · Kanonische Fassung: ${a(url, url)}` : ''}</p>` +
     `<p>${e(RIGHTS_NOTE)}</p></footer>`;
   return [
     PRERENDER_MARKER,
@@ -906,7 +978,9 @@ export function renderPage(spec: PageSpec, { stand }: { stand: string }): string
 export function renderAll(sitemapXml: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const spec of PAGES) {
-    const stand = spec.route === null ? latestStand(sitemapXml) : standFromSitemap(sitemapXml, spec.route);
+    // The 404 and the noindex pages are in no sitemap: they carry its newest date.
+    const stand =
+      spec.route === null || spec.noindex ? latestStand(sitemapXml) : standFromSitemap(sitemapXml, spec.route);
     out.set(spec.file, renderPage(spec, { stand }));
   }
   return out;

@@ -1,7 +1,7 @@
 # pyproject.toml
 [project]
 name = "kurrentschrift"
-version = "0.28.0"
+version = "0.29.0"
 description = "Analysis-by-synthesis ductus-template extraction and re-inking for normed pre-1900 German Kurrent script."
 authors = [{ name = "Markus Neusinger", email = "admin@kurrentschrift.ink" }]
 readme = "README.md"
@@ -54,8 +54,13 @@ dependencies = [
     "alembic>=1.19.0",
     "cloud-sql-python-connector[asyncpg,pg8000]>=1.21.0",
     "shapely>=2.1.2",
-    "orjson>=3.11.9",
     "httpx>=0.28.1",
+    # The statistics' BigQuery reads (api/machine_reads_query.py): jobs.query
+    # over REST through google-auth's AuthorizedSession, no BigQuery library and
+    # no gRPC in the image. Both arrived transitively (cloud-sql-python-connector)
+    # and are pinned here so the reader does not hang on another package's tree.
+    "google-auth>=2.53.0",
+    "requests>=2.34.2",
 ]
 
 [project.optional-dependencies]

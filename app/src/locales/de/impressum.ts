@@ -58,23 +58,58 @@ export const impressum = {
     // is written to the log and follows the log's thirty days. A blanket
     // „nach dreißig Tagen" would have covered two stores it does not fit
     // (Copilot review, #507).
+    //
+    // The machine-read sentence (2026-12, statistik-seite.md §8.2, PR 3)
+    // describes api/machine_reads.py and the nginx `machine_read` line: no IP,
+    // no user agent, never a typed word (the /write/word text is not even
+    // read) — vendor, kind, the page or the letter, the status and
+    // Cloudflare's verdict, in the `machine-reads` bucket in europe-west4 with
+    // a retention of 3650 days.
+    //
+    // The link-share sentence (statistik-seite.md §8.2, PR 4b) describes
+    // api/shared_links.py: the preview image of a shared link is fetched from
+    // the API (`og:image`, src/lib/seo/prerender.ts), and the `link_shares`
+    // table keeps a count per day, platform, page key, verdict and source —
+    // no address, no user agent, no time of day, and no retention limit. It
+    // joins with the app step, because only the switched `og:image` makes a
+    // share count at all. Passive on purpose („wird … abgerufen", not „holt
+    // dieser Dienst"): WhatsApp, Signal and Viber fetch the preview from the
+    // sender's own phone, not from a server of the service.
     data:
-      'Zweierlei fällt beim Besuch trotzdem an. Der Server schreibt jeden Abruf mit: IP-Adresse, Seite, Browser-Kennung. Diese Protokolle löschen sich nach dreißig Tagen von selbst. Damit die Seite nicht durch schiere Menge lahmgelegt wird, zählt er außerdem mit, wie viele Anfragen von einer Adresse kommen — dieser Zähler steht allein im Arbeitsspeicher und ist mit dem nächsten Neustart fort. Und er nimmt die Sicherheitsmeldungen entgegen, die der Browser schickt, wenn auf einer Seite etwas Unerlaubtes geladen würde; sie landen im selben Protokoll und verschwinden mit ihm.',
+      'Einiges fällt beim Besuch trotzdem an. Der Server schreibt jeden Abruf mit: IP-Adresse, Seite, Browser-Kennung. Diese Protokolle löschen sich nach dreißig Tagen von selbst. Damit die Seite nicht durch schiere Menge lahmgelegt wird, zählt er außerdem mit, wie viele Anfragen von einer Adresse kommen — dieser Zähler steht allein im Arbeitsspeicher und ist mit dem nächsten Neustart fort. Und er nimmt die Sicherheitsmeldungen entgegen, die der Browser schickt, wenn auf einer Seite etwas Unerlaubtes geladen würde; sie landen im selben Protokoll und verschwinden mit ihm. Liest ein Programm eine Seite — eine Suchmaschine, ein KI-Assistent, ein anderer Crawler —, schreibt der Server dazu eine Zeile ohne IP-Adresse, ohne Browser-Kennung und nie mit eingegebenen Wörtern: nur Zeitpunkt, Anbieter, Art, welche Seite oder welcher Buchstabe abgerufen wurde, die Antwort und ob Cloudflare den Abrufer als den bestätigt hat, der er zu sein behauptet. Diese Zeilen liegen bei Google Cloud in den Niederlanden und werden nach zehn Jahren gelöscht. Teilt jemand einen Link auf diese Seite in einem Messenger oder sozialen Netz, wird ein Vorschaubild abgerufen; gezählt wird je Tag, Dienst und Seite, ebenfalls mit Cloudflares Urteil, in der Datenbank und ohne Frist. In keiner dieser Zahlen steckt eine Person.',
     // NOT „kein fremdes Script": `/js/script.js` IS Plausible's script, only
     // served from this domain (app/index.html, security-headers.conf). The
     // proxy changes the request's origin, not the script's provenance — so the
     // sentence names the property that is actually true, which is the one that
     // matters for privacy anyway (Copilot review, #507).
+    //
+    // The ten-second sentence (2026-12, statistik-seite.md §8.2) describes
+    // src/lib/analytics/: the event `stayed_10s` carries only `input` (yes/no)
+    // and `actions` (the kinds: move, press, click, touch, key, wheel), never
+    // a key or a position, and nothing is stored on the device. „nicht
+    // Personen" went because the stats tile counts visitors; „über den Tag
+    // hinaus" is Plausible's daily salt rotation.
     analyticsBeforeLink:
-      'Und gezählt wird, was sich ohne Namen zählen lässt: Seitenaufrufe, nicht Personen. Dafür sorgt Plausible — ohne Cookies, ohne Kennung, die dich über fremde Seiten hinweg wiedererkennt, und ohne dass deine IP-Adresse dort gespeichert würde. Eingebunden ist es über einen eigenen Weg auf dieser Domain: Dein Browser spricht nur mit uns, nicht mit einem fremden Server. Die Zählung steht ',
+      'Und gezählt wird, was sich ohne Namen zählen lässt: Seitenaufrufe und Besuche — und ob ein Besuch zehn Sekunden lang im Vordergrund war und dabei jemand Maus, Finger oder Tastatur benutzt hat. Gezählt wird davon nur ja oder nein und welche Art, nie was getippt wurde oder wo. Dafür sorgt Plausible — ohne Cookies, ohne Kennung, die dich über fremde Seiten oder über den Tag hinaus wiedererkennt, und ohne dass deine IP-Adresse dort gespeichert würde. Eingebunden ist es über einen eigenen Weg auf dieser Domain: Dein Browser spricht nur mit uns, nicht mit einem fremden Server. Die Zählung steht ',
     analyticsLinkText: 'jedermann offen',
     analyticsUrl: 'https://plausible.io/kurrentschrift.ink',
-    analyticsAfterLink: ' — wer mag, sieht genau das, was ich sehe.',
+    // The statistics sentence (statistik-seite.md §8.2, PR 7): the same
+    // numbers, prepared and joined by the shares and the reading programs, on
+    // /statistik — the page's one link besides the footer.
+    analyticsAfterLink:
+      ' — wer mag, sieht genau das, was ich sehe. Aufbereitet, mit den geteilten Links und den lesenden Programmen, stehen die Zahlen auf der ',
+    statsLinkText: 'Statistik-Seite',
+    analyticsAfterStatsLink: '.',
     // „Das alles" would have swept Plausible into this project's own stack;
-    // it is a separate managed service the API sends events to, EU-hosted but
-    // not in europe-west4 (Copilot review, #507).
+    // it is a separate managed service, EU-hosted but not in europe-west4
+    // (Copilot review, #507). The API no longer sends it anything: the bot
+    // site is retired (2026-12-19). „Google Cloud in den Niederlanden" covers
+    // the machine-read evaluation too (Cloud Logging bucket and BigQuery, both
+    // europe-west4). The verdict sentence (statistik-seite.md §8.2) is the
+    // Transform Rule that sets X-Verified-Bot-Category: the category is kept,
+    // nothing else Cloudflare knows about the request.
     hosting:
-      'Die Seite selbst läuft auf Google Cloud in den Niederlanden; davor liegt Cloudflare als Schutzschicht — ein weltweites Netz, das Besucher aus Europa in aller Regel über europäische Standorte bedient. Plausible ist ein eigener Dienst und zählt auf seinen eigenen Servern in der EU.',
+      'Die Seite selbst läuft auf Google Cloud in den Niederlanden; davor liegt Cloudflare als Schutzschicht — ein weltweites Netz, das Besucher aus Europa in aller Regel über europäische Standorte bedient. Cloudflare sagt der Seite bei jeder Anfrage, ob sie von einem Programm kommt, das es als bekannten Bot bestätigt hat, und von welcher Art; behalten wird nur dieses Urteil. Plausible ist ein eigener Dienst und zählt auf seinen eigenen Servern in der EU.',
     // The author's sentence VERBATIM, with the legal basis added as a short
     // aside rather than rewritten into it — the first attempt reworded his
     // line, which the PR body still claimed was untouched (Copilot review,
@@ -118,5 +153,5 @@ export const impressum = {
     text:
       'kurrentschrift.ink ist das Werk eines Einzelnen, offen für alle. Server und Datenbank stehen in den Niederlanden — React im Browser, Python und PostgreSQL auf Google Cloud; davor liegt Cloudflares weltweites Netz, wie oben beschrieben. Google und Cloudflare sind US-Anbieter, zertifiziert nach dem EU-US Data Privacy Framework. Fragen, Hinweise und Berichtigungen sind jederzeit willkommen — ich freue mich über Post.',
   },
-  lastUpdated: 'Visp, im September 2026',
+  lastUpdated: 'Visp, im Dezember 2026',
 } as const;

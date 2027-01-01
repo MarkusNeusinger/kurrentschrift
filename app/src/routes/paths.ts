@@ -20,6 +20,11 @@ export const paths = {
   // readings that would look the same (website audit 2026-08-29, 4/8).
   vergleichen: '/lesen/vergleichen',
   impressum: '/impressum',
+  // „Die Seite in Zahlen": visits, machine readers, shared links
+  // (docs/proposals/statistik-seite.md §7). Low-key — linked from the footer
+  // and the Impressum only, `noindex`, in no sitemap; nginx sends the English
+  // `/stats` here with a 301.
+  statistik: '/statistik',
   // The admin is one workbench in three views — Buchstaben · Übergänge ·
   // Wörter — over one chosen Vorlage; /admin itself is the Vorlage picker the
   // area is entered through. Each view carries its subject in the query string

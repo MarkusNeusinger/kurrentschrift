@@ -1093,6 +1093,22 @@ export const admin = {
     // („± 0,00" would claim a measurement nobody made).
     statsOffset: 'Versatz {{x}} / {{y}} ± {{madX}} / {{madY}}',
     statsOffsetNoMad: 'Versatz {{x}} / {{y}}',
+    // What the join does to the two letters (couplingLines.ts); 0 is the
+    // baseline, 1 the midband. „Abgang" leaves the left letter, „Ankunft"
+    // reaches the right one. The second line must NOT say „Kopplungshöhe": it
+    // is where the fitted letters' own strokes end and begin, and a long ſ or
+    // many a capital is not left at its stroke end.
+    statsCouplingInk: 'Kopplungshöhe in der Tinte (x-Höhen): {{sides}}',
+    statsCouplingDepart: 'Abgang {{value}}',
+    statsCouplingArrive: 'Ankunft {{value}}',
+    statsStrokeEnds: 'Duktus-Fit (x-Höhen): {{sides}}',
+    statsStrokeEndsLeft: 'Strichende links {{value}}',
+    statsStrokeEndsRight: 'Strichanfang rechts {{value}}',
+    statsAdapt: 'Für den Übergang umgeformt (x-Höhen): {{sides}}',
+    statsAdaptLeft: 'links {{value}}',
+    statsAdaptRight: 'rechts {{value}}',
+    // Appended where fewer occurrences than the row counts carry this number.
+    statsCoverage: '({{count}} von {{total}})',
     // Rebuild (admin POST, per layer). Non-rendering maintenance, deliberately
     // quiet — the Laufform-Übernahme is NOT offered here.
     statsRebuild: 'Neu aufbauen',
@@ -1689,7 +1705,7 @@ export const admin = {
     // zero.
     pfadRohzahlen: 'Zahl, kein Urteil',
     pfadRohzahlenHint:
-      'Die gespeicherten Sensoren des Folgers, ungewichtet und unbewertet. „Tinte ohne Bahn“: der Anteil der Tinte, den die Bahn nie befährt. „Absetzer“: wie oft die Feder vom Papier genommen wurde. „Sprünge“: Wechsel auf einen anderen Strang. „Haken“: Umkehrpunkte auf demselben Strang. Ein Strich steht für eine Zahl, die dieser Lauf nicht ausgerechnet hat — nicht für null. Über dem ganzen Streifen trägt jede Zeile ihre Kastennummer, von 0 an gezählt: dieselbe, die „--box“ beim Nachfolgen nimmt. Im Wort-Ausschnitt und bei ausgewähltem Wort steht sie nicht dabei — dort gilt die eine Zeile dem Kasten, der gerade gezeigt wird. Ob die Bahn der Tinte folgt, sagt keine dieser Zahlen — das sagt die Tintentreue-Ampel: in der Liste unter „Nachfahren“ und auf jedem Wort-Ausschnitt der Galerie, sobald nach einem Wort oder Zeichen gefiltert ist; der ganze Streifen trägt keine. Ihre Schwellen sind bis zur Kalibrierung vorläufig.',
+      'Die gespeicherten Messwerte der Bahn, ungewichtet und unbewertet. „Tinte ohne Bahn“: der Anteil der Tinte, den die Bahn nie befährt. „Absetzer“: wie oft die Feder zusätzlich vom Papier genommen wurde — ohne die Absetzer, die die Schrift in diesem Wort selbst macht, etwa vor einem i-Punkt. „Sprünge“: Wechsel auf einen anderen Strang. „Haken“: Umkehrpunkte auf demselben Strang. Ein Strich steht für eine Zahl, die dieser Lauf nicht ausgerechnet hat — nicht für null; bei einer von Hand gezeichneten Bahn sind das immer Sprünge und Haken. Über dem ganzen Streifen trägt jede Zeile ihre Kastennummer, von 0 an gezählt: dieselbe, die „--box“ beim Nachfolgen nimmt. Im Wort-Ausschnitt und bei ausgewähltem Wort steht sie nicht dabei — dort gilt die eine Zeile dem Kasten, der gerade gezeigt wird. Ob die Bahn der Tinte folgt, sagt keine dieser Zahlen — das sagt die Tintentreue-Ampel: in der Liste unter „Nachfahren“ und auf jedem Wort-Ausschnitt der Galerie, sobald nach einem Wort oder Zeichen gefiltert ist; der ganze Streifen trägt keine. Ihre Schwellen sind bis zur Kalibrierung vorläufig.',
     pfadRohzahlenUnvisited: 'Tinte ohne Bahn {{prozent}} %',
     pfadRohzahlenUnvisitedNone: 'Tinte ohne Bahn –',
     pfadRohzahlenLifts: 'Absetzer {{zahl}}',
@@ -1703,7 +1719,7 @@ export const admin = {
     pfadRohzahlenBox: 'Kasten {{nr}} · {{wort}}:',
     pfadRohzahlenNone: 'nicht gemessen',
     pfadRohzahlenNoneHint:
-      'Diese Bahn trägt keine Sensoren — von Hand nachgefahren, oder aus einem Lauf, bevor der Folger sie mitgeschrieben hat. Keine Zahl heißt nicht null.',
+      'Diese Bahn trägt keine Sensoren — von Hand nachgefahren und noch nicht nachgemessen („tools.eigenhand.pfad --messen"), oder aus einem Lauf, bevor der Folger sie mitgeschrieben hat. Keine Zahl heißt nicht null.',
     // Der Streifen-Befund: ein VORSCHLAG, nie ein Urteil. Der Haken auf dem
     // Blatt bleibt die Entscheidung; hier steht nur, was auffällt und welche
     // Fassung eines Streifens die schwächste ist.
@@ -1753,7 +1769,7 @@ export const admin = {
       // überraschende: eine von Hand gezeichnete Bahn ist Wahrheit, kein
       // Mangel — sie ist nur noch nicht gemessen.
       statusHint:
-        'Nötig: alles, was noch Nachfahr-Arbeit ist. Erledigt: die Bahn folgt der Tinte — oder du hast sie selbst gezogen. Ohne Bahn: der Kasten trägt gar keinen Eintrag oder einen, der sagt, warum keiner da ist.',
+        'Nötig: alles, was noch Nachfahr-Arbeit ist. Erledigt: die Bahn folgt der Tinte — oder du hast sie selbst gezogen, und sie ist noch ungemessen; nach „tools.eigenhand.pfad --messen" zählt ihre Ampel wie jede andere. Ohne Bahn: der Kasten trägt gar keinen Eintrag oder einen, der sagt, warum keiner da ist.',
       rowExpand: '{{wort}} aufklappen',
       rowCollapse: '{{wort}} zuklappen',
       rowPlace: '{{strip}} · {{fassung}} · Kasten {{nr}}',
@@ -1769,7 +1785,7 @@ export const admin = {
       // Streifenfolge. Das wird gesagt, statt eine Rangfolge zu behaupten.
       notRanked: 'Noch ist kein Kasten gemessen — die Reihenfolge ist die des Streifenplans.',
       notRankedHint:
-        'Die Ampel liest die Sensoren, die der Folger beim Nachfolgen mitschreibt. Fassungen aus einem Lauf vor dem Formatwechsel tragen zwei davon nicht und bleiben grau, bis sie einmal neu gefolgt werden.',
+        'Die Ampel liest die Sensoren, die der Folger beim Nachfolgen mitschreibt — bei einer von Hand gezogenen Bahn die, die „tools.eigenhand.pfad --messen" nachmisst. Fassungen aus einem Lauf vor dem Formatwechsel tragen zwei davon nicht und bleiben grau, bis sie einmal neu gefolgt werden.',
       empty: 'Für diese Hand ist noch kein Streifen abgelegt.',
       loadError: 'Die Kastenliste konnte nicht geladen werden.',
       // Nach jedem gespeicherten Kasten wird die Liste neu gelesen. Scheitert
@@ -1835,7 +1851,7 @@ export const admin = {
       // sie nicht ersetzen. Wer es doch will, tut es am Terminal mit
       // `--replace-authored` — und sieht dort die Warnung.
       authoredKeinNeuFolgen:
-        'Von Hand gezogen — diese Bahn ist deine eigene Linie. Der Folger ersetzt sie nicht; das ginge nur am Terminal mit „--replace-authored".',
+        'Von Hand gezogen — diese Bahn ist deine eigene Linie. Der Folger ersetzt sie nicht; das ginge nur am Terminal mit „--replace-authored". Messen lässt sie sich, ohne sie anzufassen, mit „tools.eigenhand.pfad --messen".',
       korbMark: 'Kasten markieren',
       trace: 'Nachfahren',
     },

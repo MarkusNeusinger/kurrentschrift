@@ -26,7 +26,7 @@ the release's table of contents and sanity-check it against the merges since
 the last tag:
 
 ```bash
-git fetch origin
+git fetch origin        # cloud clone (shallow, no tags): git fetch --unshallow --tags origin
 git log v<last>..origin/main --oneline --no-merges
 ```
 
@@ -55,13 +55,28 @@ changelog heading and again in the GitHub release title, so pick it once
 (`v0.27.0` used "Lotse + chain v5 in the tracing duel, the Eigenhand capture
 chain, the site opened to machines").
 
+Dependabot PRs carry no fragment, so the fold does not mention them. Add ONE
+grouped bullet by hand at the end of `### Changed`, as the sibling repo does:
+`- **Dependencies:** …` with the PR count, the notable version jumps and every
+major. It is the only line written into `CHANGELOG.md` directly.
+
 Then ship it through `/open-pr` like any other change. The diff should be
-exactly the changelog fold plus the three version files. **The release PR
+exactly the changelog fold, that one line and the three version files. **The release PR
 itself needs no fragment** — it consumes them.
 
 ## 3 · After the merge: tag and publish
 
 Both steps happen on the MERGE commit, so they wait for the author's merge.
+
+**In a cloud session neither step is possible** (measured at `v0.29.0`,
+2026-12-23): the tag push, `POST …/git/tags`, and every write to `/releases`,
+a draft included, answer 403. Say so when you ask for the
+merge, not after it: the author runs the three `git` lines below, then
+publishes from
+`https://github.com/MarkusNeusinger/kurrentschrift/releases/new?tag=vX.Y.Z`
+with the notes file you hand over. Give the merge SHA filled in, each command
+in its own block. What stays yours is the check: the tag points at the merge
+commit, and the published body equals the notes file.
 
 ```bash
 git fetch origin
@@ -75,6 +90,11 @@ Then the GitHub release, from a notes file (never a shell-quoted body):
 gh release create vX.Y.Z --title "vX.Y.Z — <title>" --notes-file <file>
 gh release view vX.Y.Z                                   # verify it rendered
 ```
+
+In a cloud session (`/open-pr` §0) `gh release view` is refused as well; read
+the release with
+`gh api repos/MarkusNeusinger/kurrentschrift/releases/tags/vX.Y.Z --jq '.name, .body'`,
+and do not report it as published until that read shows it.
 
 ## 4 · The notes are CONDENSED, never copied
 

@@ -77,6 +77,20 @@ steps:
       # it caps its own work at 30 in flight (api/cloudbuild.yaml).
       - "--concurrency"
       - "80"
+      # The crawler hop's proof (app/seo-hop.conf.template → X-Prerender-Proof
+      # on @seo_proxy). Attached here (and, for the side that checks it, in
+      # api/cloudbuild.yaml), never by a
+      # hand-run `gcloud run services update`, which would clone the latest,
+      # possibly unpromoted candidate (infra/cloudflare/README.md, "Arming, in
+      # full"). `--update-secrets`, not `--set-secrets`: the latter would strip
+      # ORIGIN_SECRET, which is attached out of band when the site gate is
+      # armed. `:latest` is safe here where the origin secret needs a pinned
+      # number: an instance that holds an old version after a rotation sends a
+      # proof the API rejects, so its reads count `synthetic` — fewer, never
+      # forged — and nobody is refused anything. The secret must exist before
+      # the first deploy of this line (statistics plan §9 S3): Cloud Run refuses
+      # a deploy that names a missing one.
+      - "--update-secrets=SEO_HOP_SECRET=SEO_HOP_SECRET:latest"
       # Deploy WITHOUT routing traffic: the smoke step probes this revision on
       # its tag URL first, and only the promote step below shifts traffic — so
       # a broken nginx.conf never serves visitors or crawlers, not even between
@@ -186,7 +200,8 @@ steps:
         curl -fsS $$RETRY "$${HDR[@]}" -A "$$GOOGLEBOT" "$$URL/" | grep -q '<!-- kurrentschrift.ink prerender -->'
         # The machine files must come from the `location =` bypasses, not the
         # proxy — and llms.txt carries UTF-8 punctuation that needs the charset.
-        curl -fsS $$RETRY "$${HDR[@]}" -A "$$GOOGLEBOT" "$$URL/robots.txt" | grep -q 'User-agent: Bytespider'
+        # Sitemap line: only the site's robots.txt has it (the API's shares `User-agent: *`).
+        curl -fsS $$RETRY "$${HDR[@]}" -A "$$GOOGLEBOT" "$$URL/robots.txt" | grep -qF 'Sitemap: https://kurrentschrift.ink/sitemap.xml'
         ct=$$(curl -fsS $$RETRY "$${HDR[@]}" -A "$$GOOGLEBOT" -o /dev/null -w '%{content_type}' "$$URL/llms.txt")
         case "$$ct" in
           *charset=utf-8*) ;;

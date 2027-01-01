@@ -10,6 +10,7 @@ import {
   SchreibenPage,
   SchriftkundePage,
   ScribePage,
+  StatistikPage,
   TafelPage,
   VergleichenPage,
   WorksheetPage,
@@ -38,6 +39,9 @@ export const publicRoutes: RouteObject[] = [
   { path: paths.worksheet, element: <WorksheetPage /> },
   { path: paths.scribe, element: <ScribePage /> },
   { path: paths.impressum, element: <ImpressumPage /> },
+  // The statistics page fetches its three tiles on its own, one read each, so
+  // a failing tile takes neither the page nor its neighbours with it.
+  { path: paths.statistik, element: <StatistikPage /> },
   // The writing-chart page (German "Schreibtafel") shows all three Grundtafeln,
   // so it can't ride the single-source AdminProvider: useGrundtafeln fetches the
   // chart sources read-only and groups them by style itself (still pinned to the

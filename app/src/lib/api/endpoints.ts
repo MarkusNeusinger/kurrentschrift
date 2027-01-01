@@ -88,6 +88,16 @@ export const getQuizWords = (retry?: RetryOptions): Promise<QuizWordOut[]> =>
 export const getLesarten = (text: string, retry?: RetryOptions): Promise<LesartenOut> =>
   apiFetch(`${apiRoot()}/lesarten?text=${encodeURIComponent(text)}`, {}, retry).then(asJson<LesartenOut>);
 
+// The three tiles of /statistik, one read each so each tile loads and fails
+// on its own. They resolve to the RAW body (`unknown`): the tile reads it
+// through sections/statistik/readers.ts, which tolerates an older or newer
+// API shape and turns a foreign body into the tile's „nicht verfügbar"
+// instead of a crash. The wire shapes are the Stats* types in types.ts.
+export type StatsTile = 'visitors' | 'machine-readers' | 'shared-links';
+
+export const getStatsTile = (tile: StatsTile, signal?: AbortSignal, retry?: RetryOptions): Promise<unknown> =>
+  apiFetch(`${apiRoot()}/stats/${tile}`, { signal }, retry).then(asJson<unknown>);
+
 export const getSources = (retry?: RetryOptions): Promise<SourceOut[]> =>
   apiFetch(`${apiRoot()}/sources`, {}, retry).then(asJson<SourceOut[]>);
 

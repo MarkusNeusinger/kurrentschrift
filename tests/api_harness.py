@@ -57,7 +57,7 @@ class AsgiClient:
         path: str,
         *,
         params: dict | None = None,
-        headers: dict[str, str] | None = None,
+        headers: dict[str, str | bytes] | None = None,
         json_body: dict | list | None = None,
     ) -> _Response:
         body = json.dumps(json_body).encode() if json_body is not None else b""
@@ -66,7 +66,9 @@ class AsgiClient:
             raw_headers.append((b"content-type", b"application/json"))
         raw_headers.append((b"content-length", str(len(body)).encode()))
         for k, v in (headers or {}).items():
-            raw_headers.append((k.lower().encode(), v.encode()))
+            # A `bytes` value goes onto the wire as it is: the only way to send
+            # a byte >= 0x80 exactly, the way a hostile caller would.
+            raw_headers.append((k.lower().encode(), v if isinstance(v, bytes) else v.encode()))
         scope = {
             "type": "http",
             "asgi": {"version": "3.0", "spec_version": "2.3"},

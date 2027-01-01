@@ -71,10 +71,12 @@
 > `9efe356`). Hier stand bis zum 2026-09-24 „Gezogen ist noch nichts": der
 > lokale Datenbestand war veraltet (Kartei vom 2026-09-09, ohne
 > `holdout`-Satz), weil die Sitzung vom 2026-09-21 in einem anderen
-> gearbeitet hatte. Die Eigenhand-Werkzeuge laden `.env` nicht und sehen
-> das Archiv nur mit `--archive` — ohne es hätte ein lokales `--draw` eine
-> ZWEITE Ziehung zugelassen. Welcher Streifen in welcher Menge liegt, steht
-> in keinem Dokument; der Autor bleibt dafür blind.
+> gearbeitet hatte. Die Eigenhand-Werkzeuge sehen das Archiv nur, wo
+> `--archive` oder `KURRENTSCHRIFT_ARCHIVE` (exportiert oder in der `.env`
+> des Checkouts, §11 Phase 4c) es nennt — ohne beides hätte ein lokales
+> `--draw` eine ZWEITE Ziehung zugelassen (berichtigt 2026-12-23). Welcher
+> Streifen in welcher Menge liegt, steht in keinem Dokument; der Autor
+> bleibt dafür blind.
 > **Seit dem 2026-09-24 passt der Streifen-Folger seine Eingabe an**
 > (Autor-Entscheid, §7.5): die gedruckten Beschriftungen sind vor dem
 > Folgen aus der Tinte gelöscht, der Dekoder bleibt der A45-Stand.
