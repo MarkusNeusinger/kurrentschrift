@@ -616,6 +616,12 @@ Ebene/Rolle, und die Legende `LayerDot` zeigt sie mit; Flächen tragen Deckkraft
 statt Strichart; **keine Farbnamen in Ebenen-/Rollen-Texten**.
 → [§5](glossar.md#5-werkbank-und-prozess)
 
+**Boot-Smoke** *(`app/scripts/boot-smoke.mjs`)* — öffnet jede öffentliche
+Seite des fertigen Builds in einem echten Chrome und verlangt Titel und h1
+ihres Prerenders; in der CI gegen das App-Image, nach dem Deploy gegen die
+Live-Seite.
+→ [§5](glossar.md#5-werkbank-und-prozess) · frontend-stack.md §6
+
 **Changelog-Fragment** *(`changelog.d/<slug>.md`)* — der
 Changelog-Beitrag einer PR als eigene Datei statt als Bullet unter
 `[Unreleased]`, damit Geschwister-Merges sich nicht an einer Zeile
