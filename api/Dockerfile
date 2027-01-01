@@ -18,7 +18,7 @@ FROM python:3.13-slim AS builder
 
 WORKDIR /app
 
-# No build-essential: every one of the 88 packages in uv.lock ships a wheel, so
+# No build-essential: every package in uv.lock ships a wheel for this image, so
 # nothing is ever compiled here — the toolchain only ever sat there. If a future
 # dependency arrives sdist-only, the build fails loudly at this step, which is
 # the right place to notice, not a silently fat image.
