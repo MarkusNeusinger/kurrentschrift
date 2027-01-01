@@ -1545,9 +1545,9 @@ Warnung versehen. Begriff und Hausregel:
   **neuesten Build** auf `main`, nicht den Commit des Pushes: eine Doku-PR baut
   nichts und heilt deshalb auch nichts. `--wait` und `--issue` gehören dem
   Workflow `deploy-watch.yml`, der damit nach jedem Push und einmal täglich EIN
-  Issue öffnet und wieder schließt. Schließen darf es nur ein Lauf ab `main`,
-  nie einer mit einem früheren Commit. Standardbibliothek plus `gh`; fasst weder
-  DB noch Arbeitsbaum an.
+  Issue öffnet und wieder schließt. Vor dem Schließen schaut er `main` noch einmal
+  frisch an, auch wenn der Lauf von einem früheren Commit ausging.
+  Standardbibliothek plus `gh`; fasst weder DB noch Arbeitsbaum an.
 - **`tools/docs_budget`** — das Gate über den **Lesekosten**
   (`uv run python -m tools.docs_budget check`, CI-Job „Docs-Budget“;
   `… report` druckt die Tabelle). Vier Regeln: (1) die Pflichtlektüre und

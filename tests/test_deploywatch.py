@@ -70,7 +70,9 @@ class GitHub:
         self.asked.append(f"{method} {url.path}")
         match method, *parts:
             case "GET", "commits":
-                listed = range(len(self.commits))[: int(query["per_page"][0])]
+                ref = query["sha"][0]
+                tip = 0 if ref == "main" else len(self.commits) - int(ref[:7], 16)
+                listed = range(tip, len(self.commits))[: int(query["per_page"][0])]
                 return [{"sha": self.sha(i), "commit": {"message": "Title\n\nbody"}} for i in listed]
             case "GET", "commits", sha, "check-runs":
                 position = len(self.commits) - int(sha[:7], 16)
@@ -319,6 +321,16 @@ def test_a_second_refused_build_is_reported_although_it_shares_the_address_of_th
     assert github.sha(0)[:7] in comment
 
 
+def test_a_build_reported_as_hanging_is_reported_again_when_it_fails() -> None:
+    github = GitHub({API: RUNNING, SITE: SUCCESS})
+    run(github, "--wait", "45", "--issue")
+    github.commits[0][API] = FAILURE
+    for _ in range(2):
+        assert run(github, "--wait", "45", "--issue") == 1
+    (comment,) = github.comments[100]
+    assert "ended with `failure`" in comment
+
+
 @pytest.mark.parametrize("before", [0, 99, 100, 250])
 def test_other_peoples_comments_neither_hide_a_failure_nor_repeat_it(before: int) -> None:
     github = GitHub({API: FAILURE, SITE: SUCCESS})
@@ -353,14 +365,26 @@ def test_the_first_healthy_run_closes_the_issue() -> None:
 
 
 def test_a_look_back_from_an_older_commit_does_not_call_off_the_alarm_of_main() -> None:
+    github = GitHub({API: FAILURE, SITE: NEUTRAL}, {API: SUCCESS, SITE: SUCCESS})
+    run(github, "--wait", "45", "--issue")
+    assert run(github, "--sha", github.sha(1), "--wait", "45", "--issue") == 0
+    assert github.issues[0]["state"] == "open"
+
+
+def test_a_merge_that_starts_no_run_keeps_the_issue_open_if_it_lands_during_the_wait() -> None:
     github = GitHub({API: FAILURE, SITE: SUCCESS})
     run(github, "--wait", "45", "--issue")
-    # What main looked like before the failure. The stand-in lists the same commits for every ref.
-    github.commits[0] = {API: SUCCESS, SITE: SUCCESS}
-    assert run(github, "--sha", "0123abc", "--wait", "45", "--issue") == 0
+    github.commits.insert(0, {API: RUNNING, SITE: NEUTRAL})
+
+    def world(now: float) -> None:
+        if now == 60:
+            github.commits[0][API] = SUCCESS
+            github.commits.insert(0, {})
+
+    clock = Clock(world)
+    flags = ["--repo", REPO, "--wait", "45", "--issue"]
+    assert cli.main(flags, api=github, clock=clock, sleep=clock.sleep) == 0
     assert github.issues[0]["state"] == "open"
-    assert run(github, "--sha", "main", "--wait", "45", "--issue") == 0
-    assert github.issues[0]["state"] == "closed"
 
 
 def test_an_alarm_is_not_called_off_without_a_build_to_show_for_it() -> None:
@@ -458,8 +482,8 @@ def test_the_workflow_runs_the_tool_after_every_push_to_main() -> None:
     assert "SHA: ${{ inputs.sha || 'main' }}" in text
     # A run started from another branch does nothing, so it must not cancel the one that does.
     assert "  group: deploy-watch-${{ github.ref }}\n" in text
-    # Nor must one that looks back from an older commit.
-    assert "  cancel-in-progress: ${{ (inputs.sha || 'main') == 'main' }}\n" in text
+    # Nor must the daily one, which would wait all over again, or one that looks back from an older commit.
+    assert "  cancel-in-progress: ${{ github.event_name == 'push' || inputs.sha == 'main' }}\n" in text
 
 
 def test_the_workflow_also_looks_once_a_day() -> None:

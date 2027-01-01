@@ -25,7 +25,7 @@ Deploy Watch runs after every push to main and every morning. The morning run is
 for a merge whose message carries `[skip ci]`: that starts neither a build nor a
 workflow, and since a pull request's description becomes the message here, quoted
 release notes are enough. As long as a deploy is missing, that run is red each
-morning; the issue hears of each build once.
+morning, but it mails again only if something new has happened.
 
 Both uptime checks go through Cloudflare like a visitor, so they also see a
 broken edge or an origin gate that refuses everybody. They ask from three

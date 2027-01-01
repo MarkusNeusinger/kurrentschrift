@@ -50,10 +50,11 @@ on:
 # well, and two runs must not both open the issue. The branch is in the group
 # because a run started from another one does nothing (see `if:` below) and must
 # not end main's watch on the way. Nor must a look back from an older commit,
-# which sees nothing of main's newest builds: it waits for its turn.
+# which sees nothing of main's newest builds, or the daily run, which would only
+# start the wait all over again: both wait for their turn.
 concurrency:
   group: deploy-watch-${{ github.ref }}
-  cancel-in-progress: ${{ (inputs.sha || 'main') == 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'push' || inputs.sha == 'main' }}
 
 permissions:
   contents: read
