@@ -149,6 +149,15 @@ def _open_issue(api: Api, repo: str) -> dict[str, object] | None:
     return next((i for i in issues if i["title"] == ISSUE_TITLE and "pull_request" not in i), None)
 
 
+def _own_comments(api: Api, repo: str, number: int) -> Iterator[str]:
+    """What this tool has written under the issue. Anyone can comment there, and a build they name is not reported."""
+    for page in itertools.count(1):
+        comments = api(f"repos/{repo}/issues/{number}/comments?per_page=100&page={page}")
+        yield from (c.get("body") or "" for c in comments if (c.get("user") or {}).get("login") == BOT)
+        if len(comments) < 100:
+            return
+
+
 def raise_alarm(api: Api, repo: str, failed: Sequence[Verdict], *, owner: str, run_url: str) -> str:
     """Open the issue, or add to the open one what it does not know yet."""
     text = alarm_text(failed, owner=owner, run_url=run_url)
@@ -160,8 +169,7 @@ def raise_alarm(api: Api, repo: str, failed: Sequence[Verdict], *, owner: str, r
         created = api(f"repos/{repo}/issues", method="POST", body=fields)
         return f"opened issue #{created['number']}"
     number = issue["number"]
-    comments = api(f"repos/{repo}/issues/{number}/comments?per_page=100")
-    known = "\n".join([issue.get("body") or "", *(c.get("body") or "" for c in comments)])
+    known = "\n".join([issue.get("body") or "", *_own_comments(api, repo, number)])
     # Every push until the fix finds the same failed build again. It turns the
     # run red each time, but the issue hears of a build once.
     if all((v.check.url if v.check else v.commit.sha[:7]) in known for v in failed):

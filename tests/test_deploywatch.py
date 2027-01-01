@@ -43,6 +43,8 @@ class GitHub:
         self.commits = list(commits)
         self.issues = issues or []
         self.comments: dict[int, list[str]] = {}
+        # What other people wrote under every issue, before the tool's own comments.
+        self.chatter: list[str] = []
         self.asked: list[str] = []
         self.failing_calls = 0
         # The next writing call of this method fails once, and the world does not change.
@@ -87,7 +89,12 @@ class GitHub:
                 self.issues.append(issue)
                 return issue
             case "GET", "issues", number, "comments":
-                return [{"body": text} for text in self.comments.get(int(number), [])]
+                # Oldest first, and GitHub sorts one issue's comments no other way.
+                size, page = (int(query.get(key, [default])[0]) for key, default in (("per_page", "30"), ("page", "1")))
+                written = [("somebody", text) for text in self.chatter]
+                written += [(cli.BOT, text) for text in self.comments.get(int(number), [])]
+                listed = written[(page - 1) * size : page * size]
+                return [{"user": {"login": author}, "body": text} for author, text in listed]
             case "POST", "issues", number, "comments":
                 self.comments.setdefault(int(number), []).append(body["body"])
                 return {}
@@ -268,6 +275,19 @@ def test_the_same_failed_build_is_reported_once_and_a_new_one_is_added() -> None
     assert run(github, "--wait", "45", "--issue") == 1
     assert len(github.issues) == 1
     assert ["https://builds.example/9/" in text for text in github.comments[100]] == [True]
+
+
+@pytest.mark.parametrize("before", [0, 99, 100, 250])
+def test_other_peoples_comments_neither_hide_a_failure_nor_repeat_it(before: int) -> None:
+    github = GitHub({API: FAILURE, SITE: SUCCESS})
+    run(github, "--wait", "45", "--issue")
+    github.commits.insert(0, {API: FAILURE, SITE: NEUTRAL})
+    github.build = lambda position, name: f"https://builds.example/{'old' if position else 'new'}/{name.split()[0]}"
+    # Somebody names the new build before the tool does.
+    github.chatter = ["me too"] * before + [github.build(0, API)]
+    for _ in range(2):
+        assert run(github, "--wait", "45", "--issue") == 1
+    assert [github.build(0, API) in text for text in github.comments[100]] == [True]
 
 
 def test_a_build_that_never_started_and_one_that_hangs_are_alarms_too() -> None:
