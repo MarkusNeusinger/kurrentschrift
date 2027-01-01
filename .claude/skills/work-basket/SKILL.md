@@ -127,7 +127,7 @@ does not ship.
 
 ```bash
 curl -fsS -X PATCH -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -d '{"status":"done","stage":"laufform","resolution":"Stufe, Änderung, PR #NNN, Wörter 0.1240→0.1214"}' \
+  -d '{"status":"done","stage":"laufform","resolution":"Stufe, Änderung, PR #NNN, Wörter 0.1240→0.1214. Test: wenn-19-2 0.19→0.14"}' \
   "https://api.kurrentschrift.ink/work-items/<id>"
 ```
 
@@ -172,6 +172,9 @@ the very restatement the author just rejected
 `resolution` names the stage, the change, the PR and the measurement.
 The PR description names `Korb #<id>` in return, so the archive is
 findable from both ends.
+If `reproduced` is `yes` or `partly`, add `Test:` — a new pytest or vitest
+case that is red without the fix; if none is possible, an existing wordbench
+sample ID with before→after; if neither applies, `keiner:` and the reason.
 
 ## 6 · Handing an item back
 
@@ -200,11 +203,6 @@ re-trace). The row stays visible at the top of the Korb.
   see is a complete, honest closure.
 - The admin may reject a restatement while you work: the row goes back
   to `open` with a `Korrektur:` in the note. Re-read the row before you
-  close it, and **send `stage` and `resolution` again** in the closing
-  PATCH. The rejected values are still stored, but the API no longer
-  falls back to them: a bare `{"status":"done"}` answers 422, precisely
-  so a rejected restatement cannot come back into force untouched. The
-  stored `understanding` does satisfy the gate, so no fresh `ack` is
-  forced — but the rejection came with a correction, so re-ack with a
-  restatement that answers it rather than closing on the one the author
-  turned down.
+  close it, and re-ack with a restatement that answers the correction:
+  the stored `understanding` satisfies the gate, but it is the one the
+  author turned down.

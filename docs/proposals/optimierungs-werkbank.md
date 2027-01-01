@@ -212,7 +212,7 @@ erst recht.
 `understanding` — drei Sätze, kein Absatz: was ich als Beschwerde
 verstehe · was ich beim Nachprüfen gesehen habe · welche Stufe ich
 zuerst verdächtige. Ohne einleitendes „Verstanden als:" — der Korb
-beschriftet das Feld bereits, die Wiederholung stünde doppelt da.
+beschriftet das Feld bereits.
 
 > Das `n` in „wenn" wirkt zu flach, nicht der Übergang davor.
 > Nachgeprüft an `wenn-19-2`: Score 0.19, die Segment-Attribution legt
@@ -220,16 +220,16 @@ beschriftet das Feld bereits, die Wiederholung stünde doppelt da.
 > Verdacht zuerst auf der Laufform, nicht auf der Tafel-Form — solo
 > stimmt das n.
 
-`resolution` — Stufe, Änderung, PR, Messstand:
+`resolution` — Stufe, Änderung, PR, Messstand; bei `yes`/`partly` dazu
+`Test:` mit neuem pytest-/vitest-Fall, rot ohne Fix, sonst
+Wortbench-Probe, sonst `keiner:` mit Grund:
 
 > Laufform: Median über 41 Vorkommen neu abgeleitet und angewandt
 > (`apply-laufform`), Bogenhöhe +0,08 xh. PR #265. Wörter-Bench
-> 0.1240 → 0.1214, `wenn-19-2` 0.19 → 0.14. Vorher/Nachher als
-> wordlab-Overlay im PR.
+> 0.1240 → 0.1214. Test: `wenn-19-2` 0.19 → 0.14.
 
-**Quer-Verweis-Regel:** `resolution` nennt die PR, die PR-Beschreibung
-nennt `Korb #<id>`. Damit ist das Archiv von beiden Seiten auffindbar —
-vom Symptom zur Änderung und zurück.
+**Quer-Verweis-Regel:** Die PR-Beschreibung nennt `Korb #<id>`. Damit ist
+das Archiv von beiden Seiten auffindbar.
 
 ## 6. Leitplanken
 
