@@ -103,7 +103,7 @@ def _refuse(target: object) -> NoReturn:
 def _check(sock: socket.socket, address: Any) -> None:
     # The one exception is multiprocessing's own traffic, in the directory it creates for itself. Any other Unix
     # socket can lead out as well: Postgres, the Cloud SQL proxy and a dev server all listen on one if asked to.
-    if sock.family == socket.AF_UNIX and "/pymp-" in os.fsdecode(address):
+    if sock.family == socket.AF_UNIX and Path(os.fsdecode(address)).parent.name.startswith("pymp-"):
         return
     _refuse(address)
 

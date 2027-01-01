@@ -203,8 +203,9 @@ async def test_an_async_client_is_refused() -> None:
         (socket.AF_INET, ("203.0.113.1", 5432)),
         (socket.AF_UNIX, "/cloudsql/project:region:instance/.s.PGSQL.5432"),
         (socket.AF_UNIX, "/tmp/dev-server.sock"),
+        (socket.AF_UNIX, "/tmp/pymp-dev-server.sock"),  # multiprocessing's prefix, but not its directory
     ],
-    ids=["loopback", "address", "cloud-sql-socket", "dev-server-socket"],
+    ids=["loopback", "address", "cloud-sql-socket", "dev-server-socket", "lookalike-socket"],
 )
 def test_a_bare_socket_is_refused(connect: str, family: socket.AddressFamily, address: object) -> None:
     with socket.socket(family) as sock, pytest.raises(pytest.fail.Exception, match="no test opens a connection"):
