@@ -216,7 +216,7 @@ def test_an_seo_crawler_is_served_by_its_token(user_agent: str) -> None:
 def test_every_seo_row_of_the_vendor_table_has_its_token_in_the_map() -> None:
     """A new SEO vendor in AI_AGENTS that the map does not serve would be counted but get the empty shell."""
     seo_tokens = [token for token, _vendor, kind in AI_AGENTS if kind == "seo"]
-    assert len(seo_tokens) >= 6
+    assert seo_tokens, "AI_AGENTS has no `seo` row — was the kind renamed?"
     for token in seo_tokens:
         assert is_bot(f"Mozilla/5.0 (compatible; {token}/1.0)") == "1", token
 
@@ -462,10 +462,18 @@ def test_the_watchers_know_robots_txt_by_a_line_only_the_site_file_has() -> None
 
 
 def _fetcher_loop(text: str) -> list[str]:
-    """The user agents of the check's one written-out `for ua in \\` list."""
+    """The user agents of the check's one written-out `for ua in \\` list, one for every line of it."""
     loop = re.search(r"for ua in \\\n(.*?)\n\s+do\n", text, re.DOTALL)
     assert loop, "bot-serving-check.yml has no `for ua in \\` list of user-directed fetchers"
-    return re.findall(r'^\s+"([^"]+)"(?: \\)?$', loop.group(1), re.MULTILINE)
+    fetchers = re.findall(r'^\s+"([^"]+)"(?: \\)?$', loop.group(1), re.MULTILINE)
+    assert fetchers and len(fetchers) == len(loop.group(1).splitlines()), f"a line of the list was not read: {fetchers}"
+    return fetchers
+
+
+def _curl_calls(text: str) -> list[str]:
+    """Every command of the check that calls `curl`, its continuation lines joined."""
+    lines = [line.strip() for line in text.replace("\\\n", " ").splitlines()]
+    return [line for line in lines if re.search(r"\bcurl\b", line) and not line.startswith("#")]
 
 
 def test_the_daily_check_asks_with_user_agents_the_map_names() -> None:
@@ -475,38 +483,44 @@ def test_the_daily_check_asks_with_user_agents_the_map_names() -> None:
     crawlers = ("GOOGLEBOT", "TWITTERBOT", "CLAUDEBOT", "CHATGPTUSER", "YANDEXBOT", "BAIDUSPIDER")
     named = dict(re.findall(rf'^\s+({"|".join(crawlers)}|HUMAN)="([^"]*)"$', text, re.MULTILINE))
     assert set(named) == {*crawlers, "HUMAN"}, named
-    fetchers = _fetcher_loop(text)
-    assert len(fetchers) >= 15, fetchers
-    for user_agent in [*(named[name] for name in crawlers), *fetchers]:
+    for user_agent in [*(named[name] for name in crawlers), *_fetcher_loop(text)]:
         assert is_bot(user_agent) == "1", user_agent
     assert is_bot(named["HUMAN"]) == "0"
 
 
 def test_the_daily_checks_timeout_covers_every_probe() -> None:
-    """A run that hits the job timeout is cancelled, not failed, and opens no alarm. The number in the comment is
-    counted here, because every page added under app/prerender/ adds a probe without touching the workflow."""
+    """A run that hits the job timeout is cancelled, not failed, and opens no alarm. The probes are counted here and
+    not in the workflow's comment, because every page added under app/prerender/ adds one without touching the file."""
     text = BOT_CHECK.read_text(encoding="utf-8")
     pages = len(list((ROOT / "app" / "prerender").rglob("*.html")))
     single = len(re.findall(r'^ {10}check "', text, re.MULTILINE))
-    calls = pages + single + len(_fetcher_loop(text)) + len(('"$YANDEXBOT"', '"$BAIDUSPIDER"'))
     assert 'for ua in "$YANDEXBOT" "$BAIDUSPIDER"; do' in text
-    stated = re.search(r"# (\d+) check\(\) calls \((\d+) prerendered pages", text)
-    assert stated and (int(stated[1]), int(stated[2])) == (calls, pages), (calls, pages)
-    # Three attempts of 30 s per check() and for the gate, one attempt for each probe without --retry.
-    unretried = len(re.findall(r"curl -sS --max-time 30", text))
+    calls = pages + single + len(_fetcher_loop(text)) + len(('"$YANDEXBOT"', '"$BAIDUSPIDER"'))
+    repeated = len(re.findall(r'^\s*check "', text, re.MULTILINE)) - single
+    assert repeated == len(("the page sweep", "Yandex and Baidu", "the fetchers")), (
+        "a check() stands in a loop or branch that is not counted here"
+    )
+
+    curls = _curl_calls(text)
+    retried = [call for call in curls if "curl -sS --retry 2 --max-time 30 " in call]
+    unretried = [call for call in curls if "curl -sS --max-time 30 " in call]
+    assert len(retried) == len(("the gate", "check()")), retried
+    assert len(retried) + len(unretried) == len(curls), "a probe has another --retry or --max-time than counted here"
+
+    # Three attempts of 30 s and curl's waits of 1 s and 2 s between them, for the gate and every check(); one
+    # attempt for each other probe; five minutes for the checkout and the alarm step.
+    worst_case_s = (1 + calls) * (3 * 30 + 1 + 2) + len(unretried) * 30 + 5 * 60
     timeout = re.search(r"^    timeout-minutes: (\d+)$", text, re.MULTILINE)
-    assert timeout and int(timeout[1]) * 60 > (calls + 1) * 90 + unretried * 30
+    assert timeout and int(timeout[1]) * 60 > worst_case_s, f"{calls} check() calls: a run can take {worst_case_s} s"
 
 
 def test_no_probe_of_the_daily_check_can_end_the_run_unnamed() -> None:
     """GitHub runs a step with `bash -e`: a `curl` that fails in an assignment without a fallback stops the run
     there, with no `::error::` and every later check left out."""
-    joined = BOT_CHECK.read_text(encoding="utf-8").replace("\\\n", " ")
-    probes = [line.strip() for line in joined.splitlines() if re.match(r"\s+\w+=\$\(curl ", line)]
-    assert len(probes) >= 7, probes
+    probes = _curl_calls(BOT_CHECK.read_text(encoding="utf-8"))
+    assert probes
     for probe in probes:
-        name = probe.split("=", 1)[0]
-        assert re.search(rf'\) \|\| {name}="(000)?"$', probe), probe
+        assert re.fullmatch(r'(\w+)=("?)\$\(curl .+\)\2 \|\| \1="(000)?"', probe), probe
 
 
 def test_only_the_default_branch_touches_the_alarm() -> None:

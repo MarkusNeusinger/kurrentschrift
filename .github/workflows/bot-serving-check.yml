@@ -70,18 +70,16 @@ permissions:
 jobs:
   bot-serving:
     runs-on: ubuntu-latest
-    # 38 check() calls (12 prerendered pages + Twitterbot + ClaudeBot +
-    # ChatGPT-User + Yandex and Baidu + 15 crawler UAs + robots + sitemap +
-    # 2 llms + 2 human controls) x (--retry 2 -> up to 3 attempts x --max-time
-    # 30) can reach 57 min worst-case, plus the retried /_health gate probe
-    # (90s) and five non-retried probes (og.png, the API's /og/home.png,
-    # .well-known redirect, llms.txt charset, trailing slash — 30s each):
-    # 61 min in all. 68 leaves room to report a clean failure rather than dying
-    # to the job timeout, which reports nothing useful. Recompute this when
-    # adding checks: the ceiling is check() calls x 90s, plus margin. The page
-    # sweep grows with app/prerender/, so a new public route adds 90s to that
-    # ceiling.
-    timeout-minutes: 68
+    # The worst case of a run is 93s for every check() call and for the gate
+    # probe on /_health (--retry 2 -> up to 3 attempts x --max-time 30, and
+    # curl waits 1s and 2s between them), 30s for every probe without --retry,
+    # and five minutes for the checkout and the alarm step. The timeout has to
+    # stay above it, so that a run reports a clean failure rather than dying to
+    # the job timeout, which reports nothing useful. No count stands here on
+    # purpose: the page sweep grows with app/prerender/, so a new public route
+    # adds 93s without touching this file. tests/test_app_crawler_path.py does
+    # the sum and goes red when the timeout no longer covers it; raise it then.
+    timeout-minutes: 90
     steps:
       # The expected titles come from the committed prerender files, so the
       # repo has to be here before the first request goes out.
