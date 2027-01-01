@@ -1519,7 +1519,10 @@ async def write_pfad_box(
     the author's own hand, and a followed path arriving through it would be
     ground truth nothing could ever be told apart from a drawing. A body that
     claims another provenance is refused rather than re-labelled — the refusal
-    names the full push as the way a derivation gets stored.
+    names the full push as the way a derivation gets stored. One derivation
+    does come in here: `pfad --messen` sends a drawing back with its sensor
+    readings in the free-form `meta`. The strokes are still the author's, so
+    the stamp stays true.
 
     `displaced_authored` is deliberately NOT applied here, and it looks like an
     omission, so: that rule guards the author's work against a FOLLOWER RUN,
