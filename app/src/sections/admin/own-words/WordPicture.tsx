@@ -8,6 +8,7 @@ import { Box } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { EigenhandBahn } from '@/sections/admin/eigenhand/pfadBahnen';
+import { STRIP_PICTURE_EDGE } from '@/sections/admin/eigenhand/stripTraceFrame';
 import { PathOverlay } from '@/sections/admin/shell/PathOverlay';
 import type { Stroke } from '@/sections/admin/shell/pathOverlay';
 
@@ -57,7 +58,13 @@ export function WordPicture({
           and not at its `viewBox`: where the box is wider than the word, the
           neighbours on the strip would stand there too. */}
       <svg x={x} y={y} width={width} height={height} viewBox={`${x} ${y} ${width} ${height}`}>
-        <image href={url} x={0} y={0} width={word.stripWidth} height={word.stripHeight} />
+        <image
+          href={url}
+          x={STRIP_PICTURE_EDGE}
+          y={STRIP_PICTURE_EDGE}
+          width={word.stripWidth}
+          height={word.stripHeight}
+        />
         {drawn.map((path) => {
           const { tx, ty, baseline_row } = path.registration_px;
           return (

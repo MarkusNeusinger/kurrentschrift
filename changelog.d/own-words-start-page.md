@@ -38,5 +38,9 @@
 - **The back key no longer throws away a path being drawn by hand.** In the
   strip editor it used to leave the page under the drawing without a word. It
   now closes the editor, through the same question as the close button.
+- **A path over an own-hand strip lies on the middle of its pixels.** The
+  picture was laid half a pixel too far right and down, so the follower's paths
+  stood beside the ink by that much, and a path drawn by hand would have been
+  stored that far off its own ink.
 - **Two buttons of the sheets page were below the 44 px touch size**, and the
   labels of the scope bar sat above its middle.

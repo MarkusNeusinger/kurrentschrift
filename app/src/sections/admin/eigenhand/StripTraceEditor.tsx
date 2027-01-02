@@ -75,7 +75,12 @@ import {
   type Drawing,
   type SpanSeam,
 } from '@/sections/admin/eigenhand/letterSpans';
-import { stripRegistration, stripTraceSeed, type StripTraceSeed } from '@/sections/admin/eigenhand/stripTraceFrame';
+import {
+  STRIP_PICTURE_EDGE,
+  stripRegistration,
+  stripTraceSeed,
+  type StripTraceSeed,
+} from '@/sections/admin/eigenhand/stripTraceFrame';
 import type { StripTraceTarget } from '@/sections/admin/eigenhand/stripBoxRows';
 import { useStripImage } from '@/sections/admin/eigenhand/useStripImage';
 import { apiErrorText, type ApiErrorText } from '@/sections/admin/shell/apiErrorText';
@@ -701,7 +706,14 @@ export function StripTraceEditor({
             ghost={showStored && dirty ? seed.strokes : null}
             onPoint={onPoint}
             underlay={
-              <image href={url} x={0} y={0} width={seed.width} height={seed.height} preserveAspectRatio="none" />
+              <image
+                href={url}
+                x={STRIP_PICTURE_EDGE}
+                y={STRIP_PICTURE_EDGE}
+                width={seed.width}
+                height={seed.height}
+                preserveAspectRatio="none"
+              />
             }
             overlayNode={
               spansHold && spans !== null && spans.length > 0 ? (

@@ -271,6 +271,17 @@ it('stores what was drawn in the STRIP’s frame, and the seeded Bahn unchanged'
   expect(onSaved).toHaveBeenCalledWith('S0041/F02#0');
 });
 
+it('stores the middle of pixel 30 as 30, the way the follower does', async () => {
+  await open();
+  // The picture's pixel 30 reaches from 29.5 to 30.5, so its middle is under 30…
+  const picture = canvas().querySelector('image');
+  expect([picture?.getAttribute('x'), picture?.getAttribute('y')]).toEqual(['-0.5', '-0.5']);
+  drawStroke();
+  await act(async () => button('Speichern').click());
+  // …and 30 is what goes out: 140 + 0.25 · 40 on the strip is 30 in the crop.
+  expect(sentPfad().strokes[1][0]).toEqual([0.25, 0.1]);
+});
+
 it('warns when the drawn Bahn disagrees with the Absetzer-Soll', async () => {
   await open();
   // Seeded: one stroke, and the script writes „lesen" in one body run.
