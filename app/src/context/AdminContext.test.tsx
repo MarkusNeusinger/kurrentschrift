@@ -15,7 +15,7 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminProvider } from '@/context/AdminContext';
-import { useAdmin } from '@/context/adminState';
+import { useAdmin, type AdminState } from '@/context/adminState';
 import { getBboxes, getEigenhandHands, getEigenhandSetups, getGlyphs, getSource, getSources } from '@/lib/api';
 import type { SourceOut } from '@/lib/api';
 
@@ -52,7 +52,10 @@ const SOURCES = [source('kurrent-a', 'kurrent'), source('kurrent-b', 'kurrent'),
 // What the last render saw, plus the two switches the test drives. A probe
 // instead of markup: the assertions are about context values, and rendering
 // them to text would only add a parser between the test and the state.
-let seen: { handId: string | null; handChoices: string[]; handsLoaded: boolean };
+let seen: Pick<
+  AdminState,
+  'handId' | 'handChoices' | 'handsLoaded' | 'ownHandId' | 'ownHandChoices' | 'ownVorlage'
+>;
 let switchTo: (id: string) => void;
 let pick: (id: string) => void;
 
@@ -62,7 +65,14 @@ function Probe() {
   // render body is the side effect `react-hooks/globals` forbids, and `act`
   // flushes effects before the assertion runs anyway.
   useEffect(() => {
-    seen = { handId: admin.handId, handChoices: admin.handChoices, handsLoaded: admin.handsLoaded };
+    seen = {
+      handId: admin.handId,
+      handChoices: admin.handChoices,
+      handsLoaded: admin.handsLoaded,
+      ownHandId: admin.ownHandId,
+      ownHandChoices: admin.ownHandChoices,
+      ownVorlage: admin.ownVorlage,
+    };
     switchTo = admin.switchSource;
     pick = admin.setHand;
   });
@@ -174,6 +184,58 @@ describe('the hand in the admin scope', () => {
     await mount();
     expect(seen.handId).toBe('mn-suetterlin');
     expect(localStorage.getItem('kurrentschrift.admin.handByStyle')).toBeNull();
+  });
+
+  it('keeps the hand of the written words when a Vorlage of another script opens', async () => {
+    await mount();
+    expect(seen.ownHandChoices).toEqual(['mn-kurrent', 'mn-suetterlin', 'zweit-kurrent']);
+    await act(async () => pick('mn-suetterlin'));
+    // The Kurrent Vorlage has no use for it (V19) — the words do.
+    expect(seen.handId).toBeNull();
+    expect(seen.ownHandId).toBe('mn-suetterlin');
+    await act(async () => switchTo('kurrent-b'));
+    expect(seen.ownHandId).toBe('mn-suetterlin');
+    // Its tasks and missing letters belong to its own script all the same.
+    expect(seen.ownVorlage?.id).toBe('suet-1922');
+    await act(async () => pick('mn-kurrent'));
+    expect(seen.ownVorlage?.id).toBe('kurrent-b');
+  });
+
+  it('still shows the picked hand after a reload with a Vorlage of another script', async () => {
+    await mount();
+    await act(async () => pick('mn-kurrent'));
+    await act(async () => pick('mn-suetterlin'));
+    act(() => root.unmount());
+    root = createRoot(container);
+    await mount();
+    // The Vorlage's own hand is remembered as well — and is not the last pick.
+    expect(seen.handId).toBe('mn-kurrent');
+    expect(seen.ownHandId).toBe('mn-suetterlin');
+  });
+
+  it('shows the one hand with written words, whatever Vorlage is open', async () => {
+    // As it stands today: three hands are set up, one has written.
+    vi.mocked(getEigenhandHands).mockResolvedValue({
+      hands: ['mn-suetterlin'],
+      styles: ['kurrent', 'suetterlin', 'offenbacher'],
+    });
+    vi.mocked(getEigenhandSetups).mockResolvedValue({
+      setups: [
+        { hand: 'mn-kurrent', style: 'kurrent' },
+        { hand: 'mn-suetterlin', style: 'suetterlin' },
+      ] as Awaited<ReturnType<typeof getEigenhandSetups>>['setups'],
+    });
+    await mount();
+    expect(seen.handId).toBe('mn-kurrent');
+    expect(seen.ownHandId).toBe('mn-suetterlin');
+  });
+
+  it('shows the only hand even when the Vorlage never loads', async () => {
+    vi.mocked(getSource).mockRejectedValue(new Error('404'));
+    vi.mocked(getEigenhandHands).mockResolvedValue({ hands: ['mn-suetterlin'], styles: ['kurrent', 'suetterlin'] });
+    await mount();
+    expect(seen.handId).toBeNull();
+    expect(seen.ownHandId).toBe('mn-suetterlin');
   });
 
   it('says nothing about hands while the two reads are still out', async () => {

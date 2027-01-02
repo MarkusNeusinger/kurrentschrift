@@ -392,7 +392,7 @@ export function WordView() {
   return (
     <Box sx={{ p: { xs: 2, md: 3 }, overflowY: 'auto' }}>
       <ViewHeader
-        eyebrow={de.admin.shell.areaWords}
+        eyebrow={de.admin.shell.viewWords}
         titleText={fmt(t.wordHeading, { text })}
         note={order.caption}
         title={

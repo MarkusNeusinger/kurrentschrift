@@ -19,6 +19,7 @@
 // client would be a second rule with its own drift.
 
 import type { EigenhandPfadBox, EigenhandPfadFassung } from '@/lib/api';
+import { isHeldStrip } from '@/sections/admin/eigenhand/heldStrips';
 import { stripBoxSpecimen } from '@/sections/admin/shell/focus';
 import type { ListSpec } from '@/sections/admin/shell/listState';
 
@@ -145,9 +146,15 @@ export type StripBoxRow = {
   missingKeys: string[];
   /** null = the basket read has not answered; 0 = it did and this box is clean. */
   korbOpen: number | null;
+  /** The word's test is still open, so its state is not shown and it is not
+   * drawn on (`heldStrips.ts` has already emptied the fields above). */
+  held: boolean;
 };
 
 export type StripBoxRowInput = {
+  /** Whose boxes these are — only for `held`; the distribution, which counts
+   * the steps and offers nothing to draw on, leaves it out. */
+  hand?: string;
   /** The meta-only read's Fassungen, in its own order (strip, then Fassung). */
   fassungen: readonly EigenhandPfadFassung[];
   /** Open basket rows per box address; null while the read is unknown. */
@@ -211,6 +218,7 @@ export function buildStripBoxRows(input: StripBoxRowInput): StripBoxRow[] {
         severity: severityOf(box),
         missingKeys: missingKeysOf(box),
         korbOpen: input.korbByBox === null ? null : (input.korbByBox.get(key) ?? 0),
+        held: input.hand !== undefined && isHeldStrip(input.hand, fassung.strip),
       });
     }
   }
@@ -253,9 +261,12 @@ export const traceTargetOf = (row: StripBoxRow): StripTraceTarget => ({
  * An `authored` box stays in: correcting his own line — or its letter
  * boundaries — is exactly what the author may do here. What is never offered on
  * one is a re-FOLLOW (archiv R7), and that is a different button.
+ *
+ * A word whose test is still open is out as well: the editor opens on the
+ * stored Bahn, which is exactly what nobody may see yet (`heldStrips.ts`).
  */
 export const traceableBox = (row: StripBoxRow): boolean =>
-  row.skipGrund !== 'no_geometry' && row.skipGrund !== 'unauthored';
+  !row.held && row.skipGrund !== 'no_geometry' && row.skipGrund !== 'unauthored';
 
 /** Whether one row answers one chip. */
 export function matchesBoxFilter(row: StripBoxRow, filter: BoxFilter): boolean {
@@ -267,8 +278,12 @@ export function matchesBoxFilter(row: StripBoxRow, filter: BoxFilter): boolean {
 
 /** Whether one row answers the single-choice Nachfahren axis. „Ohne Bahn" is
  * the two ways a box can carry none: no entry at all, or an entry that says
- * outright there is no path (author decision C). */
+ * outright there is no path (author decision C).
+ *
+ * A word whose test is still open stands under „Alle" only: its state is
+ * hidden, so it is neither work nor done, and „Ohne Bahn" would be a claim. */
 export function matchesBoxStatus(row: StripBoxRow, status: BoxStatus | null): boolean {
+  if (row.held) return status === null || status === 'alle';
   if (status === 'noetig') return row.offen;
   if (status === 'erledigt') return !row.offen;
   if (status === 'ohne-bahn') return row.verfahren === null || row.skipGrund !== null;
@@ -355,6 +370,6 @@ export function stripBoxTally(rows: readonly StripBoxRow[]): {
     kaesten: rows.length,
     folgt: rows.filter((row) => row.severity === 'gruen').length,
     vonHand: rows.filter((row) => row.severity === 'von-hand').length,
-    offen: rows.filter((row) => row.offen).length,
+    offen: rows.filter((row) => row.offen && !row.held).length,
   };
 }

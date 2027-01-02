@@ -25,14 +25,21 @@ export const admin = {
     // Label of the collapsed <details> that carries the raw server line.
     detailSummary: 'Technische Meldung',
   },
-  // The shell: the header over all three views, the Vorlage picker the admin is
-  // entered through, and the Auftragskorb drawer.
+  // The shell: the header over the three areas, the switch inside the Vorlage
+  // area with its picker, and the Auftragskorb drawer.
   shell: {
-    areaLetters: 'Buchstaben',
-    areaJoins: 'Übergänge',
-    areaWords: 'Wörter',
-    areaEigenhand: 'Eigenhand',
+    // The three areas. „Wörter" is the author's own writing and nothing else
+    // since 2027-01-02; a teaching chart's words are „Tafelwörter".
+    areaOwnWords: 'Wörter',
+    areaSheets: 'Bögen',
+    areaVorlage: 'Vorlage',
     areaNavAria: 'Bereiche der Werkbank',
+    // The four parts of the Vorlage area, in its own row below the header.
+    vorlageNavAria: 'Ansichten der Vorlage',
+    viewPicker: 'Auswahl',
+    viewLetters: 'Buchstaben',
+    viewJoins: 'Übergänge',
+    viewWords: 'Tafelwörter',
     noSource: 'keine Vorlage',
     // `switchSource` („Vorlage wechseln") is gone: its only reader was the
     // Vorlagen-Chip's tooltip, and the chip moved into the Scope-Leiste, whose
@@ -56,14 +63,14 @@ export const admin = {
     korbScoped: 'Auftragskorb der Vorlage {{style}} · {{id}} öffnen',
     // With the badge gone, the flag itself is the only carrier of the count on
     // a phone: the Scope-Leiste scrolls its ACTIVE field into view, which on
-    // /admin/eigenhand is the Hand field, so the Vorlage field with its „⚑ 3
+    // the hand's pages is the Hand field, so the Vorlage field with its „⚑ 3
     // offen" can sit off screen. The number rides in the button's name too.
     korbScopedOpen: 'Auftragskorb der Vorlage {{style}} · {{id}} öffnen — {{n}} offen',
     closeKorb: 'Auftragskorb schließen',
     startEyebrow: 'Werkbank',
     startTitle: 'Welche Vorlage?',
     startIntro:
-      'Alles in der Werkbank gehört zu genau einer Vorlage und ihrer Hand — Buchstaben, Übergänge und Wörter werden immer an einer Schrift gearbeitet. Darum steht die Wahl am Anfang und nicht in einem Menü.',
+      'Buchstaben, Übergänge und Tafelwörter gehören immer zu genau einer Vorlage. Hier wählst du, mit welcher du arbeitest. Deine eigenen Wörter und Bögen hängen nicht daran.',
     startRatio: 'Verhältnis {{ratio}}',
     startSlant: 'Schräglage {{deg}}°',
     startNoSources: 'Keine Tafel-Vorlagen gefunden — läuft die API und ist die Datenbank eingerichtet?',
@@ -545,10 +552,11 @@ export const admin = {
     showSpecimens: 'Verbindungs-Platten der Vorlage einblenden',
     hideSpecimens: 'Verbindungs-Platten ausblenden',
   },
-  // The Wörter view: any text, written by the engine — with the traced specimen
-  // underneath wherever this hand happened to write the same word.
+  // The Tafelwörter view: any text, written by the engine — with the traced
+  // specimen underneath wherever the chart's hand happened to write that word.
+  // The author's own written words are `ownWords` below.
   words: {
-    overviewTitle: 'Wörter',
+    overviewTitle: 'Tafelwörter',
     overviewIntro:
       'Im Wort wird sichtbar, was einzeln noch stimmte. Jede Wortprobe der Vorlage als Zeile: das Wort, gespeicherte Bahnen, Stand im Nachfahren, offene Aufträge und — sobald berechnet — der Loss. Eine Zeile klappt an Ort und Stelle Original und „wie geschrieben“ auf; „Galerie“ zeigt beide Flächen für alle Proben untereinander, „Öffnen“ führt in das einzelne Wort mit Bahn, Vorkommen und Bewertung. Oben lässt sich jeder beliebige Text eintippen — auch einer, den keine Platte enthält.',
     // Plain-text h1 behind the Garamond-set word (see letters.letterHeading).
@@ -1203,6 +1211,9 @@ export const admin = {
     // A freely typed combination or word has no plate to point at — the row
     // says so rather than inventing a reference.
     dialogNoSpecimen: 'ohne Vorlagenbezug (frei eingetippt)',
+    // A written word goes into the basket of its own script, whichever Vorlage
+    // is open — so the dialog says where it will be found again.
+    dialogOtherVorlage: 'Kommt in den Korb der Vorlage {{style}} · {{id}}.',
     // The §4 pre-sort question — the ONE triage step asked of the human; the
     // stage diagnosis itself stays the working session's duty.
     presortQuestion: 'Sieht der Buchstabe einzeln (in der Tafel-Ansicht daneben) auch falsch aus?',
@@ -1331,11 +1342,92 @@ export const admin = {
     worseHint: 'Verschlechterte Buchstaben in der Diagnose prüfen — ggf. den Weg neu zeichnen.',
     empty: 'Keine erstellten Glyphen vorhanden.',
   },
-  // Die Eigenhand-Ansicht: Bestand der eigenen Schreibproben (welche Streifen
-  // gibt es wie oft, welche Zeichen und Übergänge sind damit belegt) und der
+  // The start page: the author's own written words as pictures, each with what
+  // has been done to it. The line over the ink is „der Weg" here, in the words
+  // the author uses for it („weg nachfahren", 2027-01-01) — the older pages keep
+  // „Bahn" until they are rebuilt (admin-redesign.md, Q8 b and its addendum).
+  ownWords: {
+    title: 'Wörter',
+    intro: 'Deine geschriebenen Wörter als Bilder. Die Zeichen unter jedem Wort sagen, was davon schon da ist.',
+    filterAria: 'Wörter filtern',
+    filters: {
+      alle: 'Alle',
+      'ohne-weg': 'Ohne Weg',
+      vorschlag: 'Vorschlag',
+      'von-hand': 'Von Hand',
+      test: 'Test steht noch aus',
+    },
+    groupingAria: 'Wörter anordnen',
+    groupings: { bogen: 'Nach Bogen', wort: 'Nach Wort' },
+    showPath: 'Weg zeigen',
+    legendAria: 'Was die Zeichen bedeuten',
+    states: { missing: 'fehlt noch', machine: 'Vorschlag der Maschine', hand: 'von Hand' },
+    stepPath: 'Weg',
+    stepLetters: 'Buchstaben',
+    // A tile on a phone is half a screen wide.
+    stepLettersShort: 'Buchst.',
+    sheetName: 'Bogen {{nr}}',
+    singleTitle: 'Einmal geschrieben',
+    wordsOne: '1 Wort',
+    wordsMany: '{{n}} Wörter',
+    wordsSome: '{{n}} von {{total}} Wörtern',
+    copiesMany: '{{n}}-mal geschrieben',
+    copiesSome: '{{shown}} von {{n}}',
+    tilePlace: '{{wort}}, {{bogen}}.',
+    listAria: 'Geschriebene Wörter',
+    loading: 'Die Wörter werden geladen …',
+    loadError: 'Die Wörter konnten nicht geladen werden.',
+    refreshError: 'Der Stand konnte nicht neu gelesen werden. Du siehst den vorherigen.',
+    // Says nothing about scans: the page only knows the words whose pictures
+    // were uploaded, and the sync can push the counts without them.
+    empty: 'Hier liegen noch keine Bilder deiner Wörter. Wie sie hierher kommen, steht unter Bögen.',
+    emptyAction: 'Zu den Bögen',
+    filteredEmpty: 'Kein Wort passt zu diesem Filter.',
+    filteredReset: 'Alle zeigen',
+    pictureError: 'Das Bild konnte nicht geladen werden.',
+    pathError: 'Der Weg konnte nicht geladen werden.',
+    pathErrorShort: 'Weg nicht geladen',
+    notFound: 'Das verlinkte Wort liegt bei dieser Hand nicht mehr.',
+    // The dialog of one word.
+    close: 'Schließen',
+    prev: 'Voriges Wort',
+    next: 'Nächstes Wort',
+    position: '{{nr}} von {{total}}',
+    place: '{{bogen}} · Streifen {{strip}} · Fassung {{fassung}}',
+    pictureAria: 'Das geschriebene Wort {{wort}}',
+    layerAria: 'Was über der Tinte liegt',
+    layers: { none: 'Nur Tinte', line: 'Weg', order: 'Reihenfolge' },
+    orderHint:
+      'Die Farbe läuft vom ersten zum letzten Zug. Die Zahlen zählen die Züge, gepunktet ist die Feder in der Luft.',
+    pathMissing: 'fehlt noch',
+    pathMissingLetters: 'fehlt noch. In der Vorlage sind diese Buchstaben noch nicht angelegt:',
+    pathNotFound: 'fehlt noch. Die Maschine hat hier keinen gefunden.',
+    pathNoPlace: 'fehlt. Auf diesem Bogen hat das Wort keinen gespeicherten Platz, darum lässt sich keiner ablegen.',
+    pathSkipped: 'fehlt noch. Die Maschine hat das Wort ausgelassen.',
+    pathMachine: 'Vorschlag der Maschine',
+    pathMachineOn: 'Vorschlag der Maschine vom {{datum}}',
+    // „Gespeichert", not „gezeichnet": moving a letter boundary stores the
+    // machine's line under the author's name as well.
+    pathHand: 'von dir gespeichert',
+    pathHandOn: 'von dir gespeichert am {{datum}}',
+    lettersSentences: {
+      missing: 'noch nicht getrennt',
+      machine: 'Trennung als Vorschlag der Maschine',
+      hand: 'von dir getrennt',
+    },
+    testHint: 'An diesem Wort läuft noch ein Test. Den Weg der Maschine zeigt die Seite erst danach.',
+    copiesTitle: 'Dasselbe Wort noch einmal',
+    copyAria: '{{wort}} auf {{bogen}} öffnen',
+    trace: 'Von Hand nachfahren',
+    traceAgain: 'Weg ändern',
+    traceHint: 'Speicherst du einen eigenen Weg, ersetzt er den Vorschlag der Maschine.',
+    fileTask: 'Auftrag notieren',
+  },
+  // Die Bögen der eigenen Hand: Bestand der Schreibproben (welche Streifen gibt
+  // es wie oft, welche Zeichen und Übergänge sind damit belegt) und der
   // Bogendruck. Die Scans selbst bleiben lokal — hier stehen nur die Zahlen.
   eigenhand: {
-    title: 'Eigenhand',
+    title: 'Bögen',
     // The role's first appearance on its own page carries the gloss once
     // (author decision 2026-09-18, Q8 a); the nav item and the chips after it
     // stay the bare label. The gloss itself is NOT inlined here — `EigenhandView`
@@ -1353,11 +1445,11 @@ export const admin = {
       statistik: 'Statistik',
       drucken: 'Drucken',
     },
-    ansichtAria: 'Unteransicht der Eigenhand',
-    // The tab title carries three segments: hand area · Unteransicht ·
-    // Werkbank („Eigenhand · Streifen · Werkbank"). „Streifen" alone does not
-    // say what the strips are OF when a second tab is open beside it.
-    tabSubject: 'Eigenhand · {{ansicht}}',
+    ansichtAria: 'Unteransicht der Bögen',
+    // The tab title carries three segments: area · Unteransicht · Werkbank
+    // („Bögen · Streifen · Werkbank"). „Streifen" alone does not say what the
+    // strips are OF when a second tab is open beside it.
+    tabSubject: 'Bögen · {{ansicht}}',
     hand: 'Hand',
     // `handHelp` („Neue Hand: <schreiber>-<stil>") is gone: the field is now
     // always a picker over the hands the server knows. That also took the old
@@ -1368,13 +1460,16 @@ export const admin = {
     // GET /eigenhand/setups and lets the sheet printer work under it
     // (tools/eigenhand/setup.py).
     //
-    // Since the `?reiter=` split this sits in the SHELL, so it shows on all
-    // four Unteransichten — „unten" pointed at nothing on three of them. It
-    // says „für diese Schrift": the active hand always belongs to the
-    // Vorlage's script (V19), so a Kurrent Vorlage stands here without one
-    // even beside a written Sütterlin hand.
+    // Two sentences since 2027-01-02: the hand's pages no longer follow the
+    // Vorlage (V19, addendum), so „für diese Schrift" had nothing to point at
+    // any more. The second names the script it means — the Vorlage's, where
+    // that one has no hand although another script has.
     noHands:
-      'Für diese Schrift ist noch keine Hand erfasst. Eine neue entsteht mit ihrem stehenden Setup — danach steht sie hier zur Auswahl und kann Bögen drucken:',
+      'Es ist noch keine Hand erfasst. Eine neue entsteht mit ihrem stehenden Setup — danach steht sie hier zur Auswahl und kann Bögen drucken:',
+    noHandsForStyle:
+      'Für {{schrift}} ist noch keine Hand erfasst. Eine neue entsteht mit ihrem stehenden Setup — danach steht sie hier zur Auswahl und kann Bögen drucken:',
+    handsLoading: 'Die erfassten Hände werden geladen …',
+    handChoose: 'Es gibt mehrere Hände. Wähle oben, welche du sehen willst.',
     // The placeholder is QUOTED: `<schreiber>` unquoted is a redirection to
     // bash, so one copy-and-run would write a file into the working directory
     // instead of passing an argument. The style comes from the open Vorlage,
@@ -1687,6 +1782,11 @@ export const admin = {
     // with the real ids; this key stays for the gallery tile, which has no
     // room for a card.
     pfadNoneShort: 'noch keine Bahn gespeichert',
+    // Words of an open blind test (`eigenhand/heldStrips.ts`): the short form
+    // stands where the verdict would, the sentence where the Bahn would.
+    testPending: 'Test steht noch aus',
+    testPendingHint:
+      'An diesem Wort läuft noch ein Test. Die Bahn der Maschine und ihr Urteil zeigt die Seite erst danach.',
     // Die drei leeren Antworten sind NICHT dasselbe: „noch niemand gefolgt"
     // (null), „gefolgt, nichts gefunden" (leere Liste) und „dieses Wort hat
     // keinen". Ein stummes Bild sähe in allen drei Fällen gleich aus.

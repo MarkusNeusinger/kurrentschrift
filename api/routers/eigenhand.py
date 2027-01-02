@@ -146,6 +146,7 @@ from core.eigenhand.pfad import (
     FIELD_PATH,
     FIELD_SPANS,
     SUPPORTED_FORMATS,
+    authored_spans,
     check_paths,
     displaced_authored,
     frames_of_row,
@@ -1664,6 +1665,7 @@ def _pfad_box(
     """One word box as state — the verdict comes back along for the counter."""
     urteil = tintentreue(entry, hand=hand, pfade_format=pfade_format, maske_n=maske_n)
     stated = entry or {}
+    spans = stated.get(FIELD_SPANS)
     box = EigenhandPfadBoxOut(
         box_index=index,
         word=word,
@@ -1674,6 +1676,8 @@ def _pfad_box(
         verfahren=stated.get("verfahren"),
         erzeugt_am=stated.get("erzeugt_am"),
         flecken_n=stated.get("flecken_n"),
+        letter_spans_n=len(spans) if isinstance(spans, list) else 0,
+        letter_spans_authored_n=len(authored_spans(stated)),
         stale=_stale(entry, maske_n),
         offen=_offen(urteil),
         tintentreue=EigenhandTintentreueOut(**urteil.as_dict()),

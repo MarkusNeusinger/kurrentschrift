@@ -6,7 +6,7 @@
 // basket's own UI reloaded the whole workbench.
 import { createContext, useContext } from 'react';
 
-import type { WorkItemOut } from '@/lib/api';
+import type { SourceOut, WorkItemOut } from '@/lib/api';
 
 import type { Mark } from './model';
 
@@ -19,7 +19,10 @@ export interface KorbState {
   // Aufträge" without a second read (`korbTargets.ts`). Same quiet absence:
   // null while unknown, never an invented empty list.
   items: WorkItemOut[] | null;
-  fileMark: (mark: Mark) => void;
+  // Into the basket of the open Vorlage, or of `into` where the mark is about
+  // something that belongs to another one — a written word, whose script need
+  // not be the open Vorlage's.
+  fileMark: (mark: Mark, into?: SourceOut) => void;
   openKorb: () => void;
 }
 
@@ -33,7 +36,7 @@ export function useKorb(): KorbState {
 
 // The ⚑ affordance every view files with, so the wording and the icon stay the
 // same wherever a complaint is raised.
-export function useFileMark(): (mark: Mark) => void {
+export function useFileMark(): KorbState['fileMark'] {
   return useKorb().fileMark;
 }
 

@@ -47,6 +47,8 @@ const adminState = (over: Partial<AdminState>): AdminState =>
     switchSource: () => {},
     handId: 'mn-suetterlin',
     handChoices: ['mn-suetterlin'],
+    ownHandId: 'mn-suetterlin',
+    ownHandChoices: ['mn-suetterlin'],
     setHand: () => {},
     handsLoaded: true,
     handsError: null,
@@ -93,7 +95,9 @@ afterEach(() => {
 function render(path: string, state: Partial<AdminState> = {}, openCount: number | null = null): void {
   act(() => {
     root.render(
-      <MemoryRouter initialEntries={[path]}>
+      // Keyed, or a second render in one test would stay on the first address:
+      // a mounted router reads `initialEntries` once.
+      <MemoryRouter key={path} initialEntries={[path]}>
         <SubjectNavProvider>
           <AdminCtx.Provider value={adminState(state)}>
             <ScopeBar openCount={openCount} />
@@ -111,7 +115,7 @@ const field = (href: string): HTMLElement => {
   return link!.parentElement as HTMLElement;
 };
 
-const sourceLink = () => field('/admin').querySelector('a')!;
+const sourceLink = () => field('/admin/vorlage').querySelector('a')!;
 const handLink = () => field('/admin/eigenhand').querySelector('a')!;
 
 describe('the Scope-Leiste', () => {
@@ -127,26 +131,42 @@ describe('the Scope-Leiste', () => {
   });
 
   it('highlights the Vorlage on the Vorlagen views', () => {
-    for (const path of ['/admin', '/admin/buchstaben', '/admin/uebergaenge', '/admin/woerter']) {
+    for (const path of ['/admin/vorlage', '/admin/buchstaben', '/admin/uebergaenge', '/admin/woerter']) {
       render(path);
       expect(sourceLink().getAttribute('aria-current'), path).toBe('true');
       expect(handLink().getAttribute('aria-current'), path).toBeNull();
     }
   });
 
-  it('highlights the hand on the Eigenhand page, sub-view and all', () => {
-    for (const path of ['/admin/eigenhand', '/admin/eigenhand?reiter=streifen']) {
+  it('highlights the hand on the written words and on the Bögen, sub-view and all', () => {
+    for (const path of ['/admin', '/admin/eigenhand', '/admin/eigenhand?reiter=streifen']) {
       render(path);
       expect(handLink().getAttribute('aria-current'), path).toBe('true');
       expect(sourceLink().getAttribute('aria-current'), path).toBeNull();
     }
   });
 
+  it('names the hand each page really shows: the Vorlage\'s beside a plate, the own one on the hand pages', () => {
+    // A Kurrent plate open in this browser, the Sütterlin words on the start
+    // page: one field, two truths, and each page gets its own.
+    const state = { handId: 'mn-kurrent', ownHandId: 'mn-suetterlin', ownHandChoices: ['mn-kurrent', 'mn-suetterlin'] };
+    render('/admin/buchstaben', state);
+    expect(handLink().textContent).toContain('mn-kurrent');
+    render('/admin', state);
+    expect(handLink().textContent).toContain('mn-suetterlin');
+    expect(handLink().textContent).not.toContain('mn-kurrent');
+  });
+
+  it('claims no missing hand where one of several only has to be picked', () => {
+    render('/admin', { handId: null, ownHandId: null, ownHandChoices: ['mn-kurrent', 'mn-suetterlin'] });
+    expect(handLink().textContent).not.toContain('—');
+  });
+
   it('says the Korb count in the field that names the Vorlage', () => {
     render('/admin/buchstaben', {}, 3);
     // Both in ONE field: the count and its scope are read together, and the
     // scope is never something you have to hover to learn.
-    const line = field('/admin').textContent ?? '';
+    const line = field('/admin/vorlage').textContent ?? '';
     expect(line).toContain('Sütterlin');
     expect(line).toContain('3 offen');
     // …and not in the field that names the hand, whose basket it is not.
@@ -157,9 +177,9 @@ describe('the Scope-Leiste', () => {
     // The read is admin-gated and may 401 — a „0 offen" would claim an empty
     // basket the bar never read.
     render('/admin/buchstaben', {}, null);
-    expect(field('/admin').textContent).not.toContain('offen');
+    expect(field('/admin/vorlage').textContent).not.toContain('offen');
     render('/admin/buchstaben', {}, 0);
-    expect(field('/admin').textContent).not.toContain('offen');
+    expect(field('/admin/vorlage').textContent).not.toContain('offen');
   });
 
   it('writes an em-dash where a script has no hand of its own', () => {
@@ -180,8 +200,13 @@ describe('the Scope-Leiste', () => {
     expect(handLink().textContent).not.toContain('Eigenhand');
   });
 
-  it('says so when no Vorlage has loaded yet', () => {
-    render('/admin/buchstaben', { source: null });
+  it('says „keine Vorlage" only once loading one has failed', () => {
+    // The written words stand there without a Vorlage, so the bar is read while
+    // one is still loading — and „none" would be a claim about an answer that
+    // is only on its way.
+    render('/admin', { source: null });
+    expect(sourceLink().textContent).not.toContain('keine Vorlage');
+    render('/admin', { source: null, loadError: '503' });
     expect(sourceLink().textContent).toContain('keine Vorlage');
   });
 });

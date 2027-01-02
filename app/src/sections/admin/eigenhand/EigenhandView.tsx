@@ -1,7 +1,7 @@
-// Eigenhand — the fourth view, and the only one that belongs to a HAND rather
-// than to a Vorlage. It answers the two questions the capture chain could
-// otherwise only answer in a terminal: what does my own hand already hold, and
-// give me the next sheets to write.
+// Bögen — one of the two areas that belong to a HAND rather than to a Vorlage
+// (the other is the start page with the written words). It answers the two
+// questions the capture chain could otherwise only answer in a terminal: what
+// does my own hand already hold, and give me the next sheets to write.
 //
 // The numbers come from the shared compute in `core/eigenhand` (same module the
 // terminal report prints), measured against the committed strip plan — so
@@ -27,22 +27,13 @@
 // counter the strips gallery uses as its cache buster.
 //
 // What it no longer owns is the HAND. It is a scope, not a setting of this
-// page: the Scope-Leiste names it everywhere, the Korb links carry it, and two
-// Vorlagen of one script share it — none of which survives in a component that
-// unmounts (admin-redesign.md V19, Q25 a; `context/AdminContext.tsx` +
-// `shell/handScope.ts`). This page keeps the one thing that IS its own: the
-// picker, the only place the hand is chosen.
+// page: the Scope-Leiste names it everywhere, the Korb links carry it, and the
+// written words share it — none of which survives in a component that unmounts
+// (admin-redesign.md V19, Q25 a; `context/AdminContext.tsx` +
+// `shell/handScope.ts`). The picker and what stands here without a hand are
+// shared with the start page too (`shell/HandScope.tsx`).
 
-import {
-  Alert,
-  Box,
-  CircularProgress,
-  MenuItem,
-  Stack,
-  TextField,
-  ToggleButton,
-  ToggleButtonGroup,
-} from '@mui/material';
+import { Alert, Box, CircularProgress, Stack, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -50,17 +41,17 @@ import { useAdmin } from '@/context/adminState';
 import { getEigenhandBestand } from '@/lib/api';
 import type { EigenhandBestand, EigenhandStripFilter } from '@/lib/api';
 import { latestRequestGate } from '@/lib/latestRequest';
-import { de, fmt } from '@/locales/admin';
+import { de } from '@/locales/admin';
 import { BestandView } from '@/sections/admin/eigenhand/BestandView';
 import { glyphOf } from '@/sections/admin/eigenhand/coverageLabels';
 import { DruckenView } from '@/sections/admin/eigenhand/DruckenView';
 import { StatistikView } from '@/sections/admin/eigenhand/StatistikView';
 import { STRIP_BOX_LIST_SPEC } from '@/sections/admin/eigenhand/stripBoxRows';
 import { StripsPanel } from '@/sections/admin/eigenhand/StripsPanel';
-import { TerminalCommand } from '@/sections/admin/eigenhand/TerminalCommand';
 import { apiErrorText } from '@/sections/admin/shell/apiErrorText';
 import type { ApiErrorText } from '@/sections/admin/shell/apiErrorText';
 import { ErrorText } from '@/sections/admin/shell/ErrorText';
+import { HandNotice, HandPicker } from '@/sections/admin/shell/HandScope';
 import { readListState } from '@/sections/admin/shell/listState';
 import {
   EIGENHAND_ANSICHTEN,
@@ -89,10 +80,10 @@ export function EigenhandView() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { ansicht, item, wort } = readEigenhandFocus(params);
-  // The hand and the hands on offer both come from the admin scope: which ones
-  // are legal is decided by the Vorlage's script, not by this page (V19).
-  const { handId, handChoices, setHand, handsLoaded, handsError, source } = useAdmin();
-  const hand = handId ?? '';
+  // The hand comes from the admin scope and is not tied to the open Vorlage:
+  // this page shows no Vorlage's numbers (V19, addendum 2027-01-02).
+  const { ownHandId } = useAdmin();
+  const hand = ownHandId ?? '';
   const [bestand, setBestand] = useState<EigenhandBestand | null>(null);
   const [loadError, setLoadError] = useState<ApiErrorText | null>(null);
   const [loading, setLoading] = useState(false);
@@ -106,9 +97,9 @@ export function EigenhandView() {
   // workbench. What used to stand here — a default of `mn-${styles[1]}` —
   // is gone with it: it hard-wired one writer's prefix AND a position in the
   // styles array, and it invented an id no read had ever returned (Q25 a). A
-  // script without a written hand now says so instead (`noHands`); a script
-  // with exactly ONE opens on it, because that default comes from the
-  // candidates rather than from a literal (`resolveHand`, §15.5 Nr. 13).
+  // script without a written hand now says so instead (`HandNotice`); where
+  // there is exactly ONE hand the page opens on it, because that default comes
+  // from the candidates rather than from a literal (`resolveOwnHand`).
 
   // Which hand the Bestand on screen belongs to. Arming the spinner and
   // clearing the error happens DURING RENDER on a switch — React's "adjusting
@@ -278,35 +269,19 @@ export function EigenhandView() {
       />
 
       <Stack direction="row" spacing={2} sx={{ mb: 3, flexWrap: 'wrap', rowGap: 2, alignItems: 'center' }}>
-        <TextField
-          select
-          size="small"
-          label={t.hand}
-          value={hand}
-          // No free-text fallback any more: a hand is created by writing and
-          // printing, never by typing an id into this field, and the list is
-          // now the authoritative set of legal picks for this Vorlage.
-          disabled={!handChoices.length}
-          onChange={(e) => {
-            setHand(e.target.value);
-            // The filter belongs to the hand just left: an item another hand
-            // never wrote would show an empty gallery under a live chip. The
-            // same holds for the list's filters, its status and its page — they
-            // are about rows that are gone. The DISPLAY MODE is not: „ich
-            // arbeite gerade an den Bildern" is a preference of the reader, not
-            // a statement about the hand, so it travels.
+        <HandPicker
+          // The filter belongs to the hand just left: an item another hand
+          // never wrote would show an empty gallery under a live chip. The same
+          // holds for the list's filters, its status and its page — they are
+          // about rows that are gone. The DISPLAY MODE is not: „ich arbeite
+          // gerade an den Bildern" is a preference of the reader, not a
+          // statement about the hand, so it travels.
+          onPicked={() =>
             navigate(eigenhandUrl(ansicht, { modus: readListState(params, STRIP_BOX_LIST_SPEC).view }), {
               replace: true,
-            });
-          }}
-          sx={{ minWidth: '14rem' }}
-        >
-          {handChoices.map((id) => (
-            <MenuItem key={id} value={id}>
-              {id}
-            </MenuItem>
-          ))}
-        </TextField>
+            })
+          }
+        />
 
         {/* Links, not a handler: middle-click, „copy link" and the back button
             all keep working, and the switch is the repo's ToggleButtonGroup
@@ -346,35 +321,7 @@ export function EigenhandView() {
         {loading && <CircularProgress size={16} />}
       </Stack>
 
-      {/* The two reads behind the picker are admin-gated and a 401 is not
-          retried, so their failure is permanent — and until it is named, the
-          disabled picker below looks exactly like „this script has no hand". */}
-      {handsError !== null && (
-        <Alert severity="warning" sx={{ mb: 3 }}>
-          <ErrorText error={apiErrorText(handsError)} prefix={t.handsError} />
-        </Alert>
-      )}
-
-      {/* „this Vorlage's script", not „at all": the hand always belongs to the
-          script in front of the workbench (V19), so a Kurrent Vorlage beside a
-          written Sütterlin hand still stands here with none. Shown only once
-          the reads have ANSWERED — before that it would be a claim about data
-          nobody has yet.
-
-          It names the command, not the printer: a hand is minted by the first
-          thing written under its id, and the one in-app way to do that used to
-          be a free-text field seeded with an INVENTED `mn-<stil>` (gone with
-          the scope, see above). `setup` is the honest first step — it writes
-          the server record, so the hand shows up in this very picker through
-          GET /eigenhand/setups and the printer can work under it. */}
-      {handsLoaded && !handChoices.length && (
-        <Box sx={{ mb: 3 }}>
-          <TerminalCommand
-            lead={t.noHands}
-            command={fmt(t.noHandsCommand, { style: source?.style_id ?? '<stil>' })}
-          />
-        </Box>
-      )}
+      <HandNotice offerVorlageSetup />
 
       {loadError && !bestand && (
         <Alert severity="warning" sx={{ mb: 3 }}>

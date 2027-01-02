@@ -14,7 +14,6 @@
 // put the strip wall back that the list replaces.
 
 import { Box, Button, Chip, Stack, Typography } from '@mui/material';
-import { Link as RouterLink } from 'react-router-dom';
 
 import { InfoHint } from '@/components/InfoHint';
 import { de, fmt } from '@/locales/admin';
@@ -24,7 +23,8 @@ import { verfahrenLabel } from '@/sections/admin/eigenhand/pfadHerkunft';
 import { TINTENTREUE_GRUND } from '@/sections/admin/eigenhand/stripBoxRows';
 import type { StripBoxRow } from '@/sections/admin/eigenhand/stripBoxRows';
 import { TerminalCommand } from '@/sections/admin/eigenhand/TerminalCommand';
-import { lettersUrl } from '@/sections/admin/shell/focus';
+import { textForKey } from '@/sections/admin/shell/focus';
+import { SetUpLetterButton } from '@/sections/admin/shell/SetUpLetterButton';
 import { WorkRow } from '@/sections/admin/shell/WorkList';
 import { TOUCH_TARGET } from '@/styles/hitArea';
 import { garamond, paper } from '@/styles/paper';
@@ -69,8 +69,9 @@ export function NachfahrRow({
   expanded: boolean;
   onToggle: () => void;
   rowProps?: Record<string, string>;
-  /** File this box as an Auftrag (kind=word, specimen_kind='strip', V7). */
-  onMark: () => void;
+  /** File this box as an Auftrag (kind=word, specimen_kind='strip', V7) —
+   * absent while it is not known yet whose basket it belongs in. */
+  onMark?: () => void;
   /** Open the strip editor on this box — absent where drawing is not the step
    * this row asks for (`traceableBox`). */
   onTrace?: () => void;
@@ -124,7 +125,7 @@ export function NachfahrRow({
             <Chip
               size="small"
               variant="outlined"
-              label={fmt(t.tafelFehlt, { keys: row.missingKeys.join(' ') })}
+              label={fmt(t.tafelFehlt, { keys: row.missingKeys.map((key) => textForKey(key) || key).join(' ') })}
               sx={{ flexShrink: 0 }}
             />
           )}
@@ -146,15 +147,7 @@ export function NachfahrRow({
               more than one, and „einrichten" without the letter would leave
               the reader to guess which. */}
           {row.missingKeys.map((key) => (
-            <Button
-              key={key}
-              size="small"
-              component={RouterLink}
-              to={lettersUrl(key, hand)}
-              sx={{ minHeight: TOUCH_TARGET }}
-            >
-              {fmt(t.tafelFehltAction, { key })}
-            </Button>
+            <SetUpLetterButton key={key} glyphKey={key} hand={hand} />
           ))}
           {/* The step this whole list leads to: drawing the Bahn by hand. It
               stands on an `authored` row too — correcting his own line, or its
@@ -172,7 +165,7 @@ export function NachfahrRow({
               exclusive next steps on one row is how the wrong one gets taken
               (Copilot review). */}
           {row.skipGrund !== 'unauthored' && (
-            <Button size="small" variant="text" onClick={onMark} sx={{ minHeight: TOUCH_TARGET }}>
+            <Button size="small" variant="text" onClick={onMark} disabled={!onMark} sx={{ minHeight: TOUCH_TARGET }}>
               {`⚑ ${t.korbMark}`}
             </Button>
           )}
@@ -186,12 +179,14 @@ export function NachfahrRow({
             // „Bahn: Tintenpfad" would contradict both the verdict and the
             // „Ohne Bahn" status. The same two facts, said as the attempt they
             // were (Copilot review).
-            row.verfahren === null
-              ? t.herkunftNone
-              : fmt(row.skipGrund === null ? t.herkunft : t.herkunftVersuch, {
-                  verfahren: verfahrenLabel(row.verfahren, VERFAHREN_LABELS),
-                  datum: row.erzeugtAm ?? de.admin.eigenhand.pfadNoDate,
-                }),
+            row.held
+              ? de.admin.eigenhand.testPending
+              : row.verfahren === null
+                ? t.herkunftNone
+                : fmt(row.skipGrund === null ? t.herkunft : t.herkunftVersuch, {
+                    verfahren: verfahrenLabel(row.verfahren, VERFAHREN_LABELS),
+                    datum: row.erzeugtAm ?? de.admin.eigenhand.pfadNoDate,
+                  }),
             fmt(t.absetzerSoll, { zahl: row.absetzerSoll }),
             row.skipDetail && row.missingKeys.length === 0 ? fmt(t.skipDetail, { detail: row.skipDetail }) : '',
           ]
@@ -249,7 +244,12 @@ export function NachfahrRow({
         )}
 
         {/* The next step, and exactly one of them. */}
-        {row.missingKeys.length > 0 ? (
+        {row.held ? (
+          // Neither a command nor the editor: both end in a look at the Bahn.
+          <Typography variant="caption" sx={{ color: paper.inkSoft }}>
+            {de.admin.eigenhand.testPendingHint}
+          </Typography>
+        ) : row.missingKeys.length > 0 ? (
           <Typography variant="caption" sx={{ color: paper.inkSoft }}>
             {t.tafelFehltHint}
           </Typography>

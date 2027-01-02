@@ -26,7 +26,8 @@ import {
 import { useState } from 'react';
 
 import { createWorkItem } from '@/lib/api';
-import { de } from '@/locales/admin';
+import type { SourceOut } from '@/lib/api';
+import { de, fmt, styleLabel } from '@/locales/admin';
 
 import { landmarkNoteHead, landmarkRowLabel, penaltyNoteHead, targetLabel, workItemBodyOf, type Mark } from './model';
 
@@ -38,13 +39,16 @@ import { landmarkNoteHead, landmarkRowLabel, penaltyNoteHead, targetLabel, workI
 interface Props {
   mark: Mark;
   sourceId: string;
+  // The Vorlage whose basket this goes into, where that is not the open one —
+  // the item would otherwise vanish from every list in sight without a word.
+  otherVorlage?: SourceOut;
   onClose: () => void;
   onFiled: () => void;
   // "Yes, it is wrong on its own" — straight into the wizard, nothing filed.
   onOpenWizard: (glyphKey: string) => void;
 }
 
-export function MarkDialog({ mark, sourceId, onClose, onFiled, onOpenWizard }: Props) {
+export function MarkDialog({ mark, sourceId, otherVorlage, onClose, onFiled, onOpenWizard }: Props) {
   const t = de.admin.werkbank;
   // Only the letter level has the pre-sort question; pair and word marks are
   // always complaints about generated output and go straight to the note. So
@@ -91,6 +95,12 @@ export function MarkDialog({ mark, sourceId, onClose, onFiled, onOpenWizard }: P
                     : ` · ${t.dialogNoSpecimen}`}
             </Typography>
           </Typography>
+
+          {otherVorlage && (
+            <Typography variant="caption" color="textSecondary">
+              {fmt(t.dialogOtherVorlage, { style: styleLabel(otherVorlage.style_id), id: otherVorlage.id })}
+            </Typography>
+          )}
 
           {/* The measured numbers the lens will file with the item, shown
               before it is filed — the author should see what the row will

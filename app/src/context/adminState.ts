@@ -15,14 +15,26 @@ export interface AdminState {
   // All chart sources, for the sidebar switcher.
   sources: SourceOut[];
   switchSource: (id: string) => void;
-  // The own hand the workbench is on — the second scope beside the Vorlage,
-  // named by the Scope-Leiste on every admin page. It is always a hand of the
-  // Vorlage's script (admin-redesign.md V19, resolved in shell/handScope.ts)
-  // and null while that script has none, which the bar says as an em-dash.
+  // The own hand beside the open VORLAGE — what the plate views read and what
+  // the Scope-Leiste names there. It is always a hand of the Vorlage's script
+  // (admin-redesign.md V19, resolved in shell/handScope.ts) and null while that
+  // script has none, which the bar says as an em-dash.
   handId: string | null;
-  // The hands of THIS Vorlage's script, i.e. the only legal picks — the
-  // Eigenhand picker offers exactly these.
+  // The hands of THIS Vorlage's script. Empty where the script has none yet,
+  // which is when the Bögen page says how one begins.
   handChoices: string[];
+  // The hand of the two pages that are about a hand, the written words and the
+  // Bögen: it does not follow the Vorlage (`resolveOwnHand`). Null while the
+  // reads are out, where no hand exists, and where one of several has to be
+  // picked first.
+  ownHandId: string | null;
+  // Every hand the admin knows, of any script — what the picker on those two
+  // pages offers.
+  ownHandChoices: string[];
+  // The Vorlage of THAT hand's script, which need not be the open one: where
+  // the two pages file an Auftrag and send the author to set up a letter
+  // (`vorlageOfStyle`). Null while the Vorlagen are loading.
+  ownVorlage: SourceOut | null;
   setHand: (id: string) => void;
   // Whether the two hand reads have ANSWERED. Without it `handId: null` and an
   // empty `handChoices` are indistinguishable from „this script has no hand" —

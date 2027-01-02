@@ -16,8 +16,9 @@
 // Nothing here knows a writer prefix. `mn-` is one author's shorthand, not a
 // rule — the hand a Vorlage works with comes from the DB, never from a literal.
 
-/** A hand the admin may work on, with the script it belongs to. */
-export type HandCandidate = { id: string; style: string | null };
+/** A hand the admin may work on, with the script it belongs to. `written` says
+ * whether it has sheets or words; a hand can exist as a typed setup alone. */
+export type HandCandidate = { id: string; style: string | null; written: boolean };
 
 /** The script a `<schreiber>-<stil>` id names, or null if it names none. */
 export function styleOfHand(hand: string, styles: readonly string[]): string | null {
@@ -44,8 +45,10 @@ export function handCandidates(
   styles: readonly string[],
 ): HandCandidate[] {
   const byId = new Map<string, HandCandidate>();
-  for (const id of hands) byId.set(id, { id, style: styleOfHand(id, styles) });
-  for (const setup of setups) byId.set(setup.hand, { id: setup.hand, style: setup.style });
+  for (const id of hands) byId.set(id, { id, style: styleOfHand(id, styles), written: true });
+  for (const setup of setups) {
+    byId.set(setup.hand, { id: setup.hand, style: setup.style, written: byId.has(setup.hand) });
+  }
   return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
@@ -56,6 +59,26 @@ export const handsOfStyle = (candidates: readonly HandCandidate[], styleId: stri
 /** The script of a known hand, or null when it is none of the candidates. */
 export const handStyle = (candidates: readonly HandCandidate[], hand: string): string | null =>
   candidates.find((c) => c.id === hand)?.style ?? null;
+
+/**
+ * The Vorlage a hand's own work belongs to: the one its missing letters are set
+ * up in and its Aufträge are filed under.
+ *
+ * The hand's pages stand beside ANY open Vorlage, so „the open one" is the
+ * wrong answer as soon as it is of another script: a Sütterlin word would land
+ * in the Kurrent basket, and its missing letter would be drawn into the Kurrent
+ * plate. The open one still wins where it fits, because one script can have
+ * several. Null while the Vorlagen are loading, and for a script without one.
+ */
+export function vorlageOfStyle<T extends { id: string; style_id: string }>(
+  styleId: string | null,
+  open: T | null,
+  offered: readonly T[],
+): T | null {
+  if (!styleId) return null;
+  if (open?.style_id === styleId) return open;
+  return offered.find((vorlage) => vorlage.style_id === styleId) ?? null;
+}
 
 /**
  * V19 in one function: the active hand always belongs to the Vorlage's script.
@@ -88,4 +111,41 @@ export function resolveHand(
   const last = lastByStyle[styleId];
   if (last && ofStyle.includes(last)) return last;
   return ofStyle.length === 1 ? ofStyle[0] : null;
+}
+
+/**
+ * The hand of the pages that are ABOUT a hand — the written words and the
+ * Bögen — where no Vorlage has to come first.
+ *
+ * V19 couples the hand to the Vorlage so that two scripts' numbers never share
+ * a heading. These two pages show no Vorlage's numbers at all, and since the
+ * written words became the admin's start page the coupling would turn round on
+ * them: a Kurrent Vorlage left open in this browser would empty the page that
+ * shows what the author wrote in Sütterlin. So they keep a pick of any script.
+ *
+ * Without a pick, everything that answers without the Vorlage comes first: the
+ * only hand there is, the only one that has WRITTEN anything (the hands of the
+ * other scripts exist as setups long before their first sheet), the only one
+ * ever chosen. Just what is left then asks the Vorlage — so the page neither
+ * waits for it nor stands empty because of it in the case that exists today.
+ *
+ * `vorlageKnown` is false while the Vorlage is still loading, and where it has
+ * to decide there is no answer until then: naming a hand for a second and
+ * swapping it for another would load one hand's pictures under the other's name.
+ */
+export function resolveOwnHand(
+  current: string | null,
+  vorlageHand: string | null,
+  vorlageKnown: boolean,
+  candidates: readonly HandCandidate[],
+  lastByStyle: Readonly<Record<string, string>>,
+): string | null {
+  const known = (id: string): boolean => candidates.some((candidate) => candidate.id === id);
+  if (current && known(current)) return current;
+  if (candidates.length === 1) return candidates[0].id;
+  const written = candidates.filter((candidate) => candidate.written);
+  if (written.length === 1) return written[0].id;
+  const remembered = [...new Set(Object.values(lastByStyle))].filter(known);
+  if (remembered.length === 1) return remembered[0];
+  return vorlageKnown ? vorlageHand : null;
 }

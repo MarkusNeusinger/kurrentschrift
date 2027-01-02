@@ -28,6 +28,8 @@ import {
   handStyle,
   handsOfStyle,
   resolveHand,
+  resolveOwnHand,
+  vorlageOfStyle,
   type HandCandidate,
 } from '@/sections/admin/shell/handScope';
 import type { BboxOut, GlyphSummary, SourceOut } from '@/lib/api';
@@ -36,6 +38,10 @@ const SOURCE_STORAGE_KEY = 'kurrentschrift.admin.sourceId';
 // Per SCRIPT, not one id: with several Vorlagen per script the last hand of
 // each is what makes a switch land where the author left off (V19).
 const HAND_STORAGE_KEY = 'kurrentschrift.admin.handByStyle';
+// And the last pick of ANY script, for the pages that stand without a Vorlage:
+// the map above cannot say which of its hands was the latest, so after a reload
+// the open Vorlage's hand would push out the one the author had chosen.
+const LAST_HAND_STORAGE_KEY = 'kurrentschrift.admin.hand';
 
 // What the outer provider knows about hands, handed to the source-scoped one
 // so it can resolve the active hand against the Vorlage it just loaded.
@@ -62,6 +68,14 @@ const readHandByStyle = (): Record<string, string> => {
     ) as Record<string, string>;
   } catch {
     return {};
+  }
+};
+
+const readLastHand = (): string | null => {
+  try {
+    return localStorage.getItem(LAST_HAND_STORAGE_KEY);
+  } catch {
+    return null;
   }
 };
 
@@ -106,11 +120,11 @@ export function AdminProvider({
     [pinnedSourceId],
   );
 
-  // The hand this session picked. It is only a CANDIDATE for the active hand:
-  // `resolveHand` drops it again as soon as the Vorlage's script changes, and
-  // picks it back up on the way back — which is the whole reason it may not
-  // live under the remount.
-  const [chosenHand, setChosenHand] = useState<string | null>(null);
+  // The hand picked last, in this session or the one before. It is only a
+  // CANDIDATE for the active hand: `resolveHand` drops it again as soon as the
+  // Vorlage's script changes, and picks it back up on the way back — which is
+  // the whole reason it may not live under the remount.
+  const [chosenHand, setChosenHand] = useState<string | null>(readLastHand);
   const [lastByStyle, setLastByStyle] = useState<Record<string, string>>(readHandByStyle);
   const [candidates, setCandidates] = useState<HandCandidate[] | null>(null);
   const [handsError, setHandsError] = useState<unknown>(null);
@@ -124,8 +138,13 @@ export function AdminProvider({
     // Both reads together, because neither alone knows every hand: /hands is
     // built from sheets ∪ Fassungen, /setups carries the ones that only have a
     // typed setup so far (handScope.ts).
-    const load = () => {
-      Promise.all([getEigenhandHands({ retries: 2 }), getEigenhandSetups({ retries: 2 })])
+    //
+    // The FIRST read takes the same cold-start budget as the source load below:
+    // the admin opens on the written words, which wait for a hand and not for
+    // the Vorlage, so giving up after two tries would put an error on the start
+    // page while the API is still waking. A re-read on focus keeps two.
+    const load = (retries: number) => {
+      Promise.all([getEigenhandHands({ retries }), getEigenhandSetups({ retries })])
         .then(([hands, setups]) => {
           if (cancelled) return;
           setHandsError(null);
@@ -141,7 +160,8 @@ export function AdminProvider({
           if (!cancelled) setHandsError(err);
         });
     };
-    load();
+    load(8);
+    const reload = () => load(2);
     // Read again when the window comes back. The one way to create a hand is a
     // terminal command the Eigenhand page prints (`tools.eigenhand.setup`), and
     // it is run in ANOTHER window — so without this the freshly created hand
@@ -149,10 +169,10 @@ export function AdminProvider({
     // disabled until a reload nothing told the author to do. Same for a hand
     // minted by a print in a second tab. Cheap: two small admin reads, and only
     // when the workbench is actually looked at again.
-    window.addEventListener('focus', load);
+    window.addEventListener('focus', reload);
     return () => {
       cancelled = true;
-      window.removeEventListener('focus', load);
+      window.removeEventListener('focus', reload);
     };
   }, [pinnedSourceId]);
 
@@ -167,6 +187,7 @@ export function AdminProvider({
       setLastByStyle(next);
       try {
         localStorage.setItem(HAND_STORAGE_KEY, JSON.stringify(next));
+        localStorage.setItem(LAST_HAND_STORAGE_KEY, id);
       } catch {
         /* private mode — the pick still holds for this session */
       }
@@ -359,6 +380,24 @@ function SourceScopedProvider({
     [hand.chosen, hand.candidates, hand.lastByStyle, styleId],
   );
   const handChoices = useMemo(() => handsOfStyle(hand.candidates ?? [], styleId), [hand.candidates, styleId]);
+  // The hand pages' own answer, which does not wait for the Vorlage unless it
+  // has to. A Vorlage that failed to load counts as known: it will name no hand
+  // any more, and the page must not wait for it forever.
+  const vorlageKnown = source !== null || loadError !== null;
+  // Once answered it stands until a pick or another Vorlage: the hands are read
+  // again on every window focus, and a new one showing up there must not take
+  // the page away from under an open drawing.
+  const [shownOwnHand, setShownOwnHand] = useState<string | null>(null);
+  const ownHandId = useMemo(
+    () => resolveOwnHand(hand.chosen ?? shownOwnHand, handId, vorlageKnown, hand.candidates ?? [], hand.lastByStyle),
+    [hand.chosen, shownOwnHand, handId, vorlageKnown, hand.candidates, hand.lastByStyle],
+  );
+  if (ownHandId !== null && ownHandId !== shownOwnHand) setShownOwnHand(ownHandId);
+  const ownHandChoices = useMemo(() => (hand.candidates ?? []).map((candidate) => candidate.id), [hand.candidates]);
+  const ownVorlage = useMemo(
+    () => vorlageOfStyle(ownHandId === null ? null : handStyle(hand.candidates ?? [], ownHandId), source, sources),
+    [ownHandId, hand.candidates, source, sources],
+  );
 
   // Opening either modal also activates the glyph, so the sidebar/chart stay in
   // sync with whatever is being authored or inspected.
@@ -381,6 +420,9 @@ function SourceScopedProvider({
       switchSource,
       handId,
       handChoices,
+      ownHandId,
+      ownHandChoices,
+      ownVorlage,
       setHand: hand.setHand,
       handsLoaded: hand.candidates !== null,
       handsError: hand.error,
@@ -415,6 +457,9 @@ function SourceScopedProvider({
       switchSource,
       handId,
       handChoices,
+      ownHandId,
+      ownHandChoices,
+      ownVorlage,
       hand.setHand,
       hand.candidates,
       hand.error,

@@ -1,12 +1,12 @@
 # Frontend-Stack
 
-> **Status (2026-12-25): lebend.** Ist-Stand von Stack, Routen, i18n-Soll,
+> **Status (2027-01-02): lebend.** Ist-Stand von Stack, Routen, i18n-Soll,
 > Deploy, Admin-Gate und Crawler-Prerender.
 >
 > **Was gilt.** React 19 + Vite + MUI + React Router, EINE SPA für
-> Endnutzer und Admin ([§1](#1-stack)). Öffentlich sind drei Bereiche
-> plus Landing; der Admin ist die Werkbank in drei Ansichten, daneben
-> `/admin/eigenhand` für die Hand ([§2](#2-routenstruktur) — die Routenkarte
+> Endnutzer und Admin ([§1](#1-stack)). Öffentlich sind drei Bereiche plus
+> Landing; der Admin hat drei Einträge: Wörter und Bögen für die Hand,
+> Vorlage mit ihren drei Ansichten ([§2](#2-routenstruktur) — die Routenkarte
 > ist `app/src/routes/paths.ts`, nicht diese Liste). Das Admin-Gate ist
 > Cloudflare Access in Prod und `ADMIN_TOKEN`/`X-Admin-Token` lokal; davor
 > liegt das **Origin-Geheimnis** — an der API scharf seit 2026-09-03, auf dem
@@ -139,11 +139,12 @@ Post-MVP-Phasen (architektur.md §10):
 
 | Pfad | Inhalt | Status |
 |---|---|---|
-| `/admin` | **Einstieg: die Vorlagen-Auswahl.** Alles darunter gehört zu genau einer Quelle und ihrer Hand, also steht die Wahl am Anfang statt in einem Menü; die aktive Vorlage steht danach in der **Scope-Leiste** unter dem Header (`sections/admin/shell/ScopeBar.tsx`) und führt mit einem Klick hierher zurück — der frühere Vorlagen-Chip im Header war derselbe Link und ist entfallen (`sections/admin/shell/StartView.tsx`). Die Wahl merkt sich der Browser in `localStorage`; Vorgabe ist `CONFIG.sourceId` (`app/src/global-config.ts`) — dieselbe Konstante hat Doppeldienst: Sie ist die Quelle, aus der die ÖFFENTLICHEN Seiten rendern (heute die Sütterlin-Ausgangsschrift 1922), UND die Vorauswahl des Admins | existiert |
+| `/admin[?filter=][&gruppe=wort][&strip=&fassung=&box=]` | **Wörter** (Startseite seit 2027-01-02): jedes selbst geschriebene Wort als Bild mit dem Stand von Weg und Buchstaben. `gruppe=wort` legt die Kopien desselben Wortes zusammen, `strip`/`fassung`/`box` öffnen ein Wort groß. Gehört zu einer HAND und wartet auf keine Vorlage (`sections/admin/own-words/`, §7) | existiert |
+| `/admin/vorlage` | **Die Vorlagen-Auswahl** (früher `/admin`). Die drei Ansichten darunter gehören zu genau einer Quelle; nur hier wartet der Admin auf die Tafel. Die **Scope-Leiste** nennt die aktive und führt hierher zurück. Die Wahl merkt sich der Browser in `localStorage`; Vorgabe ist `CONFIG.sourceId` (`app/src/global-config.ts`) — dieselbe Konstante hat Doppeldienst: Sie ist die Quelle, aus der die ÖFFENTLICHEN Seiten rendern (heute die Sütterlin-Ausgangsschrift 1922), UND die Vorauswahl des Admins | existiert |
 | `/admin/buchstaben[?g=<key>][&ansicht=liste\|galerie&filter=&sort=&seite=]` | **Buchstaben.** Ohne `g` die Alphabet-Übersicht (ehemals `/admin/vergleich`-Tab) als **Arbeitsliste**: je Buchstabe EINE Zeile — Glyph, Schlüssel, Score-Chip, Abzüge, die Chips gesperrt · Laufform · Vorkommen · Korb und **kein Bild**; sie klappt an Ort und Stelle die VIER Flächen auf (Original (Chart-Crop) · Tafel-Form (Variante 0) · Laufform (Variante 100) · „Median & Vorkommen", die H1-Aggregat-Skizze), `ansicht=galerie` bringt die Kartenwand zurück (Vorgabe V14). Der Listenzustand (`ansicht` · `filter` · `sort` · `seite`) steht in der URL, nie im `localStorage`; Werte, Rückfall-Regel und Module im Glossar unter „Arbeitsliste" und in §7. Mit `g` der einzelne Buchstabe mit allen Werkzeugen: Tafel-Ausschnitt + Einrichtungs-Wizard + Diagnose + aufklappbarem Chart-Editor (ehemals `/admin/chart`), Tafel-Form neben Laufform, zuschaltbar Landmarken- und Abzugs-Linse ([Werkbank §8/§9](../proposals/optimierungs-werkbank.md)), die Vorkommen aus den Wörtern, die H1-Statistik samt Frische-Chip und Differenz-Skizze, die Absprünge zu Übergängen/Wörtern — und am Fuß, bewusst abgesetzt, der **Laufform-Übernahme-Block** mit Bestätigungsdialog (`sections/admin/letters/`, Issue #270) | existiert |
 | `/admin/uebergaenge[?l=<key>][&r=<key>][&ansicht=liste\|galerie&filter=&sort=]` | **Übergänge.** Ohne Paar die Matrix aller Zweierkombinationen EINES Buchstabens (ehemals `/admin/paare`) als **Arbeitsliste**: je Zelle die Kombination und ihre Zähler in Worten — Vorkommen, Übersteuerung, Korb-Aufträge — und **kein Bild**; `ansicht=galerie` komponiert sie zusätzlich (V14). Chips mit Zählern, UND-verknüpft; kein `seite`, weil der Anker bereits blättert. `l=` allein ist kein Paar, sondern dieser Anker — auch zurück aus einem Übergang. Daneben das Freitextfeld für JEDE Kombination. Mit Paar die komponierte Verbindung, die H2-Statistik „gemessen vs. komponiert", die dissezierten Vorkommen und — als letztes Mittel — der Paar-Editor (`sections/admin/joins/`, `sections/admin/pairs/`) | existiert |
-| `/admin/woerter[?w=<text>&s=<specimen>][&ansicht=liste\|galerie&filter=&sort=&status=&reiter=woerter\|andere\|nachgefahren&seite=]` | **Wörter.** Ohne `w` die Wortproben der Vorlage als **Arbeitsliste** (ehemals `/admin/vergleich`-Tabs Wörter/Andere Hand): je Wortprobe EINE Zeile — Wort, Bahnen, Nachfahr-Status, „Andere Hand" bei den Abb.-22-Proben, Korb-Aufträge, der Loss sobald berechnet — und **kein Bild**; sie klappt an Ort und Stelle die zwei Flächen auf (Original · Wie geschrieben), `ansicht=galerie` bringt die Kartenwand zurück (V14). Sechs Achsen (Entscheid Q5 a), Werte im Glossar; `filter` trägt hier den FREITEXT „Proben filtern". „Scores berechnen & sortieren" bewertet weiter den GANZEN Reiter und schreibt seine Rangfolge als `sort=schlechteste`, solange ein berechneter Loss sie trägt. Das Feld „Wort oder Satz" ist keine Achse: es schreibt ein Subjekt (`w=`). Mit `w` ein beliebiger Text: wie die Engine ihn schreibt, woraus er besteht (Buchstaben + Übergänge als Absprünge) und — wo eine Platte ihn enthält — die nachgefahrene Bahn mit Vorkommens-Overlay, Score und Wort-Editor (ehemals `/admin/belege` + `/admin/werkbank`-Rückgrat; `sections/admin/words/`) | existiert |
-| `/admin/eigenhand[?reiter=bestand\|streifen\|statistik\|drucken][&item=&wort=][&ansicht=liste\|galerie&filter=&status=&seite=]` | **Eigenhand.** Die einzige Admin-Ansicht, die zu einer HAND gehört statt zu einer Vorlage. Seit dem `?reiter=`-Split (Plan V2) EINE Route mit vier Unteransichten; ohne `reiter` — und bei jedem unbekannten Wert — landet man auf `bestand`. `reiter` heißt „welcher Reiter dieser Seite"; `ansicht` gehört der Liste/Galerie-Umschaltung der Übersichten (V14, Entscheid Q1 c) und wird hier nie als Unteransicht gelesen. **bestand**: Hand-Auswahl, stehendes Setup der Hand (Feder · Tinte · Papier · Gerät), die Zähler (Streifen belegt/unterwegs/geplant, Fassungen, Bögen), die Warteschlange, welche Zeichen und Übergänge belegt sind — gemessen an dem, was der Streifenplan hergibt, Groß-/Kleinbuchstaben, Ligaturen, Ziffern und Sonderzeichen getrennt — und die Quoten. **streifen**: seit 2026-09-20 zuerst die **Nachfahr-Liste** (eine Zeile je Wortkasten, von dort der Streifen-Editor; Glossar), mit `ansicht=galerie` die GESCHRIEBENEN Streifen, jede gespeicherte Fassung auf Klick, samt Ausschnitt je Wort — admin-gesichert, `private, no-store`, nie im Repository; der Filter steht in `item` (`a`, `a@medial`, `a>b`) und `wort` und wird deshalb von einer Zeichen-Zelle der Bestand-Ansicht als LINK gesetzt (samt `ansicht=galerie`), nicht mehr durch einen Sprung innerhalb der Seite. **statistik**: was die Tinte sagt — die Feder-Halbbreite der Hand (aus demselben Bestand-Abruf; `core.eigenhand.befund.hand_nib` über die angenommenen, gemessenen Fassungen der Kartei; eine fehlende Messung wird nie Null) und die Tintentreue-Verteilung (die Ampel je Kasten, über die ganze Hand GEZÄHLT; Glossar und §7), daneben beschriftete Leerflächen für Belegverlauf und Ausschnitt-Stapel. **drucken**: der Bogendruck (Stapel erzeugen, PDF öffnen). Der Bestand wird EINMAL für alle vier gelesen, die zuletzt gedruckten Bogen-Ids liegen in der Schale. Die HAND dagegen liegt im äußeren `AdminProvider` (`shell/handScope.ts`): ein Arbeitsbereich wie die Vorlage, in der Scope-Leiste auf jeder Admin-Seite, einen Vorlagen-Wechsel überdauernd und immer vom Stil der Vorlage (→ Hand-Stil-Kopplung, V19, je Stil gemerkt). Die Auswahl hier bietet darum nur die Hände dieses Stils und bleibt die eine Stelle, an der GEWÄHLT wird. Die Scans bleiben lokal; hochgeladen wird hier nichts (`sections/admin/eigenhand/`, [`../proposals/eigenhand-erfassung.md`](../proposals/eigenhand-erfassung.md) §7.1–§7.2) | existiert |
+| `/admin/woerter[?w=<text>&s=<specimen>][&ansicht=liste\|galerie&filter=&sort=&status=&reiter=woerter\|andere\|nachgefahren&seite=]` | **Tafelwörter** (früher „Wörter"). Ohne `w` die Wortproben der Vorlage als **Arbeitsliste** (ehemals `/admin/vergleich`-Tabs Wörter/Andere Hand): je Wortprobe EINE Zeile — Wort, Bahnen, Nachfahr-Status, „Andere Hand" bei den Abb.-22-Proben, Korb-Aufträge, der Loss sobald berechnet — und **kein Bild**; sie klappt an Ort und Stelle die zwei Flächen auf (Original · Wie geschrieben), `ansicht=galerie` bringt die Kartenwand zurück (V14). Sechs Achsen (Entscheid Q5 a), Werte im Glossar; `filter` trägt hier den FREITEXT „Proben filtern". „Scores berechnen & sortieren" bewertet weiter den GANZEN Reiter und schreibt seine Rangfolge als `sort=schlechteste`, solange ein berechneter Loss sie trägt. Das Feld „Wort oder Satz" ist keine Achse: es schreibt ein Subjekt (`w=`). Mit `w` ein beliebiger Text: wie die Engine ihn schreibt, woraus er besteht (Buchstaben + Übergänge als Absprünge) und — wo eine Platte ihn enthält — die nachgefahrene Bahn mit Vorkommens-Overlay, Score und Wort-Editor (ehemals `/admin/belege` + `/admin/werkbank`-Rückgrat; `sections/admin/words/`) | existiert |
+| `/admin/eigenhand[?reiter=bestand\|streifen\|statistik\|drucken][&item=&wort=][&ansicht=liste\|galerie&filter=&status=&seite=]` | **Bögen** (früher „Eigenhand"), gehört wie die Startseite zu einer HAND. EINE Route mit vier Unteransichten (Plan V2); ohne `reiter` — und bei jedem unbekannten Wert — landet man auf `bestand`. `reiter` heißt „welcher Reiter dieser Seite"; `ansicht` gehört der Liste/Galerie-Umschaltung der Übersichten (V14, Entscheid Q1 c) und wird hier nie als Unteransicht gelesen. **bestand**: Hand-Auswahl, stehendes Setup der Hand (Feder · Tinte · Papier · Gerät), die Zähler (Streifen belegt/unterwegs/geplant, Fassungen, Bögen), die Warteschlange, welche Zeichen und Übergänge belegt sind — gemessen an dem, was der Streifenplan hergibt, Groß-/Kleinbuchstaben, Ligaturen, Ziffern und Sonderzeichen getrennt — und die Quoten. **streifen**: seit 2026-09-20 zuerst die **Nachfahr-Liste** (eine Zeile je Wortkasten, von dort der Streifen-Editor; Glossar), mit `ansicht=galerie` die GESCHRIEBENEN Streifen, jede gespeicherte Fassung auf Klick, samt Ausschnitt je Wort — admin-gesichert, `private, no-store`, nie im Repository; der Filter steht in `item` (`a`, `a@medial`, `a>b`) und `wort` und wird deshalb von einer Zeichen-Zelle der Bestand-Ansicht als LINK gesetzt (samt `ansicht=galerie`), nicht mehr durch einen Sprung innerhalb der Seite. **statistik**: was die Tinte sagt — die Feder-Halbbreite der Hand (aus demselben Bestand-Abruf; `core.eigenhand.befund.hand_nib` über die angenommenen, gemessenen Fassungen der Kartei; eine fehlende Messung wird nie Null) und die Tintentreue-Verteilung (die Ampel je Kasten, über die ganze Hand GEZÄHLT; Glossar und §7), daneben beschriftete Leerflächen für Belegverlauf und Ausschnitt-Stapel. **drucken**: der Bogendruck (Stapel erzeugen, PDF öffnen). Der Bestand wird EINMAL für alle vier gelesen, die zuletzt gedruckten Bogen-Ids liegen in der Schale. Die HAND dagegen liegt im äußeren `AdminProvider` (`shell/handScope.ts`): unter „Vorlage" immer von deren Stil, auf Wörter und Bögen die dort gewählte (→ Hand-Stil-Kopplung, V19). Die Scans bleiben lokal; hochgeladen wird hier nichts (`sections/admin/eigenhand/`, [`../proposals/eigenhand-erfassung.md`](../proposals/eigenhand-erfassung.md) §7.1–§7.2) | existiert |
 | `/admin/sources` | Source-Verwaltung | post-MVP |
 | `/admin/jobs` | HTR-Job-Monitor (Quote-Übersicht) | post-MVP |
 
@@ -182,10 +183,9 @@ Werkbank vollzogen. Jede Ansicht folgt demselben Muster **Übersicht ⇄
 Detail**; das Subjekt steht in der Query (`sections/admin/shell/focus.ts`),
 damit jeder Quer-Absprung ein normaler Link ist, der Zurück-Knopf die
 Inspektionsgeschichte läuft und ein Reload dort landet, wo gearbeitet
-wurde. Header (vier Bereiche + Auftragskorb) samt Scope-Leiste und die
-geteilte Datenschicht (`shell/WorkbenchData.tsx`) liegen ÜBER dem Outlet,
-also kostet der Weg Buchstabe → Übergang → Wort keinen neuen Ladevorgang.
-Die alten Pfade (`/admin/chart` · `/vergleich` · `/paare` · `/belege` ·
+wurde. Header, Scope-Leiste und die geteilte Datenschicht
+(`shell/WorkbenchData.tsx`) liegen ÜBER dem Outlet, also kostet der Weg
+Buchstabe → Übergang → Wort keinen neuen Ladevorgang. Die alten Pfade (`/admin/chart` · `/vergleich` · `/paare` · `/belege` ·
 `/werkbank` · `/edit/:glyphKey`) bleiben als Redirects bestehen, damit
 Lesezeichen und Notizen weiter tragen; `/edit/:glyphKey` nimmt dabei seinen
 Buchstaben als `?g=` mit (seit 2026-09-24, vorher landete er auf der
@@ -337,9 +337,10 @@ indexiert. Regel seitdem (`app/src/locales/de/seo.ts`, gepinnt von
   `sections/admin/shell/adminTitle.ts`, Muster **`<Subjekt> · Werkbank`**:
   „Buchstabe n · Werkbank", „Übergang e → n · Werkbank", „Wort lesen ·
   Werkbank"; Übersichten tragen ihren Bereichsnamen („Buchstaben ·
-  Werkbank"), die Eigenhand dazu ihre Unteransicht („Eigenhand · Bestand ·
-  Werkbank"), der Vorlagen-Einstieg `/admin` bloß
-  „Werkbank". Das Subjekt ist dasselbe, das die H1 der Ansicht nennt — die
+  Werkbank", „Tafelwörter · Werkbank"), die Bögen dazu ihre Unteransicht
+  („Bögen · Bestand · Werkbank"), die Startseite `/admin` „Wörter ·
+  Werkbank" und die Vorlagen-Auswahl `/admin/vorlage` „Vorlage ·
+  Werkbank". Das Subjekt ist dasselbe, das die H1 der Ansicht nennt — die
   Funktion liest es mit denselben Lesern aus der URL wie `focus.ts`.
   Bewusst NICHT `usePageMeta`: der Hook schreibt zusätzlich Canonical,
   `og:*` und `twitter:*`, die eine hinter Cloudflare Access liegende und
@@ -1623,15 +1624,33 @@ typisiertem `ApiError`, Wire-Typen handsynchron zu `api/schemas.py`) · `domain/
   Spaltenbreite kommt aus `useColumnWidth`, das den CONTAINER misst
   (ResizeObserver) und nicht das Fenster — die Fensterbreite kennt die
   Ränder des Dialogs nicht und ließ das Modal bei 390 px quer scrollen.
-- `sections/admin/shell/` — die Werkbank-Hülle, die alle drei Ansichten
-  teilen: `AdminHeader` (vier Bereiche — die drei Ansichten und Eigenhand —
-  und der Korb-Einstieg; Vorlage, Hand und die offene Korb-Zahl stehen
-  darunter in der `ScopeBar`),
-  `StartView` (`/admin`, die Vorlagen-Auswahl), `LetterPicker`
+- `sections/admin/own-words/` — die Seite „Wörter" (`/admin`): alle selbst
+  geschriebenen Wörter einer Hand als Bilder, in Schreibreihenfolge je
+  Bogen oder mit allen Kopien eines Wortes beieinander, darunter je ein
+  Zeichen für Weg und Buchstaben (fehlt noch · Vorschlag der
+  Maschine · von Hand). `ownWords.ts` (rein) macht aus Bestand und
+  Pfad-Kästen die Liste, ihre Filter und die zwei Gruppierungen,
+  `useFassungMedia` lädt Bild und Weg erst, wenn eine Kachel in Sicht
+  kommt, und je Streifen einmal. `OwnWordDialog` zeigt ein Wort groß
+  (Tinte, Weg oder Reihenfolge), nennt die anderen Kopien und reicht in
+  den Streifen-Editor und den Korb weiter. `OwnWordGrid` ist die Bilderwand
+  als eigenes `memo`: Öffnen und Blättern stehen in der Adresse und dürfen
+  nicht Hunderte Kacheln neu zeichnen. Nennt ein Link eine Hand (`h=`),
+  stellt die Seite erst auf sie um, denn jede Hand hat einen Streifen dieser
+  Nummer. Wörter, deren Blindtest noch
+  aussteht, stehen ohne Weg und alle gleich da (`eigenhand/heldStrips.ts`).
+- `sections/admin/shell/` — die Werkbank-Hülle, die alle Seiten
+  teilen: `AdminHeader` (die drei Einträge Wörter · Bögen · Vorlage und der
+  Korb-Einstieg; welcher Eintrag gilt, entscheidet allein `adminArea.ts`;
+  Vorlage, Hand und die offene Korb-Zahl stehen darunter in der
+  `ScopeBar`), `HandScope` (die Hand-Auswahl von „Wörter" und „Bögen"),
+  `StartView` (`/admin/vorlage`, die Vorlagen-Auswahl; ihre Zeile mit den
+  drei Ansichten setzt `layouts/admin/VorlageLayout.tsx`), `LetterPicker`
   (Buchstaben-Grid aus `domain/glyphs.ts` — als Popover statt als
   Dauer-Sidebar), `WorkbenchData` (die EINE geteilte Datenschicht:
   Vorkommen je Quelle + die admin-gesicherten Statistik-Schichten je Hand,
-  über dem Outlet montiert), `KorbContext` (⚑ von überall, Korb als
+  über dem Outlet montiert, geladen beim ersten Besuch unter „Vorlage"),
+  `KorbContext` (⚑ von überall, Korb als
   Drawer) + `KorbPanel`/`MarkDialog`, `LensStats` (H1/H2-Blöcke),
   `AggregateSketch` (die aus `LensStats` herausgelöste
   H1-Aggregat-Zeichnung hinter einem `height`-Prop — die Miniatur im Raster
@@ -1716,7 +1735,7 @@ typisiertem `ApiError`, Wire-Typen handsynchron zu `api/schemas.py`) · `domain/
   einem fokussierten Übergang steht dieselbe Matrix `embedded`: eigener
   Anker, komponierte Zellen, nichts davon in der URL — sie ist ein
   Unterblock des Details und nicht die Fläche, die die URL beschreibt.
-- `sections/admin/words/` — `WordView` (`/admin/woerter`): Freitext-Wort,
+- `sections/admin/words/` — `WordView` (`/admin/woerter`, „Tafelwörter"): Freitext-Wort,
   „woraus es besteht", die Bahnen je Specimen über `WordSpineCard`. Die
   Übersicht liegt in `words/WordOverview`, das die sechs URL-Achsen und den
   Wortproben-Abruf hält und darunter entweder die **Arbeitsliste**

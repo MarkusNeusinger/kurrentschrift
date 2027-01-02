@@ -1,6 +1,6 @@
 # Admin-Redesign auf der grünen Wiese 2026-09-17 — Optionen, Szenarien, Rückfragen
 
-> **Status (2027-01-01): teil-umgesetzt.** **Die Phasen 0 und 1 sind im Code ausgeliefert**
+> **Status (2027-01-02): teil-umgesetzt.** **Die Phasen 0 und 1 sind im Code ausgeliefert**
 > — die neun PRs aus §15.2 und die acht aus §15.4 (#621, #622, #626, #625, #624, #627,
 > #629, #631) plus der Nachzug #628, behoben mit #633; die drei Autor-Entscheide vom
 > 2026-09-19 (§4.6) sind mit #623 gebucht. Offen aus Phase 0 ist genau ein Schritt, der
@@ -24,8 +24,8 @@
 > geeicht ist sie nicht**, ihre acht Schwellen bleiben „vorläufig". **Phase 5 wartet auf den
 > Autor:** FM1, FM2, FM4, FM5, FM6 aus [`freigabe-maschine.md`](freigabe-maschine.md) §10 (FM3 ist
 > entschieden), der Lese-Sweep über die Admin-API vor M1 (dort §12, mit Rückfrage) und V1 (§15.3).
-> Die Phasen 3 und 4 sind unberührt bis auf zwei der vier Größen der Stufe 1, beide in der
-> Statistik-Ansicht der Eigenhand: die Feder-Halbbreite (#622) und die
+> **Statt der Phasen 3 und 4 gelten seit 2027-01-02 sechs Pakete rund um die geschriebenen
+> Wörter (§15.8);** aus Stufe 1 stehen die Feder-Halbbreite (#622) und die
 > Tintentreue-Verteilung (#661; §15.1, Zeile 3). Die offenen
 > Geschmacksfragen — jede mit der Empfehlung gebaut,
 > jede mit einem Wort kippbar — sammeln §15.5 (Phase 0/1) und §15.7 (Phase 2, dort auch die drei
@@ -2885,7 +2885,8 @@ berührt oder sichtbar Geschmackssache ist.
   die eine Bilderwand ERSETZT hat, wäre die einzige ohne geschriebene
   Vorgabe geblieben. Das Zurückkippen steht als Geschmacksfrage in §15.7.
 - **V15 Kopfleiste:** höchstens vier Bereichs-Links; Handy zweizeilig mit
-  Scroll-Snap; Bottom-Nav nur mit §7-Nachtrag im Design-System.
+  Scroll-Snap; Bottom-Nav nur mit §7-Nachtrag im Design-System. Seit
+  2027-01-02 sind es drei: Wörter · Bögen · Vorlage (§15.8).
 - **V16 Migrationen** je Phase gebündelt (ein Schema-PR, Snapshot davor,
   `/verify-migrations`), nie einzeln je Fläche.
 - **V17 Verifikation** neuer Schreibflüsse gegen den lokalen Wegwerf-Stack
@@ -2899,7 +2900,11 @@ berührt oder sichtbar Geschmackssache ist.
   Vorlagen-Stils; bei Stilwechsel die zuletzt gewählte Hand dieses Stils
   oder leer. **Ergänzt 2026-09-23 vom Autor (§15.5 Nr. 13):** zwischen
   beiden steht die EINZIGE Hand des Stils — hat er genau eine, ist sie
-  auch ohne Wahl aktiv; die erste von mehreren wird es nie.
+  auch ohne Wahl aktiv; die erste von mehreren wird es nie. **Eingegrenzt
+  2027-01-02 (§15.8):** Die Kopplung gilt unter „Vorlage". „Wörter" und
+  „Bögen" zeigen keine Zahl einer Vorlage und behalten die gewählte Hand
+  jedes Stils — gekoppelt stünde die Startseite leer, sobald in diesem
+  Browser zuletzt eine andere Schrift offen war.
 - **V20 Schreibweg der Bahn:** `PATCH …/pfade/{box}` mit Content-ETag
   (sha256 über `pfade`) und `If-Match`, 412 bei Konflikt — `eigenhand_strips`
   hat kein `updated_at`; der Vollersatz bleibt dem Tool; Tool-Push über
@@ -3984,3 +3989,49 @@ folgenlos war; sie ist entschieden:
     `pfad --messen --apply` läuft. Die Herkunfts-Bedingung findet eine
     Zeichnung an `verfahren: "authored"` (die Nachmessung schreibt dazu
     `meta.measurement.measured_by: "messen"`).
+
+### 15.8 Die Wörter zuerst — sechs Pakete statt der Phasen 3 und 4 (Autor-Entscheid 2027-01-02)
+
+Der Autor will nach dem Einlesen auf einen Blick sehen, was nur ein Wort
+ist, was einen Vorschlag der Maschine hat und was er selbst geprüft hat,
+und die Wörter dann bequem durcharbeiten: Weg, Tintenrand, Buchstaben.
+Darum ersetzen sechs Pakete die Phasen 3 und 4; die offenen
+Freigabe-Fragen (FM1, FM2, FM4–FM6) warten so lange.
+
+| Paket | Inhalt |
+|---|---|
+| **1 Wörter sehen** | die Startseite „Wörter", die drei Einträge, kein Seitwärts-Scrollen am Handy; an den Daten ändert sich nichts |
+| 2 Ablage | Vorschlag und Korrektur stehen nebeneinander, nichts wird überschrieben |
+| 3 Weg prüfen | bestätigen oder ändern, mit „Weiter" zum nächsten Wort |
+| 4 Tintenrand | die Fläche der Tinte korrigieren |
+| 5 Buchstaben | trennen und prüfen |
+| 6 Aufräumen | Diagnose, Abzüge und Kopfleiste (die Linse an Buchstaben) verlassen den Admin, die Paar-Matrix wird eine Liste |
+
+**Was Paket 1 an den Vorgaben bewegt**, je mit Grund:
+
+- **V15:** drei Einträge statt vier. „Wörter" heißen jetzt die selbst
+  geschriebenen; die gedruckten der Vorlage heißen „Tafelwörter" und
+  behalten ihre Adresse `/admin/woerter`.
+- **V14:** Die Startseite ist eine Bilderwand und keine Liste. V14 galt den
+  Übersichten, in denen man nach einer Zahl sucht; hier ist das Bild die
+  Antwort. Die Nachfahr-Liste bleibt, wie sie ist, unter „Bögen".
+- **V19:** gilt nur noch unter „Vorlage" (§12.4). Was ein geschriebenes Wort
+  auslöst, geht trotzdem an seine Schrift: Ein Auftrag landet im Korb der
+  Vorlage dieser Schrift, und „einrichten" an einem fehlenden Buchstaben
+  öffnet sie, auch wenn gerade eine andere offen ist (`vorlageOfStyle` in
+  `shell/handScope.ts`).
+- **Q8 (b):** Auf der Seite „Wörter" heißt die Linie „Weg", das Wort des
+  Autors. In den älteren Ansichten bleibt „Bahn" das eine Substantiv, bis
+  ihre Pakete kommen; `admin.vocabulary.test.ts` hält beide Räume
+  auseinander.
+- **Der Blindtest `sep24b`:** Die sieben Wörter seiner zweiten Stufe zeigt
+  der Admin überall ohne Weg und ohne Messwert und alle gleich
+  (`eigenhand/heldStrips.ts`). Welche davon zur Bestätigung zählen, steht
+  nirgends in der Oberfläche.
+
+**Bekannt und bewusst so bis Paket 2:** Ein von Hand gezeichneter Weg
+ersetzt beim Speichern den Vorschlag der Maschine. Die Seite sagt das neben
+dem Knopf, der den Editor öffnet, und der öffnet darum nur dieses eine Wort:
+„Speichern & weiter" liefe am Hinweis vorbei. Wer nur eine Buchstabengrenze
+verschiebt, speichert den Weg der Maschine unter seinem Namen mit; deshalb
+heißt es dort „von dir gespeichert" und nicht „gezeichnet".

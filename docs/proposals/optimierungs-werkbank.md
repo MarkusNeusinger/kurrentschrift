@@ -21,9 +21,12 @@
 > Das in §2/§6 angekündigte Aufgehen von `/admin/vergleich`, `/admin/paare`
 > und `/admin/belege` in der Werkbank ist mit dem Admin-Redesign
 > („aus einem Guss", 2026-08) vollzogen: der ganze Admin IST jetzt die
-> Werkbank — eine Vorlagen-Auswahl unter `/admin` und darunter die drei
+> Werkbank — eine Vorlagen-Auswahl und darunter die drei
 > Ansichten **Buchstaben · Übergänge · Wörter**, jede nach dem Muster
 > Übersicht ⇄ Detail, mit dem Auftragskorb im Header über allen dreien.
+> Seit 2027-01-02 liegt die Auswahl unter `/admin/vorlage`, und die dritte
+> Ansicht heißt **Tafelwörter**: „Wörter" sind die selbst geschriebenen auf
+> der Startseite `/admin` (`admin-redesign.md` §15.8).
 > Die alten Pfade bleiben als Redirects. Zwei Ergänzungen gegenüber dem
 > Zielbild unten: das Rückgrat/Linsen-Nebeneinander wurde zu drei
 > gleichberechtigten Ansichten mit Quer-Absprüngen (das Subjekt steht in der

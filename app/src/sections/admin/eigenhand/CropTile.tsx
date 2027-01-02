@@ -126,7 +126,13 @@ export function CropTile({
           not worked. */}
       {wantPfade && drawn.length === 0 && !pfade.loading && !pfade.error && (
         <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: paper.inkSoft }}>
-          {cut === null ? t.pfadNoBox : pfade.pfade === null ? t.pfadNoneShort : t.pfadNotInBox}
+          {pfade.held
+            ? t.testPendingHint
+            : cut === null
+              ? t.pfadNoBox
+              : pfade.pfade === null
+                ? t.pfadNoneShort
+                : t.pfadNotInBox}
         </Typography>
       )}
       {/* A tile in a gallery has no room for a fold-out, so the sentence stands

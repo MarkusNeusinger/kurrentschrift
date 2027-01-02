@@ -13,7 +13,9 @@ import {
   JoinsPage,
   LegacyEditRedirect,
   LettersPage,
+  OwnWordsPage,
   StartPage,
+  VorlageLayout,
   WordsPage,
 } from '@/routes/sections/adminPages';
 
@@ -51,20 +53,27 @@ export const adminRoutes: RouteObject[] = [
         ),
         errorElement: <AdminRouteError />,
         children: [
-          // The entry is the Vorlage picker, not a work surface: everything
-          // below belongs to exactly one source and its hand, so that choice
-          // comes first.
-          { index: true, element: <StartPage /> },
-          { path: 'buchstaben', element: <LettersPage /> },
-          { path: 'uebergaenge', element: <JoinsPage /> },
-          { path: 'woerter', element: <WordsPage /> },
-          // Hand-scoped, not Vorlage-scoped: the own-hand Bestand and Bogen printer.
+          // The entry is the author's own written words. Like the Bögen beside
+          // it, it belongs to a HAND and waits for no Vorlage.
+          { index: true, element: <OwnWordsPage /> },
           { path: 'eigenhand', element: <EigenhandPage /> },
+          // Everything that belongs to exactly one teaching chart, behind one
+          // pathless frame that holds the switch between its parts and waits
+          // for the chart to load.
+          {
+            element: <VorlageLayout />,
+            children: [
+              { path: 'vorlage', element: <StartPage /> },
+              { path: 'buchstaben', element: <LettersPage /> },
+              { path: 'uebergaenge', element: <JoinsPage /> },
+              { path: 'woerter', element: <WordsPage /> },
+            ],
+          },
           // Retired URLs → the view that absorbed each of them, so older
           // bookmarks, notes and work-item links keep working. The chart editor
           // and the Diagnose modal live inside the Buchstaben view now; the
-          // Belege list and the Werkbank spine became the Wörter view; the pair
-          // matrix became the Übergänge view.
+          // Belege list and the Werkbank spine became the Tafelwörter view; the
+          // pair matrix became the Übergänge view.
           { path: 'chart', element: <Navigate to={paths.admin.letters} replace /> },
           { path: 'vergleich', element: <Navigate to={paths.admin.letters} replace /> },
           { path: 'paare', element: <Navigate to={paths.admin.joins} replace /> },

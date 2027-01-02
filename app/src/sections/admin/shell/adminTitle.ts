@@ -38,13 +38,18 @@ export const joinSubject = (leftKey: string, rightKey: string): string =>
 
 // The subject line of one view: the detail heading when the URL carries a
 // subject, the overview title when it does not. `null` means there is no
-// subject at all (the Vorlage picker at /admin), which gets the bare area word.
+// subject at all (a retired address before its redirect lands), which gets the
+// bare area word.
 function subjectOf(pathname: string, search: string): string | null {
   const params = new URLSearchParams(search);
   // A trailing slash is not produced by any of our links, but a hand-typed URL
   // may carry one and must not fall through to the bare area word.
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
 
+  // A word opened on the start page stays out of the tab: the address names it
+  // by strip, Fassung and box, and which word that is only the loaded list says.
+  if (path === paths.admin.root) return de.admin.ownWords.title;
+  if (path === paths.admin.vorlage) return de.admin.shell.areaVorlage;
   if (path === paths.admin.letters) {
     const { glyphKey } = readLetterFocus(params);
     if (!glyphKey) return de.admin.letters.overviewTitle;

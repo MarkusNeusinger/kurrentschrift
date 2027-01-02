@@ -1401,6 +1401,11 @@ export interface EigenhandKastenzaehler {
 // disagree. `stale` says the entry was followed under a Fleckenmaske of a
 // different size than the Fassung carries today, and `offen` whether the box
 // is still Nachfahr-work (the rule lives in `api/routers/eigenhand.py`).
+//
+// `letter_spans_n` counts the stored letter boundaries, `letter_spans_authored_n`
+// those the author corrected by hand — counts of SPANS, not of letters.
+// Optional because app and API deploy separately: an API one release behind
+// answers without them, and the reader then says „none" rather than `NaN`.
 export interface EigenhandPfadBox {
   box_index: number;
   word: string;
@@ -1411,6 +1416,8 @@ export interface EigenhandPfadBox {
   verfahren: string | null;
   erzeugt_am: string | null;
   flecken_n: number | null;
+  letter_spans_n?: number;
+  letter_spans_authored_n?: number;
   stale: boolean;
   offen: boolean;
   tintentreue: EigenhandTintentreue;

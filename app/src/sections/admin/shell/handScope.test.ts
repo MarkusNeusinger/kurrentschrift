@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { handCandidates, handStyle, handsOfStyle, resolveHand, styleOfHand } from './handScope';
+import {
+  handCandidates,
+  handStyle,
+  handsOfStyle,
+  resolveHand,
+  resolveOwnHand,
+  styleOfHand,
+  vorlageOfStyle,
+} from './handScope';
 
 // The style list as `GET /eigenhand/hands` ships it (core/eigenhand/ids.py
 // STYLE_IDS) — read from the server on purpose, so this module never becomes a
@@ -42,16 +50,17 @@ describe('the candidate hands', () => {
       ],
       STYLES,
     );
+    // Only the first read says that a hand has written something.
     expect(candidates).toEqual([
-      { id: 'gastschreiber', style: 'kurrent' },
-      { id: 'mn-suetterlin', style: 'suetterlin' },
-      { id: 'neu-suetterlin', style: 'suetterlin' },
+      { id: 'gastschreiber', style: 'kurrent', written: false },
+      { id: 'mn-suetterlin', style: 'suetterlin', written: true },
+      { id: 'neu-suetterlin', style: 'suetterlin', written: false },
     ]);
   });
 
   it('keeps one entry per hand when both reads know it', () => {
     const candidates = handCandidates(['mn-suetterlin'], [{ hand: 'mn-suetterlin', style: 'suetterlin' }], STYLES);
-    expect(candidates).toEqual([{ id: 'mn-suetterlin', style: 'suetterlin' }]);
+    expect(candidates).toEqual([{ id: 'mn-suetterlin', style: 'suetterlin', written: true }]);
   });
 
   it('never offers a hand of another script', () => {
@@ -117,5 +126,72 @@ describe('the active hand (V19)', () => {
     expect(resolveHand('mn-suetterlin', 'offenbacher', candidates, { offenbacher: 'mn-suetterlin' })).toBeNull();
     expect(resolveHand('mn-suetterlin', null, candidates, {})).toBeNull();
     expect(resolveHand(null, 'suetterlin', [], {})).toBeNull();
+  });
+});
+
+describe('the Vorlage a hand\'s work belongs to', () => {
+  const kurrentA = { id: 'kurrent-a', style_id: 'kurrent' };
+  const kurrentB = { id: 'kurrent-b', style_id: 'kurrent' };
+  const suet = { id: 'suet-1922', style_id: 'suetterlin' };
+  const offered = [kurrentA, kurrentB, suet];
+
+  it('is the open one where it has the hand\'s script', () => {
+    expect(vorlageOfStyle('kurrent', kurrentB, offered)).toBe(kurrentB);
+  });
+
+  it('is the script\'s first one where another script is open', () => {
+    expect(vorlageOfStyle('suetterlin', kurrentB, offered)).toBe(suet);
+    expect(vorlageOfStyle('kurrent', suet, offered)).toBe(kurrentA);
+    expect(vorlageOfStyle('suetterlin', null, offered)).toBe(suet);
+  });
+
+  it('is none for a script without one, and while nothing is known', () => {
+    expect(vorlageOfStyle('offenbacher', suet, offered)).toBeNull();
+    expect(vorlageOfStyle('suetterlin', null, [])).toBeNull();
+    expect(vorlageOfStyle(null, suet, offered)).toBeNull();
+  });
+});
+
+describe('the hand of the pages about a hand', () => {
+  const one = handCandidates(['mn-suetterlin'], [], STYLES);
+  const two = handCandidates(['mn-suetterlin', 'mn-kurrent'], [], STYLES);
+
+  it('opens the only hand there is without waiting for a Vorlage', () => {
+    expect(resolveOwnHand(null, null, false, one, {})).toBe('mn-suetterlin');
+    // A Kurrent Vorlage left open must not empty the Sütterlin words.
+    expect(resolveOwnHand(null, null, true, one, {})).toBe('mn-suetterlin');
+  });
+
+  it('keeps a pick of any script, whatever Vorlage is open', () => {
+    expect(resolveOwnHand('mn-suetterlin', 'mn-kurrent', true, two, {})).toBe('mn-suetterlin');
+    // A hand the server no longer knows is no pick.
+    expect(resolveOwnHand('geloescht-suetterlin', 'mn-kurrent', true, two, {})).toBe('mn-kurrent');
+  });
+
+  it('takes the one hand that has written, whatever Vorlage is open', () => {
+    // The hands as they stand today: one with sheets, two that are setups only.
+    const setups = [
+      { hand: 'mn-kurrent', style: 'kurrent' },
+      { hand: 'mn-offenbacher', style: 'offenbacher' },
+      { hand: 'mn-suetterlin', style: 'suetterlin' },
+    ];
+    const today = handCandidates(['mn-suetterlin'], setups, STYLES);
+    expect(resolveOwnHand(null, null, false, today, {})).toBe('mn-suetterlin');
+    expect(resolveOwnHand(null, 'mn-kurrent', true, today, {})).toBe('mn-suetterlin');
+    // A pick still wins: a hand without words can be looked at on purpose.
+    expect(resolveOwnHand('mn-kurrent', null, false, today, {})).toBe('mn-kurrent');
+  });
+
+  it('names nobody while the answer still hangs on the Vorlage', () => {
+    expect(resolveOwnHand(null, null, false, two, {})).toBeNull();
+    expect(resolveOwnHand(null, 'mn-kurrent', true, two, {})).toBe('mn-kurrent');
+    // What was last chosen answers without it.
+    expect(resolveOwnHand(null, null, false, two, { suetterlin: 'mn-suetterlin' })).toBe('mn-suetterlin');
+  });
+
+  it('falls back to what was last chosen, unless that is two different hands', () => {
+    expect(resolveOwnHand(null, null, true, two, { suetterlin: 'mn-suetterlin' })).toBe('mn-suetterlin');
+    expect(resolveOwnHand(null, null, true, two, { suetterlin: 'mn-suetterlin', kurrent: 'mn-kurrent' })).toBeNull();
+    expect(resolveOwnHand(null, null, true, [], { suetterlin: 'mn-suetterlin' })).toBeNull();
   });
 });

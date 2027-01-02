@@ -1,16 +1,16 @@
 // The Scope-Leiste: the line under the header that says what the page in front
 // of you is ABOUT — which Vorlage, which own hand — and nothing else.
 //
-// The workbench carries two scopes at once, and until now the header only named
+// The workbench carries two scopes at once, and the header used to name only
 // one of them. On /admin/eigenhand the Vorlagen-Chip and the Vorlagen-Korb kept
 // standing over a page that belongs to a HAND; on the three Vorlagen views the
-// hand was named nowhere at all. That is a labelling error, not a missing
+// hand was named nowhere at all. That was a labelling error, not a missing
 // feature — so the answer is a bar that shows both and highlights the one the
 // page is about (admin-redesign.md §3.1, §7.1–§7.2).
 //
 // It never SWITCHES. A bar that both states the scope and changes it is the
-// confusion it exists to end: the Vorlage is changed in the picker, the hand on
-// the Eigenhand page, and both fields are simply links there. The Vorlage field
+// confusion it exists to end: the Vorlage is changed in its picker, the hand on
+// the hand's own pages, and both fields are simply links there. The Vorlage field
 // is also the one the header's chip used to be — keeping both would say the
 // same thing twice and cost the phone header its second row (V15).
 //
@@ -29,6 +29,7 @@ import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useAdmin } from '@/context/adminState';
 import { de, fmt, styleLabel } from '@/locales/admin';
 import { paths } from '@/routes/paths';
+import { adminArea, isHandArea } from '@/sections/admin/shell/adminArea';
 import { eigenhandUrl } from '@/sections/admin/shell/focus';
 import { useSubjectNav } from '@/sections/admin/shell/subjectNav';
 import { focusRingSx } from '@/styles/focusRing';
@@ -84,6 +85,11 @@ function ScopeField({
         sx={{
           display: 'inline-flex',
           alignItems: 'baseline',
+          // Three type sizes on one baseline, and that line in the middle of
+          // the bar: `align-content` only moves a container that may wrap.
+          // Nothing here ever does, the field is as wide as its text.
+          flexWrap: 'wrap',
+          alignContent: 'center',
           gap: 0.75,
           // The 44px floor as real height (design-system.md §9.3) — the bar has
           // no room for an invisible overlay that would reach into the nav row
@@ -115,21 +121,25 @@ function ScopeField({
 }
 
 export function ScopeBar({ openCount }: { openCount: number | null }) {
-  const { source, handId, handsLoaded } = useAdmin();
+  const { source, loadError, handId, ownHandId, ownHandChoices, handsLoaded } = useAdmin();
   const { pathname } = useLocation();
   const t = de.admin.shell;
-  // Eigenhand is the one hand-scoped page; everything else in the workbench is
-  // about the Vorlage, including the picker itself.
-  const onHand = pathname.startsWith(paths.admin.eigenhand);
+  // The written words and the Bögen are about a hand; everything else in the
+  // workbench is about the Vorlage, including the picker itself.
+  const onHand = isHandArea(adminArea(pathname));
+  // Two hands can be meant here, and each page shows its own: on the hand's
+  // pages the one whose writing is on screen, whatever Vorlage is open, and on
+  // the plate views the hand of that Vorlage's script (V19).
+  const shownHand = onHand ? ownHandId : handId;
 
   const barRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef<HTMLDivElement | null>(null);
   // On a phone both fields do not fit and the row scrolls. Left alone it starts
-  // at the Vorlage, so on `/admin/eigenhand` — the one page that IS about the
-  // hand — the highlighted field would sit off-screen and have to be looked
-  // for. Scroll the active one into view instead; the scroll is set on the row
-  // itself rather than through `scrollIntoView`, which would walk up and move
-  // the page under the sticky header too.
+  // at the Vorlage, so on the two pages that ARE about the hand the highlighted
+  // field would sit off-screen and have to be looked for. Scroll the active one
+  // into view instead; the scroll is set on the row itself rather than through
+  // `scrollIntoView`, which would walk up and move the page under the sticky
+  // header too.
   //
   // Only when the field is actually CLIPPED, and measured against the row's
   // content box: aligning the first child to the border box would scroll the
@@ -149,7 +159,7 @@ export function ScopeBar({ openCount }: { openCount: number | null }) {
     const right = left + fieldBox.width + 2 * pad;
     if (left < bar.scrollLeft) bar.scrollLeft = left;
     else if (right > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = right - bar.clientWidth;
-  }, [onHand, handId, handsLoaded, openCount, source?.id]);
+  }, [onHand, shownHand, handsLoaded, openCount, source?.id]);
 
   return (
     <Box
@@ -182,13 +192,15 @@ export function ScopeBar({ openCount }: { openCount: number | null }) {
       }}
     >
       <ScopeField
-        to={paths.admin.root}
+        to={paths.admin.vorlage}
         active={!onHand}
         fieldRef={onHand ? undefined : activeRef}
         label={t.scopeSource}
         // Style label AND source id: one script can be taught by several
-        // charts, so the style alone does not say which one is loaded.
-        value={source ? `${styleLabel(source.style_id)} · ${source.id}` : t.noSource}
+        // charts, so the style alone does not say which one is loaded. The bar
+        // stands while the chart is still on its way, so „keine Vorlage" waits
+        // for the answer like the em-dash below does.
+        value={source ? `${styleLabel(source.style_id)} · ${source.id}` : loadError ? t.noSource : ''}
         trailing={
           // The Korb counts the VORLAGE's tasks, and until now it said so
           // nowhere — not even in the hover (V25: no decision-carrying state in
@@ -223,7 +235,10 @@ export function ScopeBar({ openCount }: { openCount: number | null }) {
         // about data the bar never read, exactly the label error it exists to
         // end. Unknown shows nothing, the way the Korb badge shows no count
         // while its own read is out.
-        value={handsLoaded ? (handId ?? t.scopeHandNone) : ''}
+        //
+        // The hand's pages have a third case: several hands and none picked
+        // yet. That is not „none" either, and the page itself asks for it.
+        value={!handsLoaded ? '' : (shownHand ?? (onHand && ownHandChoices.length > 0 ? '' : t.scopeHandNone))}
         gloss={handsLoaded ? t.roleEigenhandGloss : undefined}
       />
 
@@ -254,7 +269,20 @@ function ShortcutSwitch() {
   const t = de.admin.shell;
   const hintId = useId();
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', flex: '0 0 auto', scrollSnapAlign: 'end', pl: 1 }}>
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        flex: '0 0 auto',
+        scrollSnapAlign: 'end',
+        pl: 1,
+        // Holds the visually hidden hint below. Without a positioned box in
+        // here its containing block was the sticky header, so the bar's own
+        // scroll container did not clip it — and the hint, hidden but at its
+        // place 514 px to the right, let a 390 px page scroll sideways.
+        position: 'relative',
+      }}
+    >
       <FormControlLabel
         // The label sits BEFORE the switch so the row reads „Kurztasten [—o] an"
         // left to right, the way the two scope fields read.

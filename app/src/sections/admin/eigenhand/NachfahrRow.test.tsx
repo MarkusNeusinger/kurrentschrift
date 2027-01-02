@@ -23,6 +23,7 @@ import type { Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { AdminCtx, type AdminState } from '@/context/adminState';
 import type { EigenhandTintentreue } from '@/lib/api';
 
 import { NachfahrRow } from './NachfahrRow';
@@ -84,7 +85,11 @@ function render(one: StripBoxRow, expanded = false, onMark = () => {}): void {
   act(() => {
     root.render(
       <MemoryRouter>
-        <NachfahrRow row={one} hand="mn-suetterlin" expanded={expanded} onToggle={() => {}} onMark={onMark} />
+        <AdminCtx.Provider
+          value={{ sourceId: 'suetterlin-1922', ownVorlage: { id: 'suetterlin-1922' } } as unknown as AdminState}
+        >
+          <NachfahrRow row={one} hand="mn-suetterlin" expanded={expanded} onToggle={() => {}} onMark={onMark} />
+        </AdminCtx.Provider>
       </MemoryRouter>,
     );
   });
@@ -131,7 +136,9 @@ it('sends an unauthored skip to the letter view for the keys it named', () => {
   render(row({ skipGrund: 'unauthored', skipDetail: 'sz ch', missingKeys: ['sz', 'ch'], severity: 'grau' }));
   const links = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
   expect(links).toEqual(['/admin/buchstaben?g=sz&h=mn-suetterlin', '/admin/buchstaben?g=ch&h=mn-suetterlin']);
-  expect(container.textContent).toContain('Tafel fehlt: sz ch');
+  // In the letters themselves, not in their keys.
+  expect(container.textContent).toContain('Tafel fehlt: ß ch');
+  expect(container.textContent).toContain('ß einrichten');
   // …and offers no flag beside it: a Ground-Truth gap is „kein Korb-Eintrag"
   // (V9), so the plate is the step INSTEAD of the basket, not next to it.
   expect(container.textContent).not.toContain('⚑');

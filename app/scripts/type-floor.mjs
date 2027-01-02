@@ -54,6 +54,8 @@ const DEFAULT_ROUTES = [
 // or keep it is the author's and still open.
 const ADMIN_ROUTES = [
   '/admin',
+  '/admin?gruppe=wort',
+  '/admin/vorlage',
   '/admin/buchstaben',
   '/admin/buchstaben?ansicht=galerie',
   '/admin/buchstaben?g=a',
@@ -65,9 +67,8 @@ const ADMIN_ROUTES = [
   '/admin/eigenhand?reiter=streifen',
   // WITH a filter: the strips surface only draws its Kachel-Galerie once
   // something selects, and the unfiltered route above shows whole-strip tiles.
-  // Same named limitation as in `touch-targets.mjs`: a fresh Chrome profile has
-  // no HAND chosen, so these two rows measure the page's chrome and not its
-  // tiles. `/verify-frontend` walks the tiles on a persistent profile.
+  // As in `touch-targets.mjs`: seed exactly one hand, or a fresh Chrome profile
+  // has none chosen and these rows measure the page's chrome, not its tiles.
   '/admin/eigenhand?reiter=streifen&wort=e',
 ];
 

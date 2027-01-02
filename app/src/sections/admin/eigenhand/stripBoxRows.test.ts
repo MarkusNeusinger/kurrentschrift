@@ -197,6 +197,20 @@ describe('the three selecting axes', () => {
     expect(words('ohne-bahn')).toEqual(['sechs']);
   });
 
+  it('files a word in an open test under „Alle" and nowhere else', () => {
+    const held = buildStripBoxRows({
+      hand: 'mn-suetterlin',
+      fassungen: [fassung('S0182', [box(0)]), fassung('S0041', [box(0)])],
+      korbByBox: null,
+    });
+    const strips = (status: (typeof BOX_STATUSES)[number]) =>
+      held.filter((row) => matchesStripBoxFilters(row, [], status, '')).map((row) => row.strip);
+    expect(strips('alle')).toEqual(['S0182', 'S0041']);
+    for (const status of ['noetig', 'ohne-bahn'] as const) expect(strips(status)).toEqual(['S0041']);
+    expect(strips('erledigt')).toEqual([]);
+    expect(stripBoxTally(held)).toMatchObject({ kaesten: 2, offen: 1 });
+  });
+
   it('ANDs the chips and counts each of them on its own', () => {
     expect(rows.filter((row) => matchesBoxFilter(row, 'maske-geaendert')).map((r) => r.word)).toEqual(['lesen']);
     expect(rows.filter((row) => matchesBoxFilter(row, 'tafel-fehlt')).map((r) => r.word)).toEqual(['sechs']);

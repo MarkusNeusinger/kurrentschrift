@@ -67,10 +67,11 @@ const ANALYTICS_REQUESTS = ['*/js/script.js*', '*/pa/event*'];
  *  of reach (QuizView.tsx). Its title still proves that its chunk ran. */
 const H1_NEEDS_API = new Set(['/quiz']);
 
-/** The workbench as far as it goes without data: header, providers and the boot
- *  error screen. It has no prerender, so its title stands here (adminTitle.ts).
- *  Only with `--no-api`; on the live site Cloudflare Access answers first. */
-const ADMIN_PAGE = { route: '/admin', title: 'Werkbank', h1: null };
+/** The workbench as far as it goes without data: header, providers and the start
+ *  page with its heading. It has no prerender, so its title and h1 stand here
+ *  (adminTitle.ts). Only with `--no-api`; on the live site Cloudflare Access
+ *  answers first. */
+const ADMIN_PAGE = { route: '/admin', title: 'Wörter · Werkbank', h1: 'Wörter' };
 
 // ── what to expect ──────────────────────────────────────────────────────────
 

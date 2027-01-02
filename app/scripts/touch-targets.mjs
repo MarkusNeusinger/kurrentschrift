@@ -168,6 +168,8 @@ const DEFAULT_ROUTES = [
 // cards. The detail states are reached by `?g=`/`?l=`/`?r=`/`?w=`.
 const ADMIN_ROUTES = [
   '/admin',
+  '/admin?gruppe=wort',
+  '/admin/vorlage',
   '/admin/buchstaben',
   '/admin/buchstaben?ansicht=galerie',
   '/admin/buchstaben?g=a',
@@ -181,14 +183,11 @@ const ADMIN_ROUTES = [
   // Roving-Liste of that page — once something selects, and the unfiltered
   // route above shows the whole-strip tiles instead.
   //
-  // Named limitation, measured 2026-09-19: the Eigenhand page needs a HAND, and
-  // a hand is a deliberate pick kept in `localStorage`. These scripts launch
-  // Chrome on a fresh profile every run, so neither Eigenhand route ever
-  // reaches its tiles here — the two rows above measure the page's chrome (the
-  // tabs, the filter field, the hand picker) and nothing below it. The tiles
-  // and the gallery are walked by hand in `/verify-frontend`, which drives a
-  // persistent profile. Left in the list because the chrome is worth measuring
-  // and because a route that silently vanished would be worse.
+  // The words on the start page and these Eigenhand rows need a HAND. With one
+  // hand in the stack it is taken without a pick; with several, the pick lives
+  // in `localStorage`, and these scripts launch Chrome on a fresh profile every
+  // run — the rows then measure the pages' chrome (the tabs, the filter field,
+  // the hand picker) and nothing below it. So seed exactly one hand.
   '/admin/eigenhand?reiter=streifen&wort=e',
 ];
 

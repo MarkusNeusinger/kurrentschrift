@@ -635,11 +635,13 @@ default is the phone): that collision was width-bound and reached
 
 **Two things the scripts cannot reach, and you do by hand:**
 
-- **The Eigenhand tiles.** A hand is a deliberate pick kept in
-  `localStorage`, and both scripts launch Chrome on a fresh profile. The two
-  `/admin/eigenhand` rows therefore measure the page's chrome only. Drive
-  that surface with a **persistent** Playwright profile
-  (`chromium.launchPersistentContext`), pick the hand once, and walk it.
+- **A second own hand.** Both scripts launch Chrome on a fresh profile. The
+  pages about a hand (`/admin`, `/admin/eigenhand`) open the ONLY hand
+  there is without a pick, so on a stack seeded with **exactly one** own
+  hand the sweep reaches their tiles; with two or more it measures the
+  page's chrome only, because a hand is then a deliberate pick kept in
+  `localStorage`. To walk that state, use a **persistent** Playwright
+  profile (`chromium.launchPersistentContext`) and pick the hand once.
 - **The keyboard.** No script replaces a Tab walk with real key events
   (see the `:focus-visible` gotcha above). Per list: Tab in, ↑/↓, ←/→,
   `Home`/`End`, Tab out, reading `document.activeElement` and its computed
