@@ -18,7 +18,8 @@
   the Tintentreue does not see it at all.
 - **`--split confirm-a` for the trace bench and its picture page.** `--split
   confirm` opens both confirmation sets at once, so there was no way to measure
-  on set A without breaking the seal on set B. It now says so when it runs.
+  on set A without breaking the seal on set B. The bench now says so when it
+  runs.
 
 ### Changed
 

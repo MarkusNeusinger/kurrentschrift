@@ -10,6 +10,8 @@ Nothing here reads a fixture root.
 from __future__ import annotations
 
 import copy
+import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -189,7 +191,19 @@ def test_a_cheaper_path_round_the_other_side_is_refused(monkeypatch: pytest.Monk
     assert tip_rule._relay(path, zone, clear, ink, TipRuleWeights(), others)[0].kind == "curve"
 
 
-def test_ink_wider_than_the_pen_is_not_trusted_and_plain_ink_is() -> None:
+def test_ink_wider_than_the_pen_is_not_trusted() -> None:
+    line = np.array([[10.0, 45.0], [80.0, 45.0]])
+    plain, thick = drawn(line), drawn(np.array([[40.0, 45.0], [50.0, 45.0]]), half_px=1.6 * PEN_HALF_PX)
+    ink = Ink(plain["mask"] | thick["mask"], np.minimum(plain["crop"], thick["crop"]), plain["skel"])
+    path = resample_by_step(line, 0.25)
+    # No branch radius and no turn: what is left is the width of the ink alone.
+    flag = untrusted(path, ink, 0.0, TipRuleWeights().wide_ink)
+    assert flag[np.abs(path[:, 0] - 45.0) < 4.0].all()
+    assert not flag[np.abs(path[:, 0] - 45.0) > 12.0].any()
+    assert not untrusted(path, ink, 0.0, 1e9).any()
+
+
+def test_ink_at_a_fused_tip_is_not_trusted_and_plain_ink_is() -> None:
     fused = drawn(TRUE_TIP)
     ink = Ink(fused["mask"], fused["crop"], fused["skel"])
     w = TipRuleWeights()
@@ -249,10 +263,41 @@ def test_a_candidate_row_is_relaid_in_its_own_frame_and_the_input_is_untouched()
     assert not wire_violation(out["strokes"])
     x, y = np.array(out["strokes"][0]).T
     px = np.column_stack([x * 30.0 + 2.0, 76.0 - y * 30.0])
-    assert off_by(px, TIP)[0] < PEN_HALF_PX / 2
+    # Tight enough to notice a dropped `ty`, which is one pixel here.
+    assert off_by(px, TIP)[0] < 0.3
     spans = out["meta"]["letter_spans"][0]
     assert [s[0] for s in spans] == [0, 1]
     assert spans[0][1] == 0 and spans[1][1] == spans[0][2] + 1 and spans[1][2] == len(px) - 1
+
+
+def test_the_nested_candidate_shape_and_a_missing_meta_give_the_same_path() -> None:
+    row, case = _row_and_case()
+    flat = relay_row(row, case, TipRuleWeights())
+    nested = {key: value for key, value in row.items() if key not in ("registration_px", "xh_px")}
+    nested |= {"measurements": {"registration_px": row["registration_px"], "xh_px": row["xh_px"]}, "meta": None}
+    out = relay_row(nested, case, TipRuleWeights())
+    assert out["strokes"] == flat["strokes"]
+    assert out["meta"] == {"tip_rule": flat["meta"]["tip_rule"]}
+
+
+@pytest.mark.parametrize("ids", [["nowhere"], ["i", "nowhere"]])
+def test_an_id_that_matches_no_row_stops_the_run_before_it_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ids: list[str]
+) -> None:
+    row, case = _row_and_case()
+    base, out = tmp_path / "base.json", tmp_path / "out.json"
+    base.write_text(json.dumps({"label": "tintenpfad", "frame": "word_registration", "rows": [row]}))
+    monkeypatch.setattr(tip_rule, "fixture_root_for", lambda *_, **__: tmp_path)
+    monkeypatch.setattr(tip_rule, "announce_roots", lambda *_: None)
+    monkeypatch.setattr(tip_rule, "iter_fixture_word_cases", lambda **kw: [case] if "i" in kw["only"] else [])
+    argv = ["tip_rule", "--candidate", str(base), "--candidate-out", str(out), "--ids", *ids]
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit, match="nowhere"):
+        tip_rule.main()
+    assert not out.exists()
+    monkeypatch.setattr("sys.argv", [*argv[: -len(ids)], "i"])
+    tip_rule.main()
+    assert [r["specimen_id"] for r in json.loads(out.read_text())["rows"]] == ["i"]
 
 
 def test_the_payload_names_the_rule_and_carries_only_the_cases_it_was_given() -> None:

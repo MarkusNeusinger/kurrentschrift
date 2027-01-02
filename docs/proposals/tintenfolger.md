@@ -369,7 +369,7 @@ referenziert publizierte Zahlen**.
 
 ### 2.4 Harness, Kandidaten-Kontrakt, Split (Stufe C)
 
-CLI `uv run python -m tools.tracebench.run [--split dev|confirm|all]
+CLI `uv run python -m tools.tracebench.run [--split dev|confirm-a|confirm|all]
 [--candidate chain|authored|traced|file] [--compare …]`. Ein Kandidat ist
 wörtlich eine `word_instances`-Zeile (Strokes + Registrierung + xh) —
 Bench-Input = Produkt-Speicherformat; File-Provider mit Pflicht-Literal
@@ -378,8 +378,9 @@ Bench-Input = Produkt-Speicherformat; File-Provider mit Pflicht-Literal
 Nachbildung), `authored` (Identitäts-GATE: dtw=0, alle Zähler matched,
 sonst ist das Lineal kaputt und keine Zahl wird gelesen), `traced`, `file`
 (Folger/InkSight). `TRACEBENCH_DEV_IDS` = die 10 oben, committete
-Konstante, append-never; `--split confirm` verweigert unter 5 Wörtern;
-Startup-Assertion: jede Dev-Id muss authored und nicht-frame-stale im
+Konstante, append-never; `--split confirm` verweigert unter 5 Wörtern und
+öffnet auch den versiegelten Satz B, `--split confirm-a` (seit 2027-01-02)
+misst Satz A allein (§2.5); Startup-Assertion: jede Dev-Id muss authored und nicht-frame-stale im
 Artefakt sein, sonst harter Fehler.
 
 **Kriterien (relativ, vorregistriert in messjournal §14 VOR der

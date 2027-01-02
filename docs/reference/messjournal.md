@@ -18962,7 +18962,11 @@ Vorregistrierung. Die fünf Wörter sind verbraucht, B ist versiegelt geblieben.
 Der Tintenpfad selbst und die Duell-Zahlen auf dev-19 bleiben, wie sie sind:
 Die Regel ist eine Stufe danach und kein neuer Stand der Route.
 
-**Welche Lineale sich nicht bewegt haben.** Kein Edit an `score.py`,
-`core/word_metric.py`, `core/continuity.py`, `tintenpfad.py` oder einer
-Fixture-Wurzel, nichts an Regel und Sensor seit dem Commit der Vorregistrierung.
-Keine Headline-Zeile.
+**Welche Lineale sich nicht bewegt haben.** In `tools/tracebench` kein Edit an
+`metric.py`, `summary.py`, `counters.py`, `frames.py`, `soll.py` und `k0eval.py`, an
+`run.py`, `sets.py` und `view.py` nur der Split `confirm-a` mit seinen Hinweisen;
+keiner an `core/`, `tintenpfad.py` oder einer Fixture-Wurzel. Regel und Sensor
+standen vom Commit der Vorregistrierung bis zur Messung still. Danach kamen nur
+Prüfungen der Eingabe dazu (verschachteltes Zeilenformat, unbekannte `--ids`, leere
+Auswahl); ein zweiter Lauf gibt dieselbe Arm-Datei, Byte für Byte. Keine
+Headline-Zeile.

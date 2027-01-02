@@ -608,7 +608,10 @@ def move_spans(spans: Sequence[Sequence[int]], origin: np.ndarray) -> list[list[
 
 def relay_row(row: dict[str, Any], case: WordCase, weights: TipRuleWeights) -> dict[str, Any]:
     """One candidate-file row with the rule applied; the input row is not changed."""
-    reg, xh = row["registration_px"], float(row["xh_px"])
+    # Both shapes the bench's file provider reads: nested under `measurements` or flat.
+    nested = row.get("measurements") or {}
+    reg = nested.get("registration_px", row.get("registration_px"))
+    xh = float(nested.get("xh_px", row.get("xh_px")))
     base = float(reg["baseline_row"]) + float(reg.get("ty", 0.0))
     px = [
         np.column_stack([s[:, 0] * xh + float(reg["tx"]), base - s[:, 1] * xh])
@@ -622,7 +625,7 @@ def relay_row(row: dict[str, Any], case: WordCase, weights: TipRuleWeights) -> d
         np.round(np.column_stack([(t[:, 0] - float(reg["tx"])) / xh, (base - t[:, 1]) / xh]), 4).tolist()
         for t in tagged
     ]
-    meta = out.setdefault("meta", {})
+    meta = out["meta"] = out.get("meta") or {}
     if meta.get("letter_spans"):
         meta["letter_spans"] = [move_spans(s, t[:, 2]) for s, t in zip(meta["letter_spans"], tagged, strict=True)]
     meta["tip_rule"] = counts
@@ -694,6 +697,10 @@ def main() -> None:
     payload = json.loads(args.candidate.read_text())
     cases = iter_fixture_word_cases(which=args.which, style=args.style, only=args.ids, fixtures_root=args.fixtures)
     out = tip_rule_payload(payload, cases, weights_from_overrides(args.weight), jobs=max(1, args.jobs))
+    named = {name for row in out["rows"] for name in (row["specimen_id"], row.get("word"))}
+    unmatched = [name for name in args.ids or [] if name not in named]
+    if unmatched or not out["rows"]:
+        raise SystemExit(f"no row matched{': ' + ', '.join(unmatched) if unmatched else ''} — nothing written")
     args.candidate_out.parent.mkdir(parents=True, exist_ok=True)
     args.candidate_out.write_text(json.dumps(out, ensure_ascii=False))
     for row in out["rows"]:

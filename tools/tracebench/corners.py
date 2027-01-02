@@ -179,6 +179,8 @@ def main() -> None:
     ids, warnings = select_split(reference, args.split, args.words)
     for line in warnings:
         print(line)
+    if not ids:
+        raise SystemExit(f"no words selected (split {args.split!r}, words {args.words!r})")
     out: dict[str, dict[str, dict[str, int]]] = {}
     for path in args.candidates:
         rows, unread = inventory(path, reference, ids)
