@@ -1389,8 +1389,16 @@ Warnung versehen. Begriff und Hausregel:
   Tinte, der Duktus ist; `--paper`, `--words-file`), `.kringelcat`
   (baut den eingefrorenen Kringel-Katalog aus EINER Wurzel; `.kringel`
   ist der Sensor, der ihn liest — Report-Spalte `kringel_lost`, §14
-  „Kringel-Landmarke `sep06`") und `.view`
-  (Duell-/Augenschein-Seite). `tools.pairlab.zweizuege` ist das
+  „Kringel-Landmarke `sep06`"), `.corners` (**verfehlte Ecke** — an
+  welchen Spitzen der Handspur eine Bahn vorbeigeht, nur auf
+  nachgefahrenen Wörtern) und `.view`
+  (Duell-/Augenschein-Seite). Bestätigung A misst `--split confirm-a`;
+  `--split confirm` öffnet die versiegelte Menge B mit.
+  `tools.pairlab.tip_rule` ist die **Spitzenregel** (§14 „Spitzenregel
+  `jan02`"): eine Stufe NACH dem Folger, liest eine Kandidaten-Datei und
+  schreibt eine neue, in der Spitzen und Kreuzungen neu gelegt sind
+  (`--candidate <basis> --candidate-out <arm> --expect-root <digest>`).
+  `tools.pairlab.zweizuege` ist das
   **Zwei-Züge-Modell** (§14 „Kette R3 `sep07`"): `--zwei-zuege`, Vorgabe
   AUS, korrigiert die fertige Bahn an verschmolzenen Schleifen und meldet
   je Schleife Korrektur oder Verweigerung. `tools.pairlab.counterfield` ist

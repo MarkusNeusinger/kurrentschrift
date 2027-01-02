@@ -258,6 +258,7 @@ die DB) — mit seiner Bedingung.
 | sep24 | Eigenhand/Tintenpfad | [Folger-Eingabe-Leiter](#folger-eingabe-leiter-sep24--die-eigene-hand-in-drei-sprossen-a1-und-a2-nicht-besser-a3-raus-am-platten-wächter) | Pre-Reg + gemessen (explorativ, n = 7) · **A1/A2 nicht besser, A3 raus** · Beschriftungszonen per Autor-Entscheid Vorgabe | A3 (Saat-Registrierung) hebt die Hand 7 von 7 (cov-Median 0,736 → 0,959) und reißt den dev-19-aiou 0,7929 → 0,7895; Vorregistrierung ohne Vor-Arm-Hash |
 | sep24 | Eigenhand/Tintenpfad | [Stufe 3 gezielt: R-gate + R-split `sep24b`](#stufe-3-gezielt-r-gate--r-split-sep24b--vorregistrierung-bevor-ein-arm-läuft) | Pre-Reg (Fassung 3a, maßgeblich `97962e6`) · (a) gemessen, nächste Zeile · (b) offen | C0 → R-k → R-ky, Stufe 3 nur auf Bogen-Eingabe; (a) die 7 Kästen, (b) 7 `practice`-Kästen der Ziehung vom 2026-09-21 (`mn-suetterlin-2026-09-21`) ab S0182 vom nächsten Bogen B0005 — nichts mehr zu ziehen; Bahn-Unstetigkeit + Kurzsehnen nur berichtend; Nachträge 2026-09-25: Referenz nach dem Merge, verlorener `sep24`-Scratch neu aufgebaut |
 | sep25 | Eigenhand/Tintenpfad | [Stufe 3 gezielt `sep24b`, Stufe (a)](#stufe-3-gezielt-sep24b-stufe-a--r-k-besteht-r-ky-schlägt-r-k-nicht-k-trägt-den-gewinn) | gemessen (explorativ, n = 7) · **R-k besteht, R-ky schlägt R-k nicht** · nominiert für (b): Plattenmaßstab + R-k | R-k gegen C0 7 von 7, cov-Median 0,736 → 0,960 (Median-Δ +0,2481); R-ky gegen R-k 2 von 7, Median-Δ 0; ungetort auf der Platte kostet k allein den aiou-Median nicht (0,7929), sy + Grundlinie schon (0,7895); G1/G2 halten, C0 = A2 und R-ky = A3 reproduziert |
+| jan02 | Tintenpfad | [Spitzenregel](#spitzenregel-jan02--vorregistrierung-bevor-sie-ein-fremdes-wort-sieht) | Pre-Reg · **nicht gelaufen** | Eine Stufe NACH dem Folger legt Spitzen und Kreuzungen neu; fünf Tore auf den fünf nachgefahrenen Wörtern aus Bestätigung A (`--split confirm-a`, B bleibt versiegelt) und den 44 Wörtern außerhalb von dev. Auf dev-19, vorbelastet: verfehlte Ecken 79 → 10 von 205, dtw-Median 0,038351 → 0,031295, 19 : 0 |
 
 ### Headline-Ledger (die Wordbench-Zahlen und ihre Wurzeln)
 
@@ -18698,3 +18699,156 @@ oder `tools/tracebench`. Keine Fixture-Wurzel geschrieben. Gegen die API nur
 GET, nichts nach `data/samples/own-hand` oder ins Archiv. Über die sieben
 vorbelasteten Kästen von `sep24` hinaus kein Kasten gefolgt, gewertet oder
 angesehen, keine Zugehörigkeit ausgegeben.
+
+### Spitzenregel `jan02` — Vorregistrierung, bevor sie ein fremdes Wort sieht
+
+**Anlass.** Der Tintenpfad fährt die Mittelachse der Tinte. Wo Auf- und
+Abstrich zusammenlaufen, ist sie nicht der Weg der Feder: An einer Spitze kehrt
+sie um, bevor die Feder umgekehrt ist, an einer Kreuzung zieht die
+Verdünnung beide Striche zueinander. Die Ampel sieht das nicht (19 von 19
+dev-Wörtern grün). Autor-Entscheid 2027-01-02 („Ja, beides"): Besteht die
+Regel ihren Test, ändert sie den Weg NACH dem Folger. Der Dekoder selbst
+bleibt, wie am 2026-09-24 entschieden, unberührt.
+
+**Der eine Knopf.** Basis ist die Kandidaten-Datei des Tintenpfads in
+Vorgabe-Einstellung über alle 63 Wörter. Der Arm ist dieselbe Datei durch
+`tools.pairlab.tip_rule`, ebenfalls in Vorgabe-Einstellung. Reihenfolge, Absetzer
+und Registrierung kommen aus der Basis. Neu ist die Linie an den Stellen, deren
+Mittelachse die Regel nicht traut, außerdem werden alle Strichenden und
+Haarnadeln auf die Federmitte gekürzt und jeder Strich neu abgetastet.
+
+**Eingefroren** mit dem Commit dieses Abschnitts, bis die Zahlen da sind: Code
+und Konstanten der Regel (`tip_rule.py`), des neuen Sensors (`corners.py`), dazu
+`run.py` und `sets.py`. Prüfbar ist das an den Prüfsummen: Die Basis-Datei hat
+sha256 `6448ea85f412…`, der Arm auf den 19 dev-Wörtern `219116641a83…`. Die
+Änderung an `sets.py` bewegt keine Zahl: eine neue Konstante für Satz A,
+`TRACEBENCH_DEV_IDS` unberührt.
+
+**Vorbelastung.** Regel UND Sensor sind am 2027-01-01 an den 19 dev-Wörtern und
+an sieben Kästen der eigenen Hand entstanden, samt ihren Schwellen, die Regel in
+etwa zwanzig Varianten. Alles, was dort herauskommt, ist darum eine Beobachtung
+und kein Beleg. Auf der Wurzel dieser Runde (`suetterlin-1922`, `exported_at`
+2027-01-01T22:04:03, Digest `292d8c224171`), BLAS gepinnt, Basis → Arm:
+
+| dev-19, vorbelastet | Basis | Arm |
+|---|---|---|
+| dtw-Median / p90 | 0,038351 / 0,048012 | 0,031295 / 0,042396 |
+| bessere : schlechtere Wörter | | 19 : 0 |
+| verfehlte Ecken (von 205), bei ¾ · 1 · 1¼ halber Feder | 109 · 79 · 51 | 29 · 10 · 2 |
+| getroffene Ecken (von 205) | 58 | 162 |
+| Ecken neben der Handspur / fremde Ecken | 15 / 3 (von 102) | 12 / 7 (von 202) |
+| `cross_missing` / `cross_spurious` | 13 / 3 | 3 / 1 |
+| `retrace_missing` / `retrace_spurious` | 0 / 4 | 0 / 3 |
+| `marks_missing` / `lift_delta_total` | 0 / 0 | 0 / 0 |
+| `retrace_arc_ratio`, Median | 1,038 | 0,946 |
+
+**Der neue Sensor** (`tools/tracebench/corners.py`). Eine Ecke ist eine Wende
+über 95° auf ±0,15 xh. Er zählt in beide Richtungen, und je Richtung zweierlei,
+denn eine Spitze zu erreichen und sie an die richtige Stelle zu setzen ist nicht
+dasselbe:
+
+- **verfehlt:** eine Ecke der Hand, an der die Bahn weiter als eine halbe Feder
+  vorbeigeht, die federbreite Linie den Umkehrpunkt also nicht mehr deckt. Jeder
+  Teil der Bahn zählt, auch wenn sie dort nicht umkehrt. Eine Regel, die
+  Spitzen nach außen schiebt, gewinnt hier von selbst, auch wenn sie zu weit
+  schiebt.
+- **getroffen:** eine Ecke der Hand mit einer Ecke der Bahn im Umkreis einer
+  halben Feder.
+- **neben der Handspur:** eine Ecke der Bahn, die weiter als eine halbe Feder von
+  der Spur der Hand liegt, also eine zu weit hinausgeschobene oder erfundene
+  Spitze.
+- **fremd:** eine Ecke der Bahn, zu der die Hand im Umkreis von 0,2 xh keine
+  Ecke hat.
+
+Die halbe Feder ist die Lesung der ganzen Pixel-Maske (auf dev 0,091 bis
+0,100 xh). Sie ist rund ein Fünftel breiter als die feinere Lesung, mit der die
+Regel rechnet, das Maß ist also eher milde; darum stehen ¾ und 1¼ daneben.
+`dtw_xh` bewegt sich an diesem Fehler mit, sagt aber nicht, wo er sitzt. `aiou`
+ist für die Regel kein unabhängiger Beleg, denn sie wählt ihre Linie nach der
+Deckung der Tinte.
+
+**Die Wörter.**
+
+- **Bestätigung A** (§2.5), die fünf, die dort bisher von Hand nachgefahren sind:
+  `ein` · `Einen` · `Kugel` · `scharfen` · `Säbel`. Das ist das erste Mal, dass
+  ein Wort aus A gegen seine Handspur gemessen wird, und fünf ist genau die
+  Untergrenze. Aufruf: `--split confirm-a`. Der Schalter ist neu, weil
+  `--split confirm` A und B zusammen geöffnet hätte. Zwei Folgen: Die Zahlen der
+  Basis sind nebenbei die erste Lesung des Tintenpfads außerhalb von dev und
+  werden ohne Tor berichtet. Und die fünf Wörter sind danach verbraucht: Eine
+  geänderte Regel braucht neu nachgefahrene Wörter aus A.
+- **Bestätigung B bleibt versiegelt.** Die Regel ändert einen VORSCHLAG, den
+  der Autor danach Wort für Wort prüft; das ist keine der großen Entscheidungen,
+  für die B aufgehoben ist.
+- **Alle 63 Wörter ohne Handspur** (das k0-Protokoll, wie in jeder Runde), hier
+  gelesen an den 44 Wörtern außerhalb von dev: 20 aus A, 24 aus B. B-Wörter gehen
+  nur als Zahl in die Summe ein. Kein B-Wort wird angesehen oder zerlegt, auch
+  nicht, wenn ein Tor reißt.
+
+**Gültigkeit, vor jedem Tor.** Der Lauf zählt nur, wenn beide Dateien alle fünf
+Wörter mit `ok` werten (`failed` 0, `skipped` 0, der Sensor meldet 5 von 5) und
+alle 63 Zeilen im Arm stehen. Absetzer und Marken fasst die Regel nicht an:
+Ändert sich in einem Wort `marks_missing` oder `lift_delta`, ist das ein
+Programmfehler. In beiden Fällen ist der Lauf ungültig, nicht bestanden, und wird
+erst nach einer Korrektur wiederholt, die keine Konstante der Regel berührt.
+
+**Die Tore.** Alle müssen halten, gelesen als Summe über die fünf Wörter, wo
+nichts anderes steht.
+
+- **(S) Spitzen erreicht:** Die verfehlten Ecken fallen mindestens auf die
+  Hälfte und steigen in keinem Wort; die getroffenen Ecken nehmen zu.
+- **(D) Abstand:** `dtw_xh` fällt in mindestens vier der fünf Wörter und in der
+  Summe, und kein Wort wird um mehr als 0,005 xh schlechter.
+- **(K) Struktur, mit Veto:** Die Summe aus `cross_missing`, `cross_spurious`,
+  `retrace_missing` und `retrace_spurious` steigt nicht, und keine der beiden
+  Hälften (Kreuzungen, Züge) steigt um mehr als eins. Stehen in einer Hälfte auf
+  beiden Seiten nur Nullen, gilt sie als nicht geprüft.
+- **(F) Spitzen nicht übertrieben:** Ecken neben der Handspur höchstens eine
+  mehr als die Basis, fremde Ecken höchstens drei mehr.
+- **(W) Die 44 Wörter:** Der Soll-Abstand (Kreuzungen und Züge gegen die
+  Komposition) steigt in der Summe nicht, und es werden nicht mehr Wörter
+  schlechter als besser. Gelesen aus `k0eval <basis> <arm> --json`, die Zeilen
+  außerhalb von `TRACEBENCH_DEV_IDS`, A und B zusätzlich getrennt; die Summe, die
+  `k0eval` selbst druckt, enthält dev und zählt hier nicht.
+
+**Wie streng das ist.** Auf allen 11 628 Fünfer-Auswahlen aus dev fallen (S), (D)
+und (K) nie, die beiden Hälften von (F) in 0 % und 2,5 %. Mit den zuerst
+erwogenen Grenzen (0 und 2) wären es je rund 12 % gewesen, also ein Fehlalarm in
+einem von vier bis acht Läufen für eine Regel, die genau so gut ist wie auf dev;
+darum sind sie vor der ersten Zahl weiter gesetzt. Umgekehrt ist (D) für eine
+Regel mit dem halben dev-Gewinn in einem von vier Läufen nicht erfüllt, und eine
+ganz ohne Wirkung besteht (D) allein in etwa einem von sechs.
+
+Nur berichtet: dtw-Median und p90, beide Chamfer-Richtungen
+(`chamfer_cand_ref` ist die Gegenprobe zu (S)), verfehlte Ecken bei ¾ und 1¼,
+`aiou`, Papier-Exkursion, Zahl der neu gelegten Stellen und `retrace_arc_ratio`.
+Dieser letzte Wächter (§2.4) entfernt sich schon auf dev etwas von 1. Er ist hier
+kein Tor, weil die Regel Spitzen verlängert und Haarnadel-Sporne kürzt, das
+Verhältnis der Zuglängen sich also auch dann bewegt, wenn beides richtig ist.
+
+**Was das Ergebnis heißt.**
+
+- **Alle Tore halten:** Die Regel hat auf der Platte bestanden. Sie wird nach
+  dem Folger der eigenen Hand eingeschaltet (eigener PR, der Autor merged). Die
+  Bahn vor der Regel bleibt daneben gespeichert, samt den Stellen, die die Regel
+  neu gelegt hat. Denn ein „stimmt so" des Autors wird zum Trainingsbeispiel, und
+  eine Angewohnheit der Regel, etwa eine runde Kuppe über verlaufener Tinte
+  leicht spitz zu legen, käme sonst ungesehen mit hinein. Darum wird je Bogen
+  berichtet, wie oft er neu gelegte Stellen ändert und wie oft andere.
+- **(K) reißt:** Veto, keine Übernahme, auch wenn (S) und (D) glänzen.
+- **(S) oder (D) reißt:** Der Gewinn von dev ist nicht bestätigt. Keine
+  Übernahme, Rettungswege in §7.9.
+- **Nur (F) oder (W) reißt:** keine Übernahme in dieser Fassung, aber ein
+  Zerlegungsfall (Asymmetrie-Regel `aug26`): welche Art Stelle trägt den Fehler,
+  gelesen an dev und den fünf offenen A-Wörtern.
+
+**Was der Test nicht kann.** Fünf Wörter können die Regel widerlegen, aber nur
+schwach bestätigen. Und die Platte ist nicht die eigene Hand: Von der sind erst
+drei Streifen eingelesen, und alle sieben Kästen darauf sind vorbelastet. Dort
+entscheidet **Stufe (b)**, die hier nur skizziert ist: an Wörtern, die der Autor
+ohne Vorschlag nachfährt, dieselben Fragen gegen seine Spur, und fällt die Regel
+dort durch, geht sie für diese Hand wieder aus. Vor ihrer ersten Zahl braucht sie
+eine eigene Vorregistrierung: welche Wörter (vor dem Blick auf den Vorschlag nach
+einer Regel gezogen, oder Streifen aus `holdout-follower`, „Trainingssatz
+`sep20`"), wie viele, mit welchen Schwellen, und einen Eckensensor, der Streifen
+liest und auf die Federbreite dieser Hand skaliert ist.

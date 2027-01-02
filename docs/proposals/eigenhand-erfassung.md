@@ -1646,6 +1646,17 @@ Saat-Registrierung (`core/eigenhand/follower_input.py`, Glossar
   Eintrag folgt `--no-mask-labels` Byte für Byte nach. Eine von Hand
   gezeichnete Bahn berührt keine Stufe.
 
+**Nach dem Folger darf eine Regel den Weg ändern, wenn sie ihren Test besteht**
+(**Autor-Entscheid vom 2027-01-02**, [`admin-redesign.md`](admin-redesign.md)
+§4.8). Der Satz darüber bleibt für den Dekoder wörtlich stehen: Er
+entscheidet Reihenfolge, Richtung und Absetzer, und daran ändert die Regel
+nichts. Neu erlaubt ist eine Stufe DANACH, die die Linie an Spitzen und
+Kreuzungen neu legt, weil die Mittelachse der Tinte dort nicht der Weg der
+Feder ist: die **Spitzenregel** (`tools/pairlab/tip_rule.py`, Glossar). Ihr Test
+und sein Ergebnis stehen im Messjournal §14, „Spitzenregel `jan02`". Die Bahn
+vor der Regel bleibt neben der neuen gespeichert, sobald die Regel auf Streifen
+läuft, und eine von Hand gezeichnete oder bestätigte Bahn fasst sie nie an.
+
 **Verworfen:** den Pfad serverseitig rechnen (das Abbild hat den Folger
 nicht, und `api`↛`tools` ist per Test festgehalten); ihn in
 `word_instances` schreiben (eingefrorener Referenzsatz, siehe oben); ihn in

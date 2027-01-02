@@ -6,7 +6,7 @@ the candidate is either a stored row, a recomputed chain fit, a fresh Tintenpfad
 decode or a file.
 
     uv run python -m tools.tracebench.run [--style suetterlin] [--set words]
-        [--split dev|confirm|all] [--words die,mit] [--candidate chain]
+        [--split dev|confirm-a|confirm|all] [--words die,mit] [--candidate chain]
         [--candidate-file follow.json] [--label follow-v1] [--jobs 4]
         [--json report.json] [--csv rows.csv] [--compare baseline.json]
         [--resample-step 0.02] [--mark-refit] [--expect-root <digest-prefix>]
@@ -19,15 +19,16 @@ re-export would otherwise leave no trace in a quoted number.
 
 Three rules the CLI enforces rather than trusts (messjournal.md §14):
 
-* **The dev split is frozen and append-never.** `TRACEBENCH_DEV_IDS` are the ten
-  words the author re-traced on 2026-08-13; every id must be present as an
+* **The dev split is frozen and append-never.** `TRACEBENCH_DEV_IDS` are the
+  nineteen occurrences of the §2.5 assignment; every id must be present as an
   `authored`, non-`frame_stale` row or the run dies naming it — a ruler that
   lost a word would report a better number for the rest.
 * **`--split confirm` is the held-out reserve**, i.e. every authored word that is
   NOT in the dev set, and it refuses to run under five words: a confirmation on
-  three words is theatre. `--split all` prints that a combined number is not a
-  held-out number; `--words` prints that a hand-picked selection is not
-  pre-registered.
+  three words is theatre. It opens BOTH confirmation sets and says so;
+  `--split confirm-a` opens set A alone and leaves set B sealed (§2.5).
+  `--split all` prints that a combined number is not a held-out number;
+  `--words` prints that a hand-picked selection is not pre-registered.
 * **`--candidate authored` is the identity gate.** A trace scored against itself
   must land on dtw = 0, chamfer = 0 and every counter matched. `identity gate:
   FAIL` exits non-zero, because from there on no candidate number means anything.
@@ -70,7 +71,7 @@ from tools.tracebench.reference import (
     ReferenceEntry,
     load_reference,
 )
-from tools.tracebench.sets import TRACEBENCH_DEV_IDS
+from tools.tracebench.sets import TRACEBENCH_CONFIRM_A_IDS, TRACEBENCH_DEV_IDS
 from tools.tracebench.soll import ductus_soll, soll_row_fields
 from tools.tracebench.summary import (
     compare,
@@ -85,7 +86,7 @@ from tools.wordbench.roots import add_expect_root_argument, announce_roots, chec
 
 
 STYLES = ("suetterlin", "kurrent", "offenbacher")
-# The set the frozen development split lives in. The ten dev words are Abb.-19
+# The set the frozen development split lives in. The nineteen dev words are Abb.-19
 # words; on any other set the split is undefined rather than empty, and saying
 # so beats silently scoring a different population.
 DEV_SET = "words"
@@ -109,7 +110,7 @@ def find_fixture_root(fixtures: Path, style: str, which: str) -> Path:
 
 
 def assert_dev_set_intact(reference: Reference) -> None:
-    """§14's startup assertion: the ruler must still have all ten dev words.
+    """§14's startup assertion: the ruler must still have all nineteen dev words.
 
     Hard failure, naming the ids and — where the artifact says so — the reason
     they dropped out. A missing dev word does not shrink the bench, it silently
@@ -138,13 +139,20 @@ def select_split(reference: Reference, split: str, words: str | None) -> tuple[l
     warnings: list[str] = []
     if split == "dev":
         ids = [i for i in authored if i in TRACEBENCH_DEV_IDS]
-    elif split == "confirm":
+    elif split in ("confirm", "confirm-a"):
         ids = [i for i in authored if i not in TRACEBENCH_DEV_IDS]
+        if split == "confirm-a":
+            ids = [i for i in ids if i in TRACEBENCH_CONFIRM_A_IDS]
         if len(ids) < MIN_CONFIRM_WORDS:
             raise SystemExit(
-                f"--split confirm has {len(ids)} authored words outside the development set "
+                f"--split {split} has {len(ids)} authored words outside the development set "
                 f"(minimum {MIN_CONFIRM_WORDS}) — a confirmation on {len(ids)} words is theatre, "
                 "trace more words in the word editor first"
+            )
+        if split == "confirm":
+            warnings.append(
+                "warning: --split confirm opens the SEALED confirmation set B along with set A (tintenfolger.md "
+                "§2.5) — a word once scored is spent; --split confirm-a opens set A alone"
             )
     else:
         ids = list(authored)
@@ -308,9 +316,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--split",
         default="dev",
-        choices=("dev", "confirm", "all"),
-        help="dev = the ten frozen development words; confirm = every OTHER authored word (the held-out "
-        "reserve, refused under five); all = both, which is not a held-out number",
+        choices=("dev", "confirm-a", "confirm", "all"),
+        help="dev = the nineteen frozen development words; confirm-a = the authored words of confirmation set A, "
+        "which leaves set B sealed; confirm = every OTHER authored word, A and B together (the held-out "
+        "reserve); both refused under five; all = everything, which is not a held-out number",
     )
     parser.add_argument("--words", help="comma-separated id/word filter applied on top of the split")
     parser.add_argument("--candidate", default="chain", choices=PROVIDER_NAMES)
@@ -407,7 +416,7 @@ def main() -> None:
     # empty but UNDEFINED, so the assertion is scoped rather than faked.
     if args.which == DEV_SET:
         assert_dev_set_intact(reference)
-    elif args.split in ("dev", "confirm"):
+    elif args.split != "all":
         raise SystemExit(
             f"--split {args.split} is defined on the {DEV_SET!r} set only (the frozen development ids are "
             f"Abb.-19 words); run --set {DEV_SET} or --split all"

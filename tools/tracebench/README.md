@@ -68,10 +68,11 @@ uv run python -m tools.tracebench.run --candidate file --candidate-file follow.j
     --label follow-v1 --json follow.json.report --compare chain.report
 ```
 
-`--split dev` is the ten frozen words, `--split confirm` the held-out reserve
-(refused under five words), `--split all` prints that a combined number is not a
-held-out number. Every run starts by asserting that all ten development words
-are present as `authored`, non-`frame_stale` rows — a ruler that lost a word
+`--split dev` is the nineteen frozen words, `--split confirm-a` the authored
+words of confirmation set A, `--split confirm` the whole held-out reserve, set A
+and the sealed set B together, which it says (both refused under five words).
+`--split all` prints that a combined number is not a held-out number. Every run
+starts by asserting that all nineteen development words are present as `authored`, non-`frame_stale` rows — a ruler that lost a word
 would report a better number for the rest.
 
 **Which base it measured.** Before that assertion, every entry point here

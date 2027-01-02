@@ -425,6 +425,7 @@ def test_select_ids_uses_the_frozen_split_and_words_override_it(tmp_path: Path) 
     reference = load_reference(_fixture_root(tmp_path))
     assert select_ids(reference, "dev", None) == ["die"]  # "die" is a frozen dev id
     assert select_ids(reference, "confirm", None) == []
+    assert select_ids(reference, "confirm-a", None) == []
     assert select_ids(reference, "dev", "nothing") == []
     assert select_ids(reference, "confirm", "die") == ["die"]  # --words overrides the split
 
