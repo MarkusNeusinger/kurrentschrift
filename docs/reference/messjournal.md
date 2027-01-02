@@ -1,21 +1,21 @@
 # Messjournal — Tintenfolger-Bench (§14)
 
-> **Status (2026-12-25): lebend.** Das Journal der Mess-Kampagne. Seit
+> **Status (2027-01-02): lebend.** Das Journal der Mess-Kampagne. Seit
 > 2026-09-04 eine eigene Datei; bis dahin war es §14 von
 > [`qualitaetsmetrik.md`](qualitaetsmetrik.md), Wort für Wort dieselbe Sektion.
 >
-> **Diese Datei liest man nicht.** Sie trägt 139 datierte Abschnitte und rund
-> 352 000 Token (`tools.docs_register.entries`, `tools.docs_budget.proxy_tokens`).
+> **Diese Datei liest man nicht.** Sie trägt 141 datierte Abschnitte und rund
+> 357 000 Token (`tools.docs_register.entries`, `tools.docs_budget.proxy_tokens`).
 > Der Einstieg ist das **Register** direkt unter der nächsten Überschrift —
 > eine Zeile je Abschnitt mit Datum, Route, Typ · Verdikt und Befund —, daneben
 > der **Headline-Ledger** mit der Zahlen-Historie samt Fixture-Wurzeln. Beide
-> zusammen kosten rund 29 700 Token, ein Abschnitt im Median rund 2 100,
+> zusammen kosten rund 30 000 Token, ein Abschnitt im Median rund 2 100,
 > höchstens 5 324 („Stufe 3 gezielt `sep24b`“, die Vorregistrierung): wer aus
 > dem Register springt, lädt also rund ein Zehntel der Datei.
 >
-> **Was gilt (Stand `sep25`, bis 2026-12-25 kein neuer Eintrag).**
-> Standard-Folger seit `sep12`: **Tintenpfad** (A45) · Kette **v5**
-> (`aug26`, Kompositions-Soll + Ratsche + Zone 0,55) als Baustein · Lotse
+> **Was gilt (Stand `jan02`).** Standard-Folger seit `sep12`: **Tintenpfad**
+> (A45), dahinter die Spitzenregel (`jan02`, auf der Platte bestanden, noch
+> nirgends eingeschaltet) · Kette **v5** (`aug26`, Kompositions-Soll + Ratsche + Zone 0,55) als Baustein · Lotse
 > **v0.17** (`aug20`) · Lineal **v2.1**/**L-U** (`aug16`/`aug26`) ·
 > Übergänge `exit_trim` (A37, `sep06`) · Laufform **LF11** („glatte
 > Zeile“, `sep02`), seit dem **LF12**-Write (`sep05`) auf frischer Evidenz
@@ -27,11 +27,11 @@
 >
 > **Was offen ist.** Zuletzt vorregistriert und nicht gelaufen: Stufe (b) von
 > „Stufe 3 gezielt `sep24b`“ (wartet auf den Bogen B0005; (a) ist gemessen,
-> `sep25`, und nominiert nur) und die „Tintentreue-Kalibrierung `sep20`“; der „Trainingssatz `sep20`“ ist
-> gezogen, aber unvermessen. Offene Arme, Autorenschritte und Rettungswege
-> führt [`../proposals/tintenfolger.md`](../proposals/tintenfolger.md)
-> (§7.9 Rettungswege, §7.11 offene Arme) — nicht dieses Journal. Die
-> Routen-Ledger mit Verdikt je Version stehen auf den Verfahrensseiten
+> `sep25`, und nominiert nur) und die „Tintentreue-Kalibrierung `sep20`“; der
+> „Trainingssatz `sep20`“ ist gezogen, aber unvermessen. Offene Arme,
+> Autorenschritte und Rettungswege (§7.9, §7.11) führt
+> [`../proposals/tintenfolger.md`](../proposals/tintenfolger.md), nicht dieses
+> Journal. Die Routen-Ledger mit Verdikt je Version stehen auf den Verfahrensseiten
 > ([`verfahren.md`](verfahren.md)). Das Archiv der abgeschlossenen Arme
 > ist [`messjournal-archiv.md`](messjournal-archiv.md) und heute leer.
 >
@@ -258,7 +258,8 @@ die DB) — mit seiner Bedingung.
 | sep24 | Eigenhand/Tintenpfad | [Folger-Eingabe-Leiter](#folger-eingabe-leiter-sep24--die-eigene-hand-in-drei-sprossen-a1-und-a2-nicht-besser-a3-raus-am-platten-wächter) | Pre-Reg + gemessen (explorativ, n = 7) · **A1/A2 nicht besser, A3 raus** · Beschriftungszonen per Autor-Entscheid Vorgabe | A3 (Saat-Registrierung) hebt die Hand 7 von 7 (cov-Median 0,736 → 0,959) und reißt den dev-19-aiou 0,7929 → 0,7895; Vorregistrierung ohne Vor-Arm-Hash |
 | sep24 | Eigenhand/Tintenpfad | [Stufe 3 gezielt: R-gate + R-split `sep24b`](#stufe-3-gezielt-r-gate--r-split-sep24b--vorregistrierung-bevor-ein-arm-läuft) | Pre-Reg (Fassung 3a, maßgeblich `97962e6`) · (a) gemessen, nächste Zeile · (b) offen | C0 → R-k → R-ky, Stufe 3 nur auf Bogen-Eingabe; (a) die 7 Kästen, (b) 7 `practice`-Kästen der Ziehung vom 2026-09-21 (`mn-suetterlin-2026-09-21`) ab S0182 vom nächsten Bogen B0005 — nichts mehr zu ziehen; Bahn-Unstetigkeit + Kurzsehnen nur berichtend; Nachträge 2026-09-25: Referenz nach dem Merge, verlorener `sep24`-Scratch neu aufgebaut |
 | sep25 | Eigenhand/Tintenpfad | [Stufe 3 gezielt `sep24b`, Stufe (a)](#stufe-3-gezielt-sep24b-stufe-a--r-k-besteht-r-ky-schlägt-r-k-nicht-k-trägt-den-gewinn) | gemessen (explorativ, n = 7) · **R-k besteht, R-ky schlägt R-k nicht** · nominiert für (b): Plattenmaßstab + R-k | R-k gegen C0 7 von 7, cov-Median 0,736 → 0,960 (Median-Δ +0,2481); R-ky gegen R-k 2 von 7, Median-Δ 0; ungetort auf der Platte kostet k allein den aiou-Median nicht (0,7929), sy + Grundlinie schon (0,7895); G1/G2 halten, C0 = A2 und R-ky = A3 reproduziert |
-| jan02 | Tintenpfad | [Spitzenregel](#spitzenregel-jan02--vorregistrierung-bevor-sie-ein-fremdes-wort-sieht) | Pre-Reg · **nicht gelaufen** | Eine Stufe NACH dem Folger legt Spitzen und Kreuzungen neu; fünf Tore auf den fünf nachgefahrenen Wörtern aus Bestätigung A (`--split confirm-a`, B bleibt versiegelt) und den 44 Wörtern außerhalb von dev. Auf dev-19, vorbelastet: verfehlte Ecken 79 → 10 von 205, dtw-Median 0,038351 → 0,031295, 19 : 0 |
+| jan02 | Tintenpfad | [Spitzenregel](#spitzenregel-jan02--vorregistrierung-bevor-sie-ein-fremdes-wort-sieht) | Pre-Reg (maßgeblich `c362bd3`) · gemessen, nächste Zeile | Eine Stufe NACH dem Folger legt Spitzen und Kreuzungen neu; fünf Tore auf den fünf nachgefahrenen Wörtern aus Bestätigung A (`--split confirm-a`, B bleibt versiegelt) und den 44 Wörtern außerhalb von dev. Auf dev-19, vorbelastet: verfehlte Ecken 79 → 10 von 205, dtw-Median 0,038351 → 0,031295, 19 : 0 |
+| jan02 | Tintenpfad | [Spitzenregel, Ergebnis](#spitzenregel-jan02-ergebnis--alle-fünf-tore-halten-auf-wörtern-die-sie-nicht-kannte) | gemessen (n = 5) · **auf der Platte bestanden**, für die eigene Hand ungeprüft | Verfehlte Ecken 20 → 4 von 60, getroffene 16 → 53, dtw 5 : 0, Kreuzungs- und Zugfehler 14 → 7, Soll-Abstand der 44 Wörter 60 → 51 (16 : 9). Nebenbefund, erste Lesung des Folgers außerhalb von dev: 0,0495 im Median; am schlechtesten `Säbel` und `Einen`, wo die Hand im Großbuchstaben absetzt und der Folger zurückfährt |
 
 ### Headline-Ledger (die Wordbench-Zahlen und ihre Wurzeln)
 
@@ -18852,3 +18853,116 @@ eine eigene Vorregistrierung: welche Wörter (vor dem Blick auf den Vorschlag na
 einer Regel gezogen, oder Streifen aus `holdout-follower`, „Trainingssatz
 `sep20`"), wie viele, mit welchen Schwellen, und einen Eckensensor, der Streifen
 liest und auf die Federbreite dieser Hand skaliert ist.
+
+### Spitzenregel `jan02`, Ergebnis — alle fünf Tore halten auf Wörtern, die sie nicht kannte
+
+Gemessen am 2027-01-02 auf Commit `c362bd3`, der die Vorregistrierung darüber und
+den eingefrorenen Code trägt. Wurzel `292d8c224171`, BLAS gepinnt, Basis-Datei
+`6448ea85f412…`, Arm-Datei `05680050c5e1…` (63 von 63 Zeilen, die 19 dev-Wörter
+darin Punkt für Punkt die vorab gemeldeten).
+
+**Gültig.** Beide Dateien werten 5 von 5 Wörtern mit `ok`, der Sensor ebenso.
+Marken und Absetzer sind in jedem Wort unverändert.
+
+| Bestätigung A, fünf Wörter | Basis | Arm | Tor |
+|---|---|---|---|
+| verfehlte Ecken (von 60) | 20 | 4 | (S) hält: auf ein Fünftel, in keinem Wort mehr |
+| getroffene Ecken (von 60) | 16 | 53 | (S) hält |
+| `dtw_xh`, Summe | 0,3245 | 0,3000 | (D) hält: 5 von 5 Wörtern besser |
+| Kreuzungen `missing` + `spurious` | 8 + 0 | 1 + 1 | (K) hält |
+| Züge `missing` + `spurious` | 0 + 6 | 0 + 5 | (K) hält, Summe 14 → 7 |
+| Ecken neben der Handspur | 7 (von 36) | 1 (von 66) | (F) hält |
+| fremde Ecken | 8 | 8 | (F) hält |
+| **44 Wörter außerhalb von dev:** Soll-Abstand | 60 | 51 | (W) hält: 16 besser, 19 gleich, 9 schlechter |
+
+Je Wort, `dtw_xh`: `ein` 0,0371 → 0,0283 · `scharfen` 0,0479 → 0,0419 · `Einen`
+0,0827 → 0,0777 · `Kugel` 0,0495 → 0,0462 · `Säbel` 0,1073 → 0,1060.
+
+**Berichtet, ohne Tor.** dtw-Median 0,0495 → 0,0462, p90 0,0975 → 0,0947.
+Chamfer-Median Hand → Bahn 0,0335 → 0,0310, Bahn → Hand 0,0304 → 0,0293: Auch die
+Gegenprobe zu (S) fällt. Verfehlte Ecken bei ¾ halber Feder 35 → 7, bei 1¼ 13 → 2;
+die Summe hängt also nicht an der Schwelle, je Wort steigt bei 1¼ eins (`Säbel`
+0 → 1). Von den vier verfehlten Ecken, die bleiben, hatte der Folger zwei
+getroffen: 18 geheilt, 2 neu. `retrace_arc_ratio`-Median 3,342 → 2,266 (`ein`
+1,19 → 0,91 · `scharfen` 1,20 → 1,05 · `Kugel` 3,34 → 2,27 · `Einen` 5,45 → 5,20 ·
+`Säbel` 6,26 → 5,96). `aiou`-Median 0,7998 → 0,8450, auf den 44 Wörtern
+0,7916 → 0,8329 ohne einen Verlierer. Papier-Exkursion in beiden Dateien nirgends
+≥ 0,35 xh. Neu gelegt sind in den fünf Wörtern 128 Stellen (59 Ecken, 69 Kurven),
+an 6 blieb der alte Weg. (W) getrennt: A 26 → 21 (8 besser, 6 schlechter), B
+34 → 30 (8 besser, 3 schlechter).
+
+**Wie viel das trägt.** Fünf Wörter einer Platte, und zwar die, die zufällig schon
+nachgefahren waren. Der Gewinn im Abstand ist kleiner als auf dev (Median der
+Änderung je Wort −7 % statt −14 %), der Gewinn an den Ecken fast gleich groß (auf
+ein Fünftel statt auf ein Achtel). Ein zweiseitiger Vorzeichentest kann mit fünf
+Wörtern nicht unter p = 0,06 kommen, auch nicht bei 5 : 0. Ob der Autor selbst die
+Bahnen besser findet, ist nicht gefragt worden.
+
+**Was hinter (W) steckt.** Das Tor hält, aber die Art der Abweichung kippt: Die
+Regel macht aus fehlenden Kreuzungen teils überzählige. Außerhalb von dev fehlen
+der Basis 38 Kreuzungen gegen die Komposition, dem Arm 13; überzählig sind 1 und
+21 (auf dev 3 und 2). Alle neun schlechteren Wörter sind genau dieser Fall, keins
+verliert einen Zug. Ob diese Kreuzungen falsch sind, sagt die Komposition nicht,
+denn die Hand kreuzt auch öfter als sie: `scharfen` zählt als schlechter (1 → 2),
+obwohl die Regel dort alle sechs Kreuzungen der Hand trifft, wo die Komposition
+vier vorschreibt. Umgekehrt zählt `Säbel` als besser (2 → 0) wegen einer fünften
+Kreuzung, die die Hand nicht hat. An den 24 Wörtern mit Handspur, die gemessen
+werden durften, sind die überzähligen gegen die Hand 3 → 2, die neuen Kreuzungen
+dort also fast alle echt. Für die übrigen ist das nicht gezeigt, und der
+Soll-Gewinn in A kommt ganz aus den fünf offenen Wörtern (9 → 4, die 15 anderen
+17 → 17). Auf der eigenen Hand wird darum je Wort mitberichtet, wie viele
+Kreuzungen die Bahn vor und nach der Regel hat.
+
+**Nebenbefund: die erste Lesung des Tintenpfads außerhalb von dev.** Ohne Regel
+steht er auf den fünf Wörtern bei dtw 0,0495 im Median und 0,1073 im
+schlechtesten Wort, auf dev bei 0,0384 und 0,0513, und verfehlt 8 von 17
+Kreuzungen (dev 13 von 41). Die zwei schlechtesten sind die beiden, in deren
+Großbuchstaben die Hand einmal absetzt; `Kugel`, dessen `K` sie in einem Zug
+schreibt, liegt in der Mitte. Der Folger setzt nicht ab, sondern fährt zurück,
+aus zwei verschiedenen Gründen:
+
+- `Einen`: vom unteren Haken des `E` über den Stamm zurück zum Mittelstrich,
+  2,3 xh. Das ist die Rückfahrt `ride_back`, die A46 stehen ließ.
+- `Säbel`: vom Ende des `S` oben über seinen Körper zurück an den Fuß, 3,8 xh.
+  `ride_back` feuert hier nicht; schon die komponierte Saat setzt zwischen `S` und
+  `ä` nicht ab.
+
+Dass die Hand in diesen beiden Wörtern einen zweiten Körperstrich hat, steht seit
+dem Zensus `aug25` hier. Neu ist, was es den Folger kostet. Die Regel ändert daran
+nichts und soll es nicht: Absetzer sind Sache des Folgers oder des Kurierens.
+Zeile in [`tintenfolger.md`](../proposals/tintenfolger.md) §7.11.
+
+**Wo die Regel schlechter ist als der Folger.** An sechs Stellen der fünf Wörter
+liegt die neue Bahn um mehr als 0,05 xh weiter von der Hand als die alte; dagegen
+stehen 35, an denen sie um so viel näher liegt. Drei Arten:
+
+- **Spitze zu weit oder daneben:** obere Spitze des `r` in `scharfen` (0,004 →
+  0,069 xh), Fuß des `i` in `Einen` (0,002 → 0,071) und eine erfundene Ecke an der
+  kleinen Schlaufe des `f` in `scharfen` (0,006 → 0,105), die die Hand rund
+  schließt.
+- **Haarnadel zu kurz gekappt:** Fuß des `e` in `Säbel` (0,090 → 0,170).
+- **Form verwechselt:** Austritt des langen `ſ` in `scharfen` als Bogen statt als
+  Ecke (0,003 → 0,097), und die zugelaufene Rundung des `g` in `Kugel`, durch die
+  eine flache Spitze läuft, wo die Hand einen kleinen Bogen führt (0,022 → 0,084).
+  Eine zugelaufene Schlaufe öffnet die Regel nicht, das sagt auch ihr Modulkopf.
+
+Am `e`- und am `i`-Fuß läuft die Handspur selbst am Tintenrand, ein Teil davon kann
+also an ihr liegen.
+
+**Gegengelesen.** Vor dem Eintrag haben zwei unabhängige Läufe alle Zahlen aus den
+Rohdateien nachgerechnet (Arm-Datei byte-gleich, jedes Tor einzeln) und den ersten
+Entwurf dieses Abschnitts korrigiert: die Ursache in `Säbel`, die Zerlegung von (W)
+und die sechs Stellen stammen daraus.
+
+**Verdikt: auf der Platte bestanden.** Wie vorregistriert wird die Regel nach dem
+Folger der eigenen Hand eingeschaltet, in einem eigenen PR, den der Autor merged,
+mit der Bahn davor und den neu gelegten Stellen daneben gespeichert. Über die
+eigene Hand sagt dieser Test nichts; das tut Stufe (b) nach eigener
+Vorregistrierung. Die fünf Wörter sind verbraucht, B ist versiegelt geblieben.
+Der Tintenpfad selbst und die Duell-Zahlen auf dev-19 bleiben, wie sie sind:
+Die Regel ist eine Stufe danach und kein neuer Stand der Route.
+
+**Welche Lineale sich nicht bewegt haben.** Kein Edit an `score.py`,
+`core/word_metric.py`, `core/continuity.py`, `tintenpfad.py` oder einer
+Fixture-Wurzel, nichts an Regel und Sensor seit dem Commit der Vorregistrierung.
+Keine Headline-Zeile.

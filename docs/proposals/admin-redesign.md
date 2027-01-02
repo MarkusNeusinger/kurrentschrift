@@ -629,9 +629,13 @@ richten lassen?" Der Autor wählte **„Ja, beides"**.
    Ecken abschneidet und 13 von 41 Kreuzungen verfehlt (Messjournal §14,
    „Spitzenregel `jan02`"). Grün heißt also nicht „muss niemand ansehen".
 2. **Eine Regel darf den Weg nach dem Folger ändern**, an Spitzen und
-   Kreuzungen, sobald sie ihren Test bestanden hat. Sie steht mit Test und
-   Ergebnis im Messjournal; was sie am Entscheid vom 2026-09-24 ändert, sagt
-   [`eigenhand-erfassung.md`](eigenhand-erfassung.md) §7.5.
+   Kreuzungen, sobald sie ihren Test bestanden hat. Auf der Platte hat sie ihn
+   am selben Tag bestanden (Messjournal §14, „Spitzenregel `jan02`,
+   Ergebnis"), auf der eigenen Hand steht er aus. Die Bahn vor der Regel und die
+   Stellen, die sie neu legt, werden mitgespeichert, damit man später sieht, wie
+   oft der Autor gerade dort korrigiert. Was die Regel am Entscheid vom
+   2026-09-24 ändert, sagt [`eigenhand-erfassung.md`](eigenhand-erfassung.md)
+   §7.5.
 
 Was bleibt: „stimmt so" ist die Aussage über EINE Bahn mit Datum, nie ein
 Fassungs-Status, und es wirft nichts weg (Befund-Regel 1). Die Ampel bleibt

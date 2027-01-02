@@ -1707,7 +1707,8 @@ eine halbe Federbreite vor dem Tintenende. Gewählt wird die Linie, deren
 federbreiter Strich die Tinte am besten trifft. Reihenfolge und Absetzer
 bleiben die des Folgers, und keine neue Linie darf ein Stück Papier auf der
 anderen Seite passieren. Was sie nicht kann: eigene Fehler erkennen,
-ausgelassene Striche ergänzen, zugelaufene Schlaufen öffnen. *Technisch:*
+ausgelassene Striche ergänzen, zugelaufene Schlaufen öffnen. Auf der Platte
+bestanden (2027-01-02), auf der eigenen Hand ungeprüft. *Technisch:*
 `TipRuleWeights`, `relay_word`, `passes_other_side`; liest eine
 Kandidaten-Datei und schreibt eine neue → messjournal.md §14 „Spitzenregel
 `jan02`"

@@ -6,7 +6,11 @@
   before the tip and bends both strokes towards each other at a crossing.
   `tools.pairlab.tip_rule` reads a candidate file, marks those stretches and
   lays them anew from the clean strokes on either side; order, lifts and the
-  input file stay as they are. Measurement layer only, nothing stored changes.
+  input file stay as they are. On five plate words that it was not built on it
+  passed all five gates registered beforehand: corners cut off 20 → 4 of 60,
+  distance to the hand better in 5 of 5, crossing and retrace errors 14 → 7.
+  Measurement layer only: it runs on no stored path yet, and on the author's own
+  hand it is untested.
 - **A sensor for the corners a path cuts off.** `tools.tracebench.corners`
   counts the tips of a hand-made trace that a candidate passes at more than half
   a pen width, and the candidate's own tips that lie beside the hand's path. The
