@@ -1949,6 +1949,25 @@ class TestPfadBoxes:
         assert "strokes" not in json.dumps(body)
 
     @pytest.mark.asyncio
+    async def test_the_letter_boundaries_are_counted_and_split_by_who_set_them(self, api: Harness):
+        # The own-words page states the letters as „none", „the machine's" or
+        # „by hand" for every word at once. The count travels, the spans do
+        # not: they index samples of a Bahn this read never carries.
+        stored = await _store_strip(api)
+        spans = [
+            {"stroke": 0, "slot": 0, "first": 0, "last": 1, "herkunft": "auto"},
+            {"stroke": 0, "slot": 1, "first": 2, "last": 2, "herkunft": "authored"},
+        ]
+        bare = TestStreifenPfad._path(stored, 1)
+        cut = TestStreifenPfad._path(stored, letter_spans=spans)
+        assert (await TestStreifenPfad._put(api, [cut, bare], format=2)).status == 200
+
+        answer = (await self._stand(api)).json()
+        counts = [(box["letter_spans_n"], box["letter_spans_authored_n"]) for box in answer["fassungen"][0]["kaesten"]]
+        assert counts == [(2, 1), (0, 0)]
+        assert "herkunft" not in json.dumps(answer)
+
+    @pytest.mark.asyncio
     async def test_a_drawing_measured_through_the_per_box_door_keeps_every_coordinate(self, api: Harness):
         # V21 end to end on the real route: the editor's save, then what
         # `pfad --messen --apply` sends for that box. The drawing comes back

@@ -86,11 +86,11 @@ Die Ziffer nennt den Themenblock unten: **§1** Schrift & Paläografie ·
 - **Q** — Quelle §2 · Query-String-Verlust (`no_query_string`) §2
 - **R** — R1–R5 §5 · R-gate (→ Eingabestufen) §5 · R-split (→ Eingabestufen) §5 · Radierer §5 · Rastersuchlauf §3 · Ratsche (Ratschen-Budget) §3 · Re-Baseline §4 · Rechteck-Reparatur §5 · Referenzsatz (nachgefahren) §4 · Referenzwörter (Eigenhand) §5 · Registrierung §2 · Regel-Fix vor Override §5 · Render-Kontext §2 · Report-Only-Woche §2 · Report-Spalte §4 · reproduced §5 · Reservierungs-Veto §4 (→ Lineal-Soll-Budget) · Residualprofil §4 · Rückfahrt statt Absetzen (→ Strang-Dekodierung) §3 · resolution §5 · Restart-Klasse (`CAP_RESTART_BASES`) §2 · Retrace §1 · Retrace-Guard §3 · Retrace-Segment §4 · Rettungsweg §5 · Rohzahlen-Chip §5 · Rollen-Spalte (geplant) §5 · Rollen-Token §5 · Route G §4 · Roving-Liste §5 · Rückgabe an Autor §5 · Rückhaltemenge §4 · Rückhaltemenge (Eigenhand) §5
 - **S** — Saat-Abstand §3 · Saat-Form §3 · Saat-Korrespondenz §3 · Saat-Rampe (→ Saat-Form) §3 · Saat-Registrierung, Streifen (→ Eingabestufen) §5 · Saat-Rest (→ Saat-Abstand) §3 · Saat-Überschuss (→ Saat-Abstand) §3 · Saat-Versatz (→ Saat-Abstand) §3 · Same-Hand-Disziplin §4 · Säulenabgang (`stem_depart`) §2 · Schienen-Auslauf §3 · Schlange (Folger) §3 · Schräglage §1 · Schreib-Karte §2 · Schreibtafel §7 · Schriftgrößen-Leiter §7 · Schriftkunde (Seite) §7 · Schleifenbereich §2 · Schleifen-Registrierung §2 · Schleifen-Schluss (→ Zwei-Züge-Modell) §4 · Schleifen-Sehne §4 · Strichart-Regel §5 · Strichtrennung (`stroke_separation`, → Zwei-Züge-Modell) §4 · Schnittband §5 · Schnittmarken §5 · Schwellzug §1 · Scope-Leiste §5 · Score §4 · Segment-Attribution §4 · Sehnen-Schwelle §3 · Sektion §2 · Selbstsprung (→ Strang-Dekodierung) §3 · Shaping §2 · Sichtbarkeitsschwelle §4 · Sieb-Disziplin (→ Siebung) §5 · Siebung §5 · Sigma-Lognormal §6 · Skelett §3 · Skip-Eintrag §5 · Slant-Spalte §4 · Slot §2 · Span-Herkunft §5 · Span-Zuordner §5 · Specimen §2 · Spike-Verhältnis §4 · Spitzfeder §1 · Spitzen-Lesung (→ Strang-Dekodierung) §3 · Spline-Basis-Median §2 · Sprung-Beweis §2 · Sprung-Gate (Laufform) §2 · `stage` (work_items) §5 · Stamm-Rückpass §2 · Stand (Laufform, → Laufform-Stand) §5 · Stand-Block §5 · Statistik-Cache §2 · Statistik-Seite §7 · Status-Vokabular §5 · Stehendes Setup §5 · Streifen (Eigenhand) §5 · Streifen-Editor §5 · Streifenkartei §5 · Streifenplan §5 · Stiftmarke §5 · Streifen-Befund §5 · Streifen-Pfad §5 · St-Ligatur §1 · Strang §3 · Strang-Dekodierung §3 · Strichenden im Duktus-Fit (→ gemessene Kopplungshöhe) §3 · Stub §3 · Stummel-Filter (→ Strang-Dekodierung) §3 · Stufe-3-Tor (→ Eingabestufen) §5 · Stufen-Doktrin §5 · Style §2 · Subjekt-Stepper §5 · Sütterlin §1
-- **T** — t-Brücke §3 · Tafel §2 · Tagesstreifen §7 · tail_adapt/head_adapt §3 · tail_stub_delta §3 · Template §2 · Tikhonov-Regularisierung §3 · Tintenabstand §4 · Tintenboden §7 · Tinten-Brücke (→ Strang-Dekodierung) §3 · Tinten-Evidenz-Maske §3 · Tintenfolger §3 · Tintenpfad (→ Strang-Dekodierung · Duell-Namen) §3 · Tintentreue §5 · Tintentreue-Kalibrierung §5 · Tintentreue-Verteilung (→ Tintentreue) §5 · Tinten-Klammer §3 · Tintenlücke §3 · Tinten-Soll §3 · Tinten-Zuweisung per Strecke §3 · Topologie-Reparatur §3 · Topologie-Verlust (Kringel) §4 · Topologie-Wächter §3 · tracebench §4 · Trainingsmenge (nachgefahrene Bahnen) §5 · Trainingssatz (Eigenhand) §5 · Trajektorien-Recovery §6 · Trefferfläche (`hitArea`) §5 · Triage-Pflicht §5 · Typo-Boden §5
+- **T** — t-Brücke §3 · Tafel §2 · Tafelwörter §5 · Tagesstreifen §7 · tail_adapt/head_adapt §3 · tail_stub_delta §3 · Template §2 · Tikhonov-Regularisierung §3 · Tintenabstand §4 · Tintenboden §7 · Tinten-Brücke (→ Strang-Dekodierung) §3 · Tinten-Evidenz-Maske §3 · Tintenfolger §3 · Tintenpfad (→ Strang-Dekodierung · Duell-Namen) §3 · Tintentreue §5 · Tintentreue-Kalibrierung §5 · Tintentreue-Verteilung (→ Tintentreue) §5 · Tinten-Klammer §3 · Tintenlücke §3 · Tinten-Soll §3 · Tinten-Zuweisung per Strecke §3 · Topologie-Reparatur §3 · Topologie-Verlust (Kringel) §4 · Topologie-Wächter §3 · tracebench §4 · Trainingsmenge (nachgefahrene Bahnen) §5 · Trainingssatz (Eigenhand) §5 · Trajektorien-Recovery §6 · Trefferfläche (`hitArea`) §5 · Triage-Pflicht §5 · Typo-Boden §5
 - **U** — Umbruch der Federprobe §7 · Unantastbare Lineatur §7 · Unstetigkeits-Preis §3 · Unstetigkeits-Sensor §4 · Unteransicht (Eigenhand) §5 · Unvollständige Wortprobe §5
 - **Ü** — Übergabekarte §5 · Übergang §2 · Übergangs-Generator §2 · Übergangsraum §5 · Überlappungsterm §3 · Übungsblatt §7 · understanding §5
 - **V** — Variante §2 · Varianten-Band (geplant) §5 · Verbinder-Mitschnitt §4 · Vergleichsstreifen (geplant) §5 · Vereinfachungs-Gate §5 · Verfahrensseite §4 · Vier Augen (geplant) §4 · Vereinigungsfenster §3 · Verlässlichkeitsschranke §4 · Verschmelzungs-Anzeiger §4 · Verworfen §5 · Vorkommensschranke §2 · Vorlage §2 · Vorregistrierung §4 · Vorschlag (Streifen-Befund) §5 · Vorschub-Kalibrierung §2 · Vorschrift §1
-- **W** — W1–W6 §5 · Wachstumsschleife (Eigenhand) (geplant) §5 · Wächter-Ausgang §4 · Wackler §4 · Warp §3 · Wellen-Basis §3 · Werkbank §5 · wordbench/glyphbench/pairlab/chainbench §4 · work_items §5 · Wort-Ausschnitt (Eigenhand) §5 · Wortkasten (Admin-Redesign) §5 · Wort-Editor §5 · Wortrunde (humanbench) §4 · Wort-Tintenlücke §2 · Wort-Trace §2 · Wortvorrat §5 · Wurzel-Digest (`root_digest`) §4
+- **W** — W1–W6 §5 · Wachstumsschleife (Eigenhand) (geplant) §5 · Wächter-Ausgang §4 · Wackler §4 · Warp §3 · Weg (→ Bahn) §5 · Wellen-Basis §3 · Werkbank §5 · wordbench/glyphbench/pairlab/chainbench §4 · work_items §5 · Wort-Ausschnitt (Eigenhand) §5 · Wortkasten (Admin-Redesign) §5 · Wort-Editor §5 · Wortrunde (humanbench) §4 · Wort-Tintenlücke §2 · Wort-Trace §2 · Wortvorrat §5 · Wurzel-Digest (`root_digest`) §4
 - **X** — x-Höhe (`xh`) §1
 - **Z** — Zeichenbreiten-Mittel (`AVG_ADVANCE_UNITS`) §7 · Zeilen-Gate (Laufform) §2 · Zeilenmarke §7 · Zelle einsetzen §5 · Ziehung (→ Rückhaltemenge (Eigenhand)) §5 · zirkuläres Kriterium §4 · zonale Rückweisung (`zonal`) §3 · „Zug um Zug“ §7 · Zwei Stillen (Leerzustands-Regel) §5 · Zwei-Drittel-Gesetz §6 · Zwei-Züge-Modell §4 · Zögling (geplant) §4
 
@@ -3784,13 +3784,21 @@ bzw. Strichgrenze zurückgerechnet → menschliche-bewertung.md §3.7
 
 **Werkbank** — die Admin-Oberfläche als **eine** Arbeitsfläche statt
 fragmentierter Tabs. Seit dem Redesign „aus einem Guss“ (2026-08) ist der
-ganze Admin die Werkbank: eine **Vorlagen-Auswahl** und darunter drei
-Ansichten — **Buchstaben · Übergänge · Wörter** —, jede nach dem Muster
-Übersicht ⇄ Detail, mit dem Subjekt in der URL, sodass jeder Quersprung
-ein normaler Link ist. **Jede Ebene nimmt frei eingetippte Ziele an:** eine
+ganze Admin die Werkbank, seit 2027-01-02 mit drei Einträgen: **Wörter**
+(`/admin`, die selbst geschriebenen Wörter) und **Bögen**
+(`/admin/eigenhand`), beide je Hand, und **Vorlage** mit der
+Vorlagen-Auswahl und drei Ansichten — **Buchstaben · Übergänge ·
+→ Tafelwörter** —, jede nach dem Muster Übersicht ⇄ Detail, mit dem Subjekt
+in der URL, sodass jeder Quersprung ein normaler Link ist. **Jede Ebene nimmt frei eingetippte Ziele an:** eine
 Kombination oder ein Wort, das keine Vorlage je geschrieben hat, muss
 trotzdem richtig aussehen und bemängelbar sein.
 → optimierungs-werkbank.md
+
+**Tafelwörter** — die gedruckten → Wortproben der Vorlage, seit 2027-01-02
+der Name der Ansicht `/admin/woerter` unter „Vorlage“. Bis dahin hieß sie
+„Wörter“; so heißen jetzt die selbst geschriebenen Wörter auf `/admin`. Die
+Adresse blieb gleich, damit alte Links und Notizen weiter tragen.
+→ Werkbank; reference/frontend-stack.md §2
 
 **Stufen-Doktrin** — die bindende Rollenverteilung, wer welche Stufe
 liefert. Grundregel: **Manuell hinzufügen nur, wo Ground Truth entsteht,
@@ -3985,8 +3993,11 @@ Ausschnitt — sie ändern also, was die Maske überhaupt sieht;
 `crop_mask_to_png_bytes` rendert daraus die binarisierte Vorschau
 („Maske zeigen“) mit farbcodierter Auto-Füllung.
 
-**Bahn** — die gefolgte oder nachgefahrene Linie **eines Wortes**,
-beidseitig: die des Folgers wie die von Hand gezogene. Die Zähleinheit im
+**Bahn** *(auf der Seite „Wörter“: Weg)* — die gefolgte oder nachgefahrene
+Linie **eines Wortes**, beidseitig: die des Folgers wie die von Hand
+gezogene. Auf der Startseite `/admin` heißt sie „Weg“: So nennt sie der
+Autor selbst, und die Schritte eines Wortes lesen sich dort als Weg ·
+Buchstaben (Entscheid 2027-01-02). Die Zähleinheit im
 Kopf des Wort-Details („n Bahnen“) und bewusst **nicht** „Beleg“ — der
 zählt im Bestandsbericht der Eigenhand die angenommenen Fassungen eines
 Items, und ein Wort kann mehrere Bahnen tragen, ohne einen einzigen Beleg
@@ -5262,7 +5273,11 @@ Kennung; ein Gedankenstrich in der → Scope-Leiste ist die ehrliche Antwort
 für einen Stil ohne eigene Hand, und solange die beiden Abrufe nicht
 geantwortet haben, steht dort gar nichts. Daraus folgt umgekehrt: zwei
 Vorlagen desselben Stils teilen ihre Hand, weshalb die Wahl über der
-Vorlagen-Schale liegt. Die Kandidaten sind die VEREINIGUNG von
+Vorlagen-Schale liegt. **Seit 2027-01-02 gilt die Kopplung nur noch unter
+„Vorlage“:** „Wörter“ und „Bögen“ zeigen keine Zahl einer Vorlage und
+behalten die gewählte Hand jedes Stils (`handScope.ts::resolveOwnHand`) —
+sonst stünde die Startseite leer, nur weil zuletzt eine andere Schrift
+offen war. Die Kandidaten sind die VEREINIGUNG von
 `GET /eigenhand/hands` und `GET /eigenhand/setups` — die erste Liste kennt
 nur Hände mit Bogen oder Fassung —, der Stil kommt aus dem Setup, sonst aus
 dem Kennungs-Suffix `<schreiber>-<stil>`. *Technisch:*
@@ -5329,7 +5344,7 @@ concepts/design-system.md §2
 benennt und das aktive Feld hervorhebt; sie schaltet nicht um. Die Antwort
 auf den Scope-Bruch der alten Kopfleiste (Vorlagen-Chip und Vorlagen-Korb
 standen auch auf der Hand-Seite). Beide Felder sind Links — die Vorlage
-zurück zur Auswahl, die Hand auf die Eigenhand-Seite —, das Hand-Feld nennt
+zurück zur Auswahl, die Hand auf die Bögen —, das Hand-Feld nennt
 IMMER die Eigenhand samt Rollen-Zusatz „Eigenhand (meine Hand)" (Entscheid
 P1-Q3 a), und der Korb-Zähler sitzt sichtbar im Vorlagen-Feld, weil er den
 Korb DIESER Vorlage zählt. Der Vorlagen-Chip der Kopfleiste ist dafür

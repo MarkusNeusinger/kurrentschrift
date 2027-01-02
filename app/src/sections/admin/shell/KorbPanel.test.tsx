@@ -9,10 +9,10 @@
 // task's own words, a row that points nowhere offers no control at all, and no
 // element is faking interactivity with a bare `tabIndex`.
 
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { AdminCtx, type AdminState } from '@/context/adminState';
@@ -46,9 +46,19 @@ const item = (over: Partial<WorkItemOut>): WorkItemOut =>
     ...over,
   }) as WorkItemOut;
 
-// The panel reads exactly one field of the admin state: the active hand, which
-// it appends to every link it offers.
-const adminState = { handId: 'mn-suetterlin' } as unknown as AdminState;
+// The panel reads one field of the admin state: the hand beside the Vorlage. The
+// hand pages stand on another one here, and no link may pick that one up.
+const adminState = { handId: 'mn-suetterlin', ownHandId: 'mn-kurrent' } as unknown as AdminState;
+
+/** Where the last click led. */
+let address = '';
+function Address() {
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    address = pathname + search;
+  });
+  return null;
+}
 
 let container: HTMLDivElement;
 let root: Root;
@@ -74,6 +84,7 @@ async function render(rows: WorkItemOut[]): Promise<void> {
         <AdminCtx.Provider value={adminState}>
           <KorbPanel sourceId="suetterlin-1922" refreshKey={0} />
         </AdminCtx.Provider>
+        <Address />
       </MemoryRouter>,
     );
   });
@@ -89,6 +100,20 @@ it('opens a targeted task through a real button that carries the task words', as
   expect(opener?.tagName).toBe('BUTTON');
   // The retired shape: a paragraph pretending to be a link.
   expect(container.querySelector('[role="link"]')).toBeNull();
+});
+
+it('opens a task about a written word on that very word, with the hand of the basket\'s script', async () => {
+  const word = { kind: 'word' as const, glyph_key: null, word: 'Garten', specimen_kind: 'strip' as const };
+  await render([item({ ...word, specimen_id: 'S0001/F01#2' })]);
+  await act(async () => named('Garten')?.click());
+  expect(address).toBe('/admin?strip=S0001&fassung=F01&box=2&h=mn-suetterlin');
+});
+
+it('falls back to the list of that word where the filed address is none', async () => {
+  const word = { kind: 'word' as const, glyph_key: null, word: 'Garten', specimen_kind: 'strip' as const };
+  await render([item({ ...word, specimen_id: 'irgendwas' })]);
+  await act(async () => named('Garten')?.click());
+  expect(address).toBe('/admin/eigenhand?reiter=streifen&wort=Garten&h=mn-suetterlin');
 });
 
 it('offers no opener at all for a row that points nowhere', async () => {

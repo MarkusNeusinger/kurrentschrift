@@ -36,6 +36,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api/client';
@@ -116,6 +117,7 @@ const TARGETS: StripTraceTarget[] = [
 
 let container: HTMLDivElement;
 let root: Root;
+let router: ReturnType<typeof createMemoryRouter>;
 let onSaved: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -145,17 +147,27 @@ async function mount(
   startKey = TARGETS[0].key,
   onClose: () => void = () => {},
 ): Promise<void> {
+  // With a page behind it: the back key is one of the editor's ways out.
+  router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <StripTraceEditor
+            open
+            hand="wegwerf-suetterlin"
+            targets={targets}
+            startKey={startKey}
+            onClose={onClose}
+            onSaved={onSaved}
+          />
+        ),
+      },
+    ],
+    { initialEntries: ['/davor', '/editor'] },
+  );
   await act(async () => {
-    root.render(
-      <StripTraceEditor
-        open
-        hand="wegwerf-suetterlin"
-        targets={targets}
-        startKey={startKey}
-        onClose={onClose}
-        onSaved={onSaved}
-      />,
-    );
+    root.render(<RouterProvider router={router} />);
   });
 }
 
@@ -259,6 +271,17 @@ it('stores what was drawn in the STRIP’s frame, and the seeded Bahn unchanged'
   expect(onSaved).toHaveBeenCalledWith('S0041/F02#0');
 });
 
+it('stores the middle of pixel 30 as 30, the way the follower does', async () => {
+  await open();
+  // The picture's pixel 30 reaches from 29.5 to 30.5, so its middle is under 30…
+  const picture = canvas().querySelector('image');
+  expect([picture?.getAttribute('x'), picture?.getAttribute('y')]).toEqual(['-0.5', '-0.5']);
+  drawStroke();
+  await act(async () => button('Speichern').click());
+  // …and 30 is what goes out: 140 + 0.25 · 40 on the strip is 30 in the crop.
+  expect(sentPfad().strokes[1][0]).toEqual([0.25, 0.1]);
+});
+
 it('warns when the drawn Bahn disagrees with the Absetzer-Soll', async () => {
   await open();
   // Seeded: one stroke, and the script writes „lesen" in one body run.
@@ -290,6 +313,15 @@ it('walks to the next box on „Speichern & weiter", on the token the save hande
   expect(patchPfad).toHaveBeenCalledTimes(2);
   expect(patchPfad.mock.calls[1][3]).toBe(1);
   expect(patchPfad.mock.calls[1][5]).toBe('"second"');
+});
+
+it('offers no „weiter" and counts nothing where it was opened on one word', async () => {
+  await open(TARGETS.slice(0, 1));
+  expect(text()).not.toContain('1 von 1');
+  expect([...document.body.querySelectorAll('button')].some((b) => b.textContent === 'Speichern & weiter')).toBe(false);
+  drawStroke();
+  await act(async () => button('Speichern').click());
+  expect(patchPfad).toHaveBeenCalledTimes(1);
 });
 
 it('sends a dragged boundary as the author’s and leaves the others alone', async () => {
@@ -495,4 +527,36 @@ it('asks before an unsaved drawing is thrown away, and closes when told to', asy
 
   act(() => button('Verwerfen und schließen').click());
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('asks on the back key too, and keeps the drawing and the page when told to stay', async () => {
+  const onClose = vi.fn();
+  await open(TARGETS, TARGETS[0].key, onClose);
+  drawStroke();
+
+  await act(async () => void (await router.navigate(-1)));
+  expect(text()).toContain('Gezeichnete Bahn verwerfen?');
+  expect(onClose).not.toHaveBeenCalled();
+
+  await act(async () => button('Weiterzeichnen').click());
+  expect(router.state.location.pathname).toBe('/editor');
+  expect(onClose).not.toHaveBeenCalled();
+  expect(button('Speichern').disabled).toBe(false);
+
+  // And the next press asks again.
+  await act(async () => void (await router.navigate(-1)));
+  await act(async () => button('Verwerfen und schließen').click());
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(router.state.location.pathname).toBe('/editor');
+});
+
+it('closes on the back key without a question when nothing was drawn', async () => {
+  const onClose = vi.fn();
+  await open(TARGETS, TARGETS[0].key, onClose);
+
+  await act(async () => void (await router.navigate(-1)));
+  // Only the editor goes: the page it was opened from is still the page.
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(text()).not.toContain('Gezeichnete Bahn verwerfen?');
+  expect(router.state.location.pathname).toBe('/editor');
 });

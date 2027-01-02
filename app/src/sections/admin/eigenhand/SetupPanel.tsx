@@ -29,6 +29,7 @@ import type { ApiErrorText } from '@/sections/admin/shell/apiErrorText';
 import { de, fmt } from '@/locales/admin';
 import { ErrorText } from '@/sections/admin/shell/ErrorText';
 import { Panel } from '@/sections/admin/shell/Panel';
+import { TOUCH_TARGET } from '@/styles/hitArea';
 import { paper } from '@/styles/paper';
 
 type Draft = { label: string; feder: string; tinte: string; papier: string; geraet: string; note: string };
@@ -152,7 +153,12 @@ export function SetupPanel({ hand, onSaved }: { hand: string; onSaved?: (forHand
         </TextField>
         {field('label', t.setupLabel, '14rem')}
         {field('note', t.setupNote, '20rem')}
-        <Button variant="outlined" onClick={save} disabled={saving || loaded !== hand}>
+        <Button
+          variant="outlined"
+          onClick={save}
+          disabled={saving || loaded !== hand}
+          sx={{ minHeight: TOUCH_TARGET }}
+        >
           {saving ? t.setupSaving : t.setupSave}
         </Button>
       </Stack>

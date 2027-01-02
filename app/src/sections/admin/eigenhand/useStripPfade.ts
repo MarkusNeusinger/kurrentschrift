@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { getEigenhandPfade } from '@/lib/api';
 import type { EigenhandPfad } from '@/lib/api';
+import { isHeldStrip } from '@/sections/admin/eigenhand/heldStrips';
 import { apiErrorText } from '@/sections/admin/shell/apiErrorText';
 import type { ApiErrorText } from '@/sections/admin/shell/apiErrorText';
 
@@ -34,8 +35,14 @@ function fetchPfadeOnce(hand: string, strip: string, fassung: string): Promise<E
  * and a gallery page of 24 crops must not fire 24 path requests the moment a
  * coverage cell is clicked. `null` from the server means „nobody has followed
  * this Fassung yet", which is not the same as „followed, nothing found".
+ *
+ * A word whose test is still open is not asked for at all (`heldStrips.ts`);
+ * `held` tells the caller that this, and not an unfollowed Fassung, is why
+ * there is no Bahn.
  */
-export function useStripPfade(hand: string, strip: string, fassung: string, enabled: boolean) {
+export function useStripPfade(hand: string, strip: string, fassung: string, wanted: boolean) {
+  const held = isHeldStrip(hand, strip);
+  const enabled = wanted && !held;
   const [pfade, setPfade] = useState<EigenhandPfad[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ApiErrorText | null>(null);
@@ -63,5 +70,5 @@ export function useStripPfade(hand: string, strip: string, fassung: string, enab
     };
   }, [hand, strip, fassung, enabled]);
 
-  return { pfade, loading, error };
+  return { pfade, loading, error, held };
 }

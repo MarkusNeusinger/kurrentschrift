@@ -15,9 +15,10 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { AdminCtx, type AdminState } from '@/context/adminState';
 import { ApiError } from '@/lib/api/client';
 import type {
   EigenhandPfad,
@@ -25,6 +26,8 @@ import type {
   EigenhandPfadBoxes,
   EigenhandPfadList,
   EigenhandTintentreue,
+  SourceOut,
+  WorkItemOut,
 } from '@/lib/api/types';
 import { KorbCtx } from '@/sections/admin/shell/korbState';
 
@@ -165,17 +168,29 @@ function pen(type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: nu
   });
 }
 
+const OWN_VORLAGE = { id: 'suetterlin-1922', style_id: 'suetterlin' } as SourceOut;
+const fileMark = vi.fn();
+
+async function mount({
+  hand = 'wegwerf-suetterlin',
+  sourceId = OWN_VORLAGE.id,
+  items = null,
+}: { hand?: string; sourceId?: string; items?: WorkItemOut[] | null } = {}): Promise<void> {
+  const element = (
+    <AdminCtx.Provider value={{ sourceId, ownVorlage: OWN_VORLAGE, switchSource: () => {} } as unknown as AdminState}>
+      <KorbCtx.Provider value={{ openCount: null, items, fileMark, openKorb: vi.fn() }}>
+        <NachfahrListe hand={hand} wort="" item={null} onShowGalerie={() => {}} />
+      </KorbCtx.Provider>
+    </AdminCtx.Provider>
+  );
+  await act(async () => {
+    root.render(<RouterProvider router={createMemoryRouter([{ path: '*', element }])} />);
+  });
+}
+
 /** Mount the list and open its one box in the editor, ready to be drawn on. */
 async function openEditor(): Promise<void> {
-  await act(async () => {
-    root.render(
-      <MemoryRouter>
-        <KorbCtx.Provider value={{ openCount: null, items: null, fileMark: vi.fn(), openKorb: vi.fn() }}>
-          <NachfahrListe hand="wegwerf-suetterlin" wort="" item={null} onShowGalerie={() => {}} />
-        </KorbCtx.Provider>
-      </MemoryRouter>,
-    );
-  });
+  await mount();
   await act(async () => button('Nachfahren').click());
   const svg = canvas();
   svg.getBoundingClientRect = () =>
@@ -206,16 +221,43 @@ it('keeps the open editor when the re-read after a saved box fails', async () =>
 
 it('replaces the list with the error only while there is no list', async () => {
   readBoxes.mockRejectedValue(new ApiError(503, '503: upstream unavailable'));
-  await act(async () => {
-    root.render(
-      <MemoryRouter>
-        <KorbCtx.Provider value={{ openCount: null, items: null, fileMark: vi.fn(), openKorb: vi.fn() }}>
-          <NachfahrListe hand="wegwerf-suetterlin" wort="" item={null} onShowGalerie={() => {}} />
-        </KorbCtx.Provider>
-      </MemoryRouter>,
-    );
-  });
+  await mount();
 
   expect(text()).toContain('Die Kastenliste konnte nicht geladen werden');
   expect(text()).not.toContain('lesen');
+});
+
+it('counts and files in the basket of the hand\'s own script only', async () => {
+  const item = {
+    id: 1,
+    status: 'open',
+    kind: 'word',
+    word: 'lesen',
+    specimen_kind: 'strip',
+    specimen_id: 'S0041/F02#0',
+  } as unknown as WorkItemOut;
+  await mount({ items: [item] });
+  expect(text()).toContain('1 im Korb');
+
+  // The same rows under a Kurrent Vorlage are another basket's.
+  await mount({ items: [item], sourceId: 'loth-1866' });
+  expect(text()).not.toContain('im Korb');
+  await act(async () => button('⚑ Kasten markieren').click());
+  expect(fileMark).toHaveBeenCalledWith(
+    {
+      target: { kind: 'word', word: 'lesen' },
+      specimen: { kind: 'strip', id: 'S0041/F02#0', word: 'lesen' },
+    },
+    OWN_VORLAGE,
+  );
+});
+
+it('says of a word in an open test that it waits, not that nothing is there', async () => {
+  const held = boxes();
+  held.fassungen[0].strip = 'S0182';
+  readBoxes.mockResolvedValue({ ...held, hand: 'mn-suetterlin' });
+  await mount({ hand: 'mn-suetterlin' });
+  expect(text()).toContain('Test steht noch aus');
+  expect(text()).not.toContain('kein Eintrag');
+  expect(text()).toContain('0 offen');
 });

@@ -525,7 +525,11 @@ describe('the workbench route error', () => {
     // … and it owns the release, so the root's guard stands down below it.
     expect(layer.handle).toBe(RELEASE_OWNER_HANDLE);
     expect(layer.element).toBeTruthy();
-    const views = (layer.children ?? []).map((r) => (r.index ? '(start)' : r.path));
-    expect(views).toEqual(expect.arrayContaining(['(start)', 'buchstaben', 'uebergaenge', 'woerter', 'eigenhand']));
+    const names = (routes: RouteObject[] | undefined) => (routes ?? []).map((r) => (r.index ? '(start)' : r.path));
+    expect(names(layer.children)).toEqual(expect.arrayContaining(['(start)', 'eigenhand']));
+    // The plate views share one more pathless frame. The two hand pages stay
+    // outside it: they must open without a Vorlage, and that frame waits for one.
+    const vorlage = (layer.children ?? []).find((r) => !r.index && r.path === undefined);
+    expect(names(vorlage?.children)).toEqual(['vorlage', 'buchstaben', 'uebergaenge', 'woerter']);
   });
 });

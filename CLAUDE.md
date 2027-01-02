@@ -49,9 +49,11 @@ updates its owning doc in the same PR.
   `docs/proposals/eigenhand-erfassung.md` §7.1–§7.2, §8.1). All data lives in
   the SHARED Cloud SQL DB — local dev writes prod data.
 - **`/app`** — React 19 + Vite + MUI SPA. Public: three areas (Schriftkunde ·
-  Lesen · Schreiben) + landing; admin: ONE workbench in three views
-  (`/admin/buchstaben` · `/uebergaenge` · `/woerter`) over one chosen Vorlage,
-  plus `/admin/eigenhand` beside them (hand-scoped, not Vorlage-scoped).
+  Lesen · Schreiben) + landing; admin: three entries — Wörter (`/admin`, the
+  author's own written words) and Bögen (`/admin/eigenhand`), both hand-scoped
+  and independent of any Vorlage, and Vorlage (`/admin/vorlage`): the workbench
+  in three views (`/admin/buchstaben` · `/uebergaenge` · `/woerter`, labelled
+  „Tafelwörter“) over one chosen Vorlage.
   Build spec: `docs/concepts/design-system.md` (BINDING for public styling);
   stack/deploy/routes: `docs/reference/frontend-stack.md`; workbench doctrine:
   `docs/proposals/optimierungs-werkbank.md`. UI terminology is German per

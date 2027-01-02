@@ -1908,6 +1908,12 @@ class EigenhandPfadBoxOut(BaseModel):
     Tintentreue's Absetzer sensor cannot disagree; for a box that has an entry
     it is the same number as that sensor's `soll`, and for one that has none it
     is the only place it exists.
+
+    `letter_spans_n` counts the stored letter boundaries and
+    `letter_spans_authored_n` those among them the author corrected by hand.
+    Counts of SPANS, not of letters: one letter can hold several. They answer
+    „are the letters separated yet, and by whom" without the spans themselves,
+    which index samples of a Bahn this read never carries.
     """
 
     box_index: int
@@ -1919,6 +1925,8 @@ class EigenhandPfadBoxOut(BaseModel):
     verfahren: str | None = None
     erzeugt_am: str | None = None
     flecken_n: int | None = None
+    letter_spans_n: int = 0
+    letter_spans_authored_n: int = 0
     # The entry was followed under a Fleckenmaske of a different size than the
     # Fassung carries today, so its numbers describe other ink than the picture
     # now shows. Stated beside the verdict and not only inside it: the verdict

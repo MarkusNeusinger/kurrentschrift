@@ -4,10 +4,14 @@
 // (react-refresh/only-export-components).
 import { lazy } from 'react';
 
-// The layout is a named export; lazy() needs a default-shaped module.
+// The two layouts are named exports; lazy() needs a default-shaped module.
 export const AdminLayout = lazy(() =>
   import('@/layouts/admin/AdminLayout').then((m) => ({ default: m.AdminLayout })),
 );
+export const VorlageLayout = lazy(() =>
+  import('@/layouts/admin/VorlageLayout').then((m) => ({ default: m.VorlageLayout })),
+);
+export const OwnWordsPage = lazy(() => import('@/pages/admin/OwnWordsPage'));
 export const StartPage = lazy(() => import('@/pages/admin/StartPage'));
 export const LettersPage = lazy(() => import('@/pages/admin/LettersPage'));
 export const JoinsPage = lazy(() => import('@/pages/admin/JoinsPage'));

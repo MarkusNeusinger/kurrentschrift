@@ -42,7 +42,14 @@ import { useAdmin } from '@/context/adminState';
 import { createWorkItem, deleteWorkItem, listWorkItems, patchWorkItem } from '@/lib/api';
 import type { WorkItemKind, WorkItemOut, WorkItemStage, WorkItemStatus } from '@/lib/api';
 import { de, fmt } from '@/locales/admin';
-import { eigenhandUrl, joinsUrl, lettersUrl, readStripBoxSpecimen, wordsUrl } from '@/sections/admin/shell/focus';
+import {
+  eigenhandUrl,
+  joinsUrl,
+  lettersUrl,
+  ownWordsUrl,
+  readStripBoxSpecimen,
+  wordsUrl,
+} from '@/sections/admin/shell/focus';
 import {
   groupKorb,
   isKorbFilterAll,
@@ -125,6 +132,10 @@ function workItemBody(item: WorkItemOut): string {
 // Phase 1 has no hand ON the row — `work_items.hand_id` is Phase 3 (V7) — so
 // this is honestly „the hand this session is on", which is also the hand the
 // row was filed under in the session that filed it.
+//
+// It is the hand of the BASKET's script, for a written word too. The hand pages
+// can be on another one, and every hand writes the same strips of one plan: under
+// the wrong hand the address still opens a word, only not the one complained about.
 function workItemUrl(item: WorkItemOut, hand: string | null): string | null {
   // A landmark points at its letter: the lens lives in that view, and the
   // note's first line says which marker to open it on.
@@ -135,23 +146,19 @@ function workItemUrl(item: WorkItemOut, hand: string | null): string | null {
     return item.left_key && item.right_key ? joinsUrl(item.left_key, item.right_key, hand) : null;
   }
   if (item.kind === 'word') {
-    // A word item filed on a written word BOX of the own hand points at the
-    // strip surface, not at the Wörter overview: its specimen is no plate
-    // (V7), and `wordsUrl` would send the reader to the Vorlage's Wortproben
-    // with a `s=S0041/F02#2` no list there can resolve. The address travels in
-    // the link even though the surface does not open on a single box yet —
-    // that is Phase 4 (V2) — so the row says where to look rather than nowhere.
-    // The WORD goes along beside it, and it is the half that already works:
-    // the Nachfahr-Liste filters on `wort=`, so the link opens on the handful
-    // of rows carrying that text instead of on every box of the hand.
+    // A word item filed on a written word BOX of the own hand opens that word on
+    // the start page, not the Tafelwörter: its specimen is no plate (V7), and
+    // `wordsUrl` would send the reader to the Vorlage's Wortproben with a
+    // `s=S0041/F02#2` no list there can resolve.
     if (item.specimen_kind === 'strip') {
       const box = readStripBoxSpecimen(item.specimen_id);
+      if (box !== null) return ownWordsUrl(box, hand);
       // The column is free text and the API checks only the namespace and the
       // length, so an id that is not an address names no box. Then the WORD is
-      // all that is left — and it is a working filter, not a guess. A row with
-      // neither opens nothing rather than the whole hand (Copilot review).
-      if (box === null && !item.word) return null;
-      return eigenhandUrl('streifen', { ...box, wort: item.word, hand });
+      // all that is left — and it is a working filter of the Nachfahr-Liste,
+      // not a guess. A row with neither opens nothing rather than the whole
+      // hand (Copilot review).
+      return item.word ? eigenhandUrl('streifen', { wort: item.word, hand }) : null;
     }
     return item.word ? wordsUrl(item.word, item.specimen_id, hand) : null;
   }

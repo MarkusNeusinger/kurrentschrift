@@ -1,18 +1,18 @@
-// The way into the admin: pick the Vorlage first, then work.
+// The way into the Vorlage area: pick the chart first, then work.
 //
 // The old admin dropped straight into a chart with a source select buried in
 // the sidebar, which made "which script am I even editing?" a question you had
-// to go looking for. Everything below the entry — every letter, every join,
-// every word — belongs to exactly ONE source and its hand, so choosing it is
-// the first act, not a setting.
+// to go looking for. Every letter, every join and every Tafelwort belongs to
+// exactly ONE source, so choosing it is the first act here, not a setting. It
+// was the front door of the whole admin until 2027-01-02; the author's own
+// words took that place, because they belong to a hand and to no chart.
 //
-// The card for the ACTIVE source is marked as such, so re-entering /admin from
-// the header chip reads as "you are here, switch if you want" rather than as a
-// blank question.
+// The card for the ACTIVE source is marked as such, so coming back here reads
+// as "you are here, switch if you want" rather than as a blank question.
 //
 // Typography and layout come from the public design system (PageContainer +
-// PageHeader): this is the admin's front door and the one screen that is pure
-// choice rather than work surface, so it is set exactly like a public page.
+// PageHeader): this is the one admin screen that is pure choice rather than
+// work surface, so it is set exactly like a public page.
 
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { Alert, Box, ButtonBase, Chip, Typography } from '@mui/material';

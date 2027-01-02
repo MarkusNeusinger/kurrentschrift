@@ -17,7 +17,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { useAdmin } from '@/context/adminState';
 import { listWorkItems } from '@/lib/api';
-import type { WorkItemOut } from '@/lib/api';
+import type { SourceOut, WorkItemOut } from '@/lib/api';
 import { de } from '@/locales/admin';
 
 import { KorbCtx, type KorbState } from './korbState';
@@ -27,7 +27,7 @@ import { markKey, type Mark } from './model';
 
 export function KorbProvider({ children }: { children: ReactNode }) {
   const { sourceId, openWizard } = useAdmin();
-  const [mark, setMark] = useState<Mark | null>(null);
+  const [filing, setFiling] = useState<{ mark: Mark; into?: SourceOut } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // The rows themselves, not just their number: the badge counts them, and the
   // work lists count them per subject (`korbTargets.ts`). One read, two
@@ -50,7 +50,10 @@ export function KorbProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    listWorkItems(sourceId, undefined, { retries: 1 })
+    // The first read takes the cold-start budget of the source load: the admin
+    // mounts this at once and not after the Vorlage, so it may be what wakes
+    // the API — and nothing would ask again for the count it gave up on.
+    listWorkItems(sourceId, undefined, { retries: tick === 0 ? 8 : 1 })
       .then((rows) => {
         if (!cancelled) setItems(rows);
       })
@@ -66,7 +69,7 @@ export function KorbProvider({ children }: { children: ReactNode }) {
     () => ({
       openCount: items === null ? null : items.filter((i) => i.status === 'open' || i.status === 'returned').length,
       items,
-      fileMark: (next: Mark) => setMark(next),
+      fileMark: (mark, into) => setFiling({ mark, into }),
       openKorb: () => setDrawerOpen(true),
     }),
     [items],
@@ -98,12 +101,14 @@ export function KorbProvider({ children }: { children: ReactNode }) {
           onNavigate={() => setDrawerOpen(false)}
         />
       </Drawer>
-      {mark && (
+      {filing && (
         <MarkDialog
-          key={markKey(mark)}
-          mark={mark}
-          sourceId={sourceId}
-          onClose={() => setMark(null)}
+          key={markKey(filing.mark)}
+          mark={filing.mark}
+          sourceId={filing.into?.id ?? sourceId}
+          // Said only where it is not the basket whose count stands above.
+          otherVorlage={filing.into && filing.into.id !== sourceId ? filing.into : undefined}
+          onClose={() => setFiling(null)}
           onFiled={() => setTick((n) => n + 1)}
           onOpenWizard={openWizard}
         />

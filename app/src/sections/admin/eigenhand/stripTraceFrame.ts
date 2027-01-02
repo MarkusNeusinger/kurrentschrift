@@ -14,6 +14,17 @@ import type { EigenhandPfad, EigenhandPfadList, EigenhandPfadRegistration, Eigen
 import type { TracePoint, TraceRegistration } from '@/sections/admin/belege/registration';
 import { bahnenOf } from '@/sections/admin/eigenhand/pfadBahnen';
 
+/**
+ * Where the left and the upper edge of a strip's picture lie in the strip's own
+ * pixels, and so the offset of every picture laid under a path.
+ *
+ * The follower, the printed ruling and the map to the original scan all count a
+ * pixel by its CENTRE: pixel 0 lies at 0. A browser counts by the edge and fills
+ * 0 to 1 with it. Laid at 0, the picture would show every path half a pixel
+ * beside its ink, and a path drawn by hand would be stored that far off.
+ */
+export const STRIP_PICTURE_EDGE = -0.5;
+
 /** Where the frame under the drawing came from. */
 export type FrameHerkunft =
   /** The stored Bahn's own registration — what the follower measured. */

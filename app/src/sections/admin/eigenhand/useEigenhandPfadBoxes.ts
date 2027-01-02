@@ -5,9 +5,12 @@
 // the free-standing „Maske geändert" chip gave way to the Ampel, a crop tile
 // said nothing at all about the box it shows, and §7.2 wants the verdict on
 // both surfaces. The Tintentreue distribution (`TintentreuePanel`) is the third
-// caller. Three callers, one reader — the alternative was a fetch each with its
-// own reset rules, which is how two surfaces start disagreeing about the same
-// box.
+// caller, the written words on the start page the fourth. One reader for all of
+// them — the alternative was a fetch each with its own reset rules, which is
+// how two surfaces start disagreeing about the same box.
+//
+// It is also where the words of an open test lose their state
+// (`heldStrips.ts`), so no caller can forget to.
 //
 // Inside the streifen view the list and the gallery are mutually exclusive
 // (`?ansicht=liste` shows one, `galerie` the other), so `enabled` keeps the
@@ -18,6 +21,7 @@ import { useEffect, useState } from 'react';
 
 import { getEigenhandPfadBoxes } from '@/lib/api';
 import type { EigenhandPfadFassung } from '@/lib/api';
+import { withoutHeldState } from '@/sections/admin/eigenhand/heldStrips';
 import { apiErrorText } from '@/sections/admin/shell/apiErrorText';
 import type { ApiErrorText } from '@/sections/admin/shell/apiErrorText';
 
@@ -53,7 +57,7 @@ export function useEigenhandPfadBoxes(
     getEigenhandPfadBoxes(hand, undefined, { retries: 2 })
       .then((data) => {
         if (cancelled) return;
-        setFassungen(data.fassungen);
+        setFassungen(withoutHeldState(hand, data.fassungen));
         setError(null);
       })
       .catch((err: unknown) => {

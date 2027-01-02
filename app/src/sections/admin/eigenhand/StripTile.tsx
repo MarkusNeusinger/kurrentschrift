@@ -236,7 +236,11 @@ export function StripTile({
               {!pfade.loading &&
                 !pfade.error &&
                 (!placeable || drawn.length === 0) &&
-                (!placeable ? (
+                (pfade.held ? (
+                  <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: paper.inkSoft }}>
+                    {t.testPendingHint}
+                  </Typography>
+                ) : !placeable ? (
                   <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: paper.inkSoft }}>
                     {t.pfadNoBox}
                   </Typography>

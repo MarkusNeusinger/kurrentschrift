@@ -1,6 +1,6 @@
 // The workbench's shared data layer: everything the three views (Buchstaben ·
-// Übergänge · Wörter) ask about the SAME source and the SAME hand, loaded once
-// for the whole admin instead of once per page.
+// Übergänge · Tafelwörter) ask about the SAME source and the SAME hand, loaded
+// once for the whole area instead of once per page.
 //
 // That is the point of the redesign — the three views are lenses on one body of
 // evidence, and walking from a letter to one of its joins to a word it appears
@@ -78,9 +78,20 @@ function statsContextOf<T>(
   return { status, handId, handsMixed, layerEmpty: rows !== null && rows.length === 0 };
 }
 
-export function WorkbenchDataProvider({ children }: { children: ReactNode }) {
+export function WorkbenchDataProvider({
+  active,
+  children,
+}: {
+  /** Whether a view that reads this evidence is open. The first time it is, the
+   * reads start; they then stay, so a look at the written words in between does
+   * not fetch the chart's few hundred rows again. */
+  active: boolean;
+  children: ReactNode;
+}) {
   const { sourceId } = useAdmin();
   const t = de.admin.werkbank;
+  const [started, setStarted] = useState(active);
+  if (active && !started) setStarted(true);
 
   const [wordRows, setWordRows] = useState<WordInstanceOut[] | null>(null);
   const [samples, setSamples] = useState<WordSampleOut[] | null>(null);
@@ -116,6 +127,7 @@ export function WorkbenchDataProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
+    if (!started) return undefined;
     let cancelled = false;
     Promise.all([
       listWordInstances(sourceId, undefined, { retries: 2 }),
@@ -136,7 +148,7 @@ export function WorkbenchDataProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [sourceId]);
+  }, [sourceId, started]);
 
   // The word-trace refetch: one list, replacing wholesale. Tick 0 is the
   // initial load above — this effect only ever runs a REfetch, and it runs

@@ -29,33 +29,36 @@ describe('admin tab titles', () => {
   it('falls back to the overview title when the URL carries no subject', () => {
     expect(adminTitle('/admin/buchstaben', '')).toBe('Buchstaben · Werkbank');
     expect(adminTitle('/admin/uebergaenge', '')).toBe('Übergänge · Werkbank');
-    expect(adminTitle('/admin/woerter', '')).toBe('Wörter · Werkbank');
+    // „Wörter" alone is the author's own written words, on the start address.
+    expect(adminTitle('/admin/woerter', '')).toBe('Tafelwörter · Werkbank');
   });
 
   it('treats an unknown or half-given subject as no subject', () => {
     expect(adminTitle('/admin/buchstaben', '?g=nonsense')).toBe('Buchstaben · Werkbank');
     // A half-given pair has no join to show (focus.ts), so the tab says so too.
     expect(adminTitle('/admin/uebergaenge', '?l=e')).toBe('Übergänge · Werkbank');
-    expect(adminTitle('/admin/woerter', '?w=%20%20')).toBe('Wörter · Werkbank');
+    expect(adminTitle('/admin/woerter', '?w=%20%20')).toBe('Tafelwörter · Werkbank');
   });
 
-  it('names the hand-scoped view and the Vorlage picker', () => {
+  it('names the two hand pages and the Vorlage picker', () => {
+    expect(adminTitle('/admin', '')).toBe('Wörter · Werkbank');
+    expect(adminTitle('/admin/', '')).toBe('Wörter · Werkbank');
     // Three segments since the `?reiter=` split: a bare /admin/eigenhand IS
     // the Bestand, so the tab says so rather than naming the area twice.
-    expect(adminTitle('/admin/eigenhand', '')).toBe('Eigenhand · Bestand · Werkbank');
-    expect(adminTitle('/admin', '')).toBe('Werkbank');
+    expect(adminTitle('/admin/eigenhand', '')).toBe('Bögen · Bestand · Werkbank');
+    expect(adminTitle('/admin/vorlage', '')).toBe('Vorlage · Werkbank');
   });
 
-  it('names the Eigenhand sub-view, and falls back like focus.ts does', () => {
-    expect(adminTitle('/admin/eigenhand', '?reiter=streifen')).toBe('Eigenhand · Streifen · Werkbank');
-    expect(adminTitle('/admin/eigenhand', '?reiter=statistik')).toBe('Eigenhand · Statistik · Werkbank');
-    expect(adminTitle('/admin/eigenhand', '?reiter=drucken')).toBe('Eigenhand · Drucken · Werkbank');
-    expect(adminTitle('/admin/eigenhand', '?reiter=quatsch')).toBe('Eigenhand · Bestand · Werkbank');
+  it('names the sub-view of the Bögen, and falls back like focus.ts does', () => {
+    expect(adminTitle('/admin/eigenhand', '?reiter=streifen')).toBe('Bögen · Streifen · Werkbank');
+    expect(adminTitle('/admin/eigenhand', '?reiter=statistik')).toBe('Bögen · Statistik · Werkbank');
+    expect(adminTitle('/admin/eigenhand', '?reiter=drucken')).toBe('Bögen · Drucken · Werkbank');
+    expect(adminTitle('/admin/eigenhand', '?reiter=quatsch')).toBe('Bögen · Bestand · Werkbank');
     // The display mode of a later overview must not be read as a sub-view.
-    expect(adminTitle('/admin/eigenhand', '?ansicht=streifen')).toBe('Eigenhand · Bestand · Werkbank');
+    expect(adminTitle('/admin/eigenhand', '?ansicht=streifen')).toBe('Bögen · Bestand · Werkbank');
     // The strips filter is not the subject — it must not reach the tab.
-    expect(adminTitle('/admin/eigenhand', '?reiter=streifen&item=a%3Eb')).toBe('Eigenhand · Streifen · Werkbank');
-    expect(adminTitle('/admin/eigenhand/', '?reiter=drucken')).toBe('Eigenhand · Drucken · Werkbank');
+    expect(adminTitle('/admin/eigenhand', '?reiter=streifen&item=a%3Eb')).toBe('Bögen · Streifen · Werkbank');
+    expect(adminTitle('/admin/eigenhand/', '?reiter=drucken')).toBe('Bögen · Drucken · Werkbank');
   });
 
   it('never lets the hand move the title', () => {
@@ -66,9 +69,7 @@ describe('admin tab titles', () => {
     expect(adminTitle('/admin/buchstaben', '?h=mn-suetterlin')).toBe('Buchstaben · Werkbank');
     expect(adminTitle('/admin/uebergaenge', '?l=e&r=n&h=mn-suetterlin')).toBe('Übergang e → n · Werkbank');
     expect(adminTitle('/admin/woerter', '?w=lesen&h=mn-suetterlin')).toBe('Wort lesen · Werkbank');
-    expect(adminTitle('/admin/eigenhand', '?reiter=streifen&h=mn-suetterlin')).toBe(
-      'Eigenhand · Streifen · Werkbank',
-    );
+    expect(adminTitle('/admin/eigenhand', '?reiter=streifen&h=mn-suetterlin')).toBe('Bögen · Streifen · Werkbank');
   });
 
   it('tolerates a trailing slash and an unknown admin path', () => {

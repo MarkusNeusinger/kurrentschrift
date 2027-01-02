@@ -341,6 +341,7 @@ export function StripsPanel({
               setQuery('');
               onFilter({});
             }}
+            sx={{ minHeight: TOUCH_TARGET }}
           >
             {t.stripFilterClear}
           </Button>

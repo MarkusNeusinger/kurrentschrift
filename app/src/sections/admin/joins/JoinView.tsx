@@ -483,7 +483,7 @@ export function JoinView() {
   return (
     <Box sx={{ p: { xs: 2, md: 3 }, overflowY: 'auto' }}>
       <ViewHeader
-        eyebrow={de.admin.shell.areaJoins}
+        eyebrow={de.admin.shell.viewJoins}
         titleText={joinSubject(leftKey, rightKey)}
         note={order.caption}
         title={

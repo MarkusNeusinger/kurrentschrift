@@ -4,6 +4,7 @@
 import { Box } from '@mui/material';
 
 import type { EigenhandBahn } from '@/sections/admin/eigenhand/pfadBahnen';
+import { STRIP_PICTURE_EDGE } from '@/sections/admin/eigenhand/stripTraceFrame';
 import type { Zoom } from '@/sections/admin/eigenhand/stripZoom';
 import { PathOverlay } from '@/sections/admin/shell/PathOverlay';
 import type { Stroke } from '@/sections/admin/shell/pathOverlay';
@@ -38,7 +39,7 @@ export function PfadLayer({
   return (
     <Box
       component="svg"
-      viewBox={`0 0 ${widthPx} ${heightPx}`}
+      viewBox={`${STRIP_PICTURE_EDGE} ${STRIP_PICTURE_EDGE} ${widthPx} ${heightPx}`}
       width={widthPx * zoom}
       height={heightPx * zoom}
       // Over the image, never in its way: the strip's own click opens the Lupe.

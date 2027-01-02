@@ -208,6 +208,7 @@ export const fetchEigenhandStrip = async (
   box?: number,
   ohneLineatur = false,
   roh = false,
+  retry?: RetryOptions,
 ): Promise<Blob> => {
   const params = new URLSearchParams();
   if (box !== undefined) params.set('box', String(box));
@@ -219,6 +220,8 @@ export const fetchEigenhandStrip = async (
     `${apiRoot()}/eigenhand/strips/${encodeURIComponent(hand)}/${encodeURIComponent(strip)}/${encodeURIComponent(
       fassung,
     )}${qs}`,
+    {},
+    retry,
   );
   if (!res.ok) {
     await asJson<never>(res); // raises the typed ApiError with the server's detail

@@ -221,7 +221,7 @@ export function LetterView() {
   return (
     <Box sx={{ p: { xs: 2, md: 3 }, overflowY: 'auto' }} ref={headRef}>
       <ViewHeader
-        eyebrow={de.admin.shell.areaLetters}
+        eyebrow={de.admin.shell.viewLetters}
         titleText={fmt(t.letterHeading, { key: letter?.glyph ?? glyphKey })}
         note={order.caption}
         title={

@@ -52,6 +52,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useBlocker } from 'react-router-dom';
 
 import { InfoHint } from '@/components/InfoHint';
 import { getEigenhandPfadeWithEtag, patchEigenhandPfad } from '@/lib/api';
@@ -74,7 +75,12 @@ import {
   type Drawing,
   type SpanSeam,
 } from '@/sections/admin/eigenhand/letterSpans';
-import { stripRegistration, stripTraceSeed, type StripTraceSeed } from '@/sections/admin/eigenhand/stripTraceFrame';
+import {
+  STRIP_PICTURE_EDGE,
+  stripRegistration,
+  stripTraceSeed,
+  type StripTraceSeed,
+} from '@/sections/admin/eigenhand/stripTraceFrame';
 import type { StripTraceTarget } from '@/sections/admin/eigenhand/stripBoxRows';
 import { useStripImage } from '@/sections/admin/eigenhand/useStripImage';
 import { apiErrorText, type ApiErrorText } from '@/sections/admin/shell/apiErrorText';
@@ -390,12 +396,39 @@ export function StripTraceEditor({
 
   const canSave = Boolean(target && seed && listFor && savable.length > 0 && dirty && !saving);
   const hasNext = cursor + 1 < targets.length;
+  // Opened on one word alone there is no queue: nothing to count, no „weiter"
+  // and no last word to announce.
+  const several = targets.length > 1;
 
   // A hand-drawn Bahn exists nowhere else until it is stored — no follower run
   // recreates it — so the surface that creates it does not let a stray Escape
   // or a mis-hit „Schließen" take it silently. The plate editor has the same
   // gap; carrying the guard over there is its own change.
   const leave = () => (dirty ? setAskDiscard(true) : onClose());
+
+  // The back key is a third way out, and on a tablet the nearest one. The
+  // editor fills the screen but is no step in the history, so it would leave
+  // the page UNDER the drawing and take the drawing with it. It closes the
+  // editor instead, through the same question. Only back and forward: the list
+  // beneath rewrites its own address while the editor is open.
+  const blocker = useBlocker(({ historyAction }) => open && historyAction === 'POP');
+  const backAsks = blocker.state === 'blocked' && dirty && !saving;
+  useEffect(() => {
+    if (blocker.state !== 'blocked' || backAsks) return;
+    blocker.reset();
+    if (!saving) onClose();
+  }, [blocker, backAsks, saving, onClose]);
+  const stay = () => {
+    setAskDiscard(false);
+    blocker.reset?.();
+  };
+  // Reloading and closing the tab are the browser's own, and so is its question.
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [dirty]);
 
   // Full screen with every control ABOVE the drawing surface, and the paper
   // suppressing selection and the context menu — the plate editor's two tablet
@@ -424,9 +457,11 @@ export function StripTraceEditor({
             ? fmt(t.place, { strip: target.strip, fassung: target.fassung, nr: target.boxIndex })
             : t.empty}
         </Typography>
-        <Typography component="span" variant="caption" color="textSecondary">
-          {fmt(t.queue, { nr: cursor + 1, total: targets.length })}
-        </Typography>
+        {several && (
+          <Typography component="span" variant="caption" color="textSecondary">
+            {fmt(t.queue, { nr: cursor + 1, total: targets.length })}
+          </Typography>
+        )}
         <InfoHint title={t.title} label={t.introAria}>
           <Typography variant="body2">{t.intro}</Typography>
         </InfoHint>
@@ -447,22 +482,24 @@ export function StripTraceEditor({
           </Button>
           <Button
             size="small"
-            variant="outlined"
+            variant={several ? 'outlined' : 'contained'}
             onClick={() => void save(false)}
             disabled={!canSave}
             sx={{ minHeight: TOUCH_TARGET }}
           >
             {t.save}
           </Button>
-          <Button
-            size="small"
-            variant="contained"
-            onClick={() => void save(true)}
-            disabled={!canSave || !hasNext}
-            sx={{ minHeight: TOUCH_TARGET }}
-          >
-            {t.saveNext}
-          </Button>
+          {several && (
+            <Button
+              size="small"
+              variant="contained"
+              onClick={() => void save(true)}
+              disabled={!canSave || !hasNext}
+              sx={{ minHeight: TOUCH_TARGET }}
+            >
+              {t.saveNext}
+            </Button>
+          )}
         </Stack>
       </DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, pb: 1 }}>
@@ -640,7 +677,7 @@ export function StripTraceEditor({
             {t.spansNone}
           </Typography>
         )}
-        {!hasNext && (
+        {several && !hasNext && (
           <Typography variant="caption" sx={{ display: 'block', mb: 1, color: paper.inkSoft }}>
             {t.saveLast}
           </Typography>
@@ -669,7 +706,14 @@ export function StripTraceEditor({
             ghost={showStored && dirty ? seed.strokes : null}
             onPoint={onPoint}
             underlay={
-              <image href={url} x={0} y={0} width={seed.width} height={seed.height} preserveAspectRatio="none" />
+              <image
+                href={url}
+                x={STRIP_PICTURE_EDGE}
+                y={STRIP_PICTURE_EDGE}
+                width={seed.width}
+                height={seed.height}
+                preserveAspectRatio="none"
+              />
             }
             overlayNode={
               spansHold && spans !== null && spans.length > 0 ? (
@@ -686,20 +730,20 @@ export function StripTraceEditor({
           />
         )}
       </DialogContent>
-      <Dialog open={askDiscard} onClose={() => setAskDiscard(false)}>
+      <Dialog open={askDiscard || backAsks} onClose={stay}>
         <DialogTitle>{t.discardTitle}</DialogTitle>
         <DialogContent>
           <Typography variant="body2">{t.discardBody}</Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setAskDiscard(false)} sx={{ minHeight: TOUCH_TARGET }}>
+          <Button onClick={stay} sx={{ minHeight: TOUCH_TARGET }}>
             {t.discardStay}
           </Button>
           <Button
             color="warning"
             variant="contained"
             onClick={() => {
-              setAskDiscard(false);
+              stay();
               onClose();
             }}
             sx={{ minHeight: TOUCH_TARGET }}

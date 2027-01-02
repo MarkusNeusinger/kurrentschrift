@@ -8,11 +8,13 @@ import {
   keysOfText,
   lettersUrl,
   neighbourLetters,
+  ownWordsUrl,
   pairKeysOfText,
   readEigenhandFocus,
   readHandFocus,
   readJoinFocus,
   readLetterFocus,
+  readOwnWordFocus,
   readStripBoxSpecimen,
   readWordFocus,
   stripBoxSpecimen,
@@ -171,6 +173,18 @@ describe('focus links', () => {
     );
     // The default display mode is absent from every URL, like every default.
     expect(eigenhandUrl('streifen', { modus: 'liste' })).toBe('/admin/eigenhand?reiter=streifen');
+  });
+
+  it('opens the start page on one written word, and reads that address back', () => {
+    const word = { strip: 'S0041', fassung: 'F02', box: 0 };
+    expect(ownWordsUrl()).toBe('/admin');
+    expect(ownWordsUrl(word)).toBe('/admin?strip=S0041&fassung=F02&box=0');
+    expect(ownWordsUrl(word, 'mn-suetterlin')).toBe('/admin?strip=S0041&fassung=F02&box=0&h=mn-suetterlin');
+    expect(readOwnWordFocus(params('strip=S0041&fassung=F02&box=0'))).toEqual(word);
+    // Half an address opens nothing, and neither does a box that is no number.
+    expect(readOwnWordFocus(params('strip=S0041&fassung=F02'))).toBeNull();
+    expect(readOwnWordFocus(params('strip=S0041&fassung=F02&box=zwei'))).toBeNull();
+    expect(readOwnWordFocus(params(''))).toBeNull();
   });
 
   it('reads a box address back, and refuses anything that is not one', () => {

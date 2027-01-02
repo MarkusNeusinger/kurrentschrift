@@ -89,7 +89,7 @@ export const common = {
   info: {
     open: 'Mehr dazu',
   },
-  // Full-page boot states (BootStatus call sites in AdminLayout and QuizView).
+  // Full-page boot states (BootStatus call sites in VorlageLayout and QuizView).
   boot: {
     apiUnreachable: 'API nicht erreichbar',
     apiColdStart: 'API startet (Cold Start), einen Moment …',
@@ -140,7 +140,7 @@ export const common = {
         title: 'Diese Ansicht ist beim Aufbau gescheitert',
         body: 'Die technische Meldung steht in der Browser-Konsole. Kopfleiste und geladene Daten bleiben stehen — die anderen Ansichten lassen sich weiter öffnen.',
       },
-      toStart: 'Zur Vorlagen-Auswahl',
+      toStart: 'Zu den Wörtern',
     },
   },
   // 404 surface (NotFoundPage).

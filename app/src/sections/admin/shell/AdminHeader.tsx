@@ -8,12 +8,11 @@
 // the width for chart crops, letter grids and pair matrices.
 //
 // It carries everything that is true for the WHOLE workbench and nothing that
-// belongs to a single view: the four areas (Buchstaben · Übergänge · Wörter ·
-// Eigenhand) and the way into the Auftragskorb — the open COUNT sits one row
-// down in the Scope-Leiste, as words in the field that names the Vorlage the
-// basket belongs to. The letter grid that
-// used to sit here permanently moved into the Buchstaben view, where it belongs
-// — see LetterPicker.
+// belongs to a single view: the three areas (Wörter · Bögen · Vorlage) and the
+// way into the Auftragskorb — the open COUNT sits one row down in the
+// Scope-Leiste, as words in the field that names the Vorlage the basket belongs
+// to. The letter grid that used to sit here permanently moved into the
+// Buchstaben view, where it belongs — see LetterPicker.
 //
 // WHICH Vorlage is being worked on moved one row down, into the Scope-Leiste:
 // the chip and the bar's Vorlage field were the same link to the same picker,
@@ -29,21 +28,22 @@ import { HeaderBar, HeaderNavLink, Wordmark, adminTap } from '@/components/Heade
 import { useAdmin } from '@/context/adminState';
 import { de, fmt, styleLabel } from '@/locales/admin';
 import { paths } from '@/routes/paths';
+import { adminArea } from '@/sections/admin/shell/adminArea';
 import { ScopeBar } from '@/sections/admin/shell/ScopeBar';
 import { hitArea } from '@/styles/hitArea';
 
 const AREAS = [
-  { to: paths.admin.letters, label: de.admin.shell.areaLetters },
-  { to: paths.admin.joins, label: de.admin.shell.areaJoins },
-  { to: paths.admin.words, label: de.admin.shell.areaWords },
-  // Beside the three Vorlage views rather than inside them: Eigenhand belongs
-  // to a hand, and the Vorlage chip does not apply to it.
-  { to: paths.admin.eigenhand, label: de.admin.shell.areaEigenhand },
+  { area: 'words', to: paths.admin.root, label: de.admin.shell.areaOwnWords },
+  { area: 'sheets', to: paths.admin.eigenhand, label: de.admin.shell.areaSheets },
+  // One entry for the whole teaching chart: its picker and the three views
+  // behind it are told apart one row down, in the area's own row.
+  { area: 'vorlage', to: paths.admin.vorlage, label: de.admin.shell.areaVorlage },
 ] as const;
 
 export function AdminHeader({ openCount, onOpenKorb }: { openCount: number | null; onOpenKorb: () => void }) {
   const { source } = useAdmin();
   const { pathname } = useLocation();
+  const area = adminArea(pathname);
   const t = de.admin.shell;
   // The basket belongs to the VORLAGE. The bar says so visibly; the icon
   // button says it in its name, so the two never disagree — and it names the
@@ -52,7 +52,7 @@ export function AdminHeader({ openCount, onOpenKorb }: { openCount: number | nul
   //
   // The count rides along where it is known. The removed badge had it, and the
   // Scope-Leiste has it — but on a phone the bar scrolls its ACTIVE field into
-  // view, and on /admin/eigenhand that is the Hand field, so the Vorlage field
+  // view, and on the hand's pages that is the Hand field, so the Vorlage field
   // carrying „⚑ 3 offen" can be off screen. One name, both facts.
   const korbLabel = !source
     ? t.openKorb
@@ -79,7 +79,7 @@ export function AdminHeader({ openCount, onOpenKorb }: { openCount: number | nul
         }}
       />
 
-      {/* The four views. `order` puts them on their own full-width row on
+      {/* The three areas. `order` puts them on their own full-width row on
           phones, under the wordmark instead of squeezed beside it. */}
       <Box
         component="nav"
@@ -91,7 +91,7 @@ export function AdminHeader({ openCount, onOpenKorb }: { openCount: number | nul
           flex: { xs: '1 0 100%', sm: 1 },
           order: { xs: 3, sm: 0 },
           justifyContent: { xs: 'flex-start', sm: 'flex-end' },
-          // At xs the four links scroll instead of wrapping, so the header
+          // At xs the links scroll instead of wrapping, so the header
           // stays TWO rows on a phone (V15) — with the Scope-Leiste under it
           // a third row would push the work off the screen.
           //
@@ -109,13 +109,15 @@ export function AdminHeader({ openCount, onOpenKorb }: { openCount: number | nul
           ml: { sm: 'auto' },
         }}
       >
-        {AREAS.map((area) => (
+        {AREAS.map((entry) => (
           <HeaderNavLink
-            key={area.to}
-            label={area.label}
-            to={area.to}
-            active={pathname.startsWith(area.to)}
-            exact={pathname === area.to}
+            key={entry.area}
+            label={entry.label}
+            to={entry.to}
+            // By area, not by prefix: every admin address starts with the first
+            // entry's own.
+            active={entry.area === area}
+            exact={pathname === entry.to}
           />
         ))}
       </Box>

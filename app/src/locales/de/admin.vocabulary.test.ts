@@ -60,6 +60,20 @@ describe('admin vocabulary', () => {
     }
   });
 
+  // The start page says „Weg", the author's own word for the line („weg
+  // nachfahren", 2027-01-01), and is the first page of the rebuilt admin to do
+  // so (Q8 b, addendum of 2027-01-02). One page, one noun: „Bahn" would be the
+  // second name for the same line on one screen.
+  it('names the line „Weg" on the written words, and only that', () => {
+    const own = strings(admin.ownWords, 'ownWords');
+    expect(own.length).toBeGreaterThan(40);
+    expect(own.some(([, value]) => value.includes('Weg'))).toBe(true);
+    for (const [key, value] of own) {
+      expect(value, key).not.toMatch(RETIRED);
+      expect(value, key).not.toMatch(/\bBahn/);
+    }
+  });
+
   it('actually walks the catalog, so the guard cannot pass on an empty sweep', () => {
     // A guard that reaches no string is green forever. Both halves are pinned:
     // the walk finds the strings, and the pattern recognises what it looks for.

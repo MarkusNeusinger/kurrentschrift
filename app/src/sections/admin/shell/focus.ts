@@ -26,12 +26,13 @@ import { DEFAULT_LIST_VIEW, LIST_PARAMS, type ListView } from '@/sections/admin/
 // (admin-redesign.md Q2 a). It is optional everywhere and never part of a
 // page's title: the subject did not change because the hand did.
 //
-// In this phase it is WRITTEN and carried, not yet ADOPTED: nothing feeds a
-// URL hand back into the active scope, so a pasted link states which hand it
-// was filed under without switching the workbench to it. That is deliberate —
-// adopting it needs a rule for the case where the URL and the picker disagree,
-// and the row itself gets its own `work_items.hand_id` in Phase 3 (V7) — but
-// it is the reason nobody should read `h=` as „this page acts on that hand".
+// It is WRITTEN and carried, and only the start page ADOPTS it: everywhere else
+// a pasted link states which hand it was filed under without switching the
+// workbench to it, so nobody should read `h=` as „this page acts on that hand".
+// The start page has to, because its address names a written word, and every
+// hand writes the same strips of one plan: under another hand the link would
+// open somebody else's copy without a sign. It takes the parameter out of the
+// address once it has switched, so URL and picker can never disagree there.
 export const FOCUS_PARAMS = { glyph: 'g', left: 'l', right: 'r', word: 'w', specimen: 's', hand: 'h' } as const;
 
 // Eigenhand is the one admin area whose URL carries a PLACE rather than a
@@ -51,12 +52,9 @@ export const FOCUS_PARAMS = { glyph: 'g', left: 'l', right: 'r', word: 'w', spec
 // gallery because the split tore producer and consumer apart: a coverage cell
 // sits on `bestand`, the strips it selects on `streifen`.
 //
-// `strip`/`fassung`/`box` are the address of ONE written word box (V7). They
-// are WRITTEN and not yet read: a Korb row filed on a box resolves to the strip
-// surface with them, so the link is complete the day the surface opens on a
-// single box — which is Phase 4 („Unterrouten erst, wenn die Nachfahr-Liste
-// eine eigene Fläche wird", V2). Until then they name where the reader has to
-// look rather than taking them there, which is a better link than none.
+// `strip`/`fassung`/`box` are the address of ONE written word box (V7). The
+// start page reads them and opens on that word (`ownWordsUrl` below), which is
+// where a Korb row filed on a box leads; the Bögen page still only carries them.
 export const EIGENHAND_PARAMS = {
   reiter: 'reiter',
   item: 'item',
@@ -243,11 +241,33 @@ export const stripBoxSpecimen = (strip: string, fassung: string, boxIndex: numbe
 
 const STRIP_BOX_SPECIMEN = /^([^/]+)\/([^/#]+)#(\d+)$/;
 
+/** One written word, as an address: strip, Fassung, box index. */
+export type StripBoxAddress = { strip: string; fassung: string; box: number };
+
 /** That address read back, or `null` for anything that is not one — a filed id
  * is free text in the column, so the link builder has to be able to refuse. */
-export function readStripBoxSpecimen(id: string | null): { strip: string; fassung: string; box: number } | null {
+export function readStripBoxSpecimen(id: string | null): StripBoxAddress | null {
   const match = id === null ? null : STRIP_BOX_SPECIMEN.exec(id);
   return match ? { strip: match[1], fassung: match[2], box: Number(match[3]) } : null;
+}
+
+/** The start page with one written word open. The hand comes last, as in the
+ * other builders, and is carried without being adopted (see the head). */
+export const ownWordsUrl = (address?: StripBoxAddress | null, hand?: string | null): string =>
+  withParams(paths.admin.root, [
+    [EIGENHAND_PARAMS.strip, address?.strip],
+    [EIGENHAND_PARAMS.fassung, address?.fassung],
+    // As in `eigenhandUrl`: box 0 is a real box and must not vanish.
+    [EIGENHAND_PARAMS.box, address ? String(address.box) : null],
+    [FOCUS_PARAMS.hand, hand],
+  ]);
+
+/** Which written word the start page is asked to open, or `null` for none. */
+export function readOwnWordFocus(params: URLSearchParams): StripBoxAddress | null {
+  const strip = params.get(EIGENHAND_PARAMS.strip);
+  const fassung = params.get(EIGENHAND_PARAMS.fassung);
+  const box = params.get(EIGENHAND_PARAMS.box);
+  return strip && fassung && box !== null && /^\d+$/.test(box) ? { strip, fassung, box: Number(box) } : null;
 }
 
 // The characters behind a glyph_key, for the free-text fields and the pair

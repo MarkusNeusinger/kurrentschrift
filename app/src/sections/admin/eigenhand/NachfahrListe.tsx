@@ -25,6 +25,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { InfoHint } from '@/components/InfoHint';
+import { useAdmin } from '@/context/adminState';
 import { useRovingList } from '@/hooks/useRovingList';
 import { de, fmt } from '@/locales/admin';
 import { NachfahrRow } from '@/sections/admin/eigenhand/NachfahrRow';
@@ -75,6 +76,7 @@ export function NachfahrListe({
   const { fassungen, error, reload } = useEigenhandPfadBoxes(hand);
   const korbItems = useKorbItems();
   const fileMark = useFileMark();
+  const { sourceId, ownVorlage } = useAdmin();
   // Which rows are open — component state on purpose, the reason `LetterList`
   // gives: a link carries what the reader is looking FOR, not where they
   // happen to be looking.
@@ -110,10 +112,17 @@ export function NachfahrListe({
     setParams(next, { replace: true });
   };
 
-  const korbByBox = useMemo(() => korbCountsOf(korbItems)?.byStripBox ?? null, [korbItems]);
+  // The basket in memory is the OPEN Vorlage's, and this hand's Aufträge lie in
+  // the one of its own script: under another Vorlage the counts are unknown,
+  // not zero.
+  const ownBasket = ownVorlage?.id === sourceId;
+  const korbByBox = useMemo(
+    () => (ownBasket ? (korbCountsOf(korbItems)?.byStripBox ?? null) : null),
+    [ownBasket, korbItems],
+  );
   const rows = useMemo(
-    () => buildStripBoxRows({ fassungen: fassungen ?? [], korbByBox }),
-    [fassungen, korbByBox],
+    () => buildStripBoxRows({ hand, fassungen: fassungen ?? [], korbByBox }),
+    [hand, fassungen, korbByBox],
   );
   const counts = useMemo(() => boxFilterCounts(rows), [rows]);
   const selected = useMemo(
@@ -277,15 +286,21 @@ export function NachfahrListe({
               }
               // The Korb row for a box: a WORD item whose specimen is the box
               // itself (V7) — same dialog, same note field, one more namespace.
-              onMark={() =>
-                fileMark({
-                  target: { kind: 'word', word: row.word },
-                  specimen: {
-                    kind: 'strip',
-                    id: stripBoxSpecimen(row.strip, row.fassung, row.boxIndex),
-                    word: row.word,
-                  },
-                })
+              onMark={
+                ownVorlage === null
+                  ? undefined
+                  : () =>
+                      fileMark(
+                        {
+                          target: { kind: 'word', word: row.word },
+                          specimen: {
+                            kind: 'strip',
+                            id: stripBoxSpecimen(row.strip, row.fassung, row.boxIndex),
+                            word: row.word,
+                          },
+                        },
+                        ownVorlage,
+                      )
               }
             />
           ))}
