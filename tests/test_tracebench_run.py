@@ -115,7 +115,23 @@ def test_the_confirm_split_is_everything_else(tmp_path: Path) -> None:
     reference = load_reference(find_fixture_root(full_tree(tmp_path), "suetterlin", "words"))
     ids, warnings = select_split(reference, "confirm", None)
     assert set(ids) == set(EXTRA) and not set(ids) & TRACEBENCH_DEV_IDS
-    assert not warnings
+    # It spends the sealed set B as well, and that may not happen in silence.
+    assert len(warnings) == 1 and "SEALED" in warnings[0]
+
+
+def test_confirmation_set_a_opens_without_the_sealed_set_b(tmp_path: Path) -> None:
+    set_a, sealed = ["Einen", "Kugel", "Säbel", "ein", "scharfen"], ["einen", "haben", "wenn"]
+    rows = [row(i) for i in DEV + set_a + sealed]
+    reference = load_reference(find_fixture_root(build_tree(tmp_path, rows), "suetterlin", "words"))
+    ids, warnings = select_split(reference, "confirm-a", None)
+    assert set(ids) == set(set_a) and not warnings
+    assert set(select_split(reference, "confirm", None)[0]) == set(set_a + sealed)
+
+
+def test_set_a_below_five_words_is_refused_however_many_sealed_words_there_are(tmp_path: Path) -> None:
+    reference = load_reference(find_fixture_root(full_tree(tmp_path), "suetterlin", "words"))
+    with pytest.raises(SystemExit, match="--split confirm-a has 1 authored words"):
+        select_split(reference, "confirm-a", None)
 
 
 def test_a_confirmation_below_five_words_is_refused(tmp_path: Path) -> None:

@@ -32,7 +32,8 @@ Plan, routes and the pre-registered acceptance criteria live in
 | `metric.py` | The distances: `resample_by_step`, `dtw` (the `dtw_xh` headline — unconstrained, path-length normalised, forward only), `aiou` (paper-faithful, against the ink mask), `chamfer` (both directions, unaveraged), `rasterise_strokes`. **Zero project imports** — numpy and scipy only, pinned by a test. |
 | `frames.py` | The comparison frame (`BenchFrame`: crop pixels re-expressed in x-heights, derived only from the frozen entry) plus the stroke bookkeeping around it — `classify_strokes` (marks vs. body), `concat_body`, `lift_stats`, `match_marks`, and the shared `match_points` refusal contract. |
 | `counters.py` | The structure counters at the hard places: `count_crossings` (over `tools.pairlab.landmarks`) and `count_retraces` (over `core.geometry.detect_retrace_pairs`), both detected on BOTH sides at one common discretisation and matched with refusal. |
-| `sets.py` | `TRACEBENCH_DEV_IDS` — the ten hand-traced development words, append-never. |
+| `sets.py` | `TRACEBENCH_DEV_IDS` — the nineteen hand-traced development words, append-never — and `TRACEBENCH_CONFIRM_A_IDS`, confirmation set A. What is in neither belongs to the sealed set B. |
+| `corners.py` | The corner sensor: how many tips of the hand's path a candidate cuts off, and how many of its own tips the hand does not have. |
 | `reference.py` | The scored-against side: the frozen `word_instances.json` + each entry's `word.json` → one `BenchFrame`, the stored row and the lazily read ink mask per specimen. `frame_stale` and entry-less rows are excluded AND counted; the provenance filter is the caller's. |
 | `candidates.py` | What is graded: `Candidate` (literally a `word_instances` row, wire-bounds validated) plus the four providers — `chain` (through the harvest's own `chain_word_strokes`), `authored` (the identity gate), `traced`, `file` (mandatory literal `"frame": "word_registration"`). A provider failure is a row, never an exception. |
 | `summary.py` | The §14 columns per word (`score_word`), the run's block (`summarize`), the identity gate and the paired `compare` — whose sign test is IMPORTED from `tools.pairlab.chainbench`, never restated. |
@@ -68,10 +69,11 @@ uv run python -m tools.tracebench.run --candidate file --candidate-file follow.j
     --label follow-v1 --json follow.json.report --compare chain.report
 ```
 
-`--split dev` is the ten frozen words, `--split confirm` the held-out reserve
-(refused under five words), `--split all` prints that a combined number is not a
-held-out number. Every run starts by asserting that all ten development words
-are present as `authored`, non-`frame_stale` rows — a ruler that lost a word
+`--split dev` is the nineteen frozen words, `--split confirm-a` the authored
+words of confirmation set A, `--split confirm` the whole held-out reserve, set A
+and the sealed set B together, which it says (both refused under five words).
+`--split all` prints that a combined number is not a held-out number. Every run
+starts by asserting that all nineteen development words are present as `authored`, non-`frame_stale` rows — a ruler that lost a word
 would report a better number for the rest.
 
 **Which base it measured.** Before that assertion, every entry point here

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from tools.tracebench.sets import TRACEBENCH_DEV_IDS
+from tools.tracebench.sets import TRACEBENCH_CONFIRM_A_IDS, TRACEBENCH_DEV_IDS
 
 
 def test_the_development_split_is_exactly_the_frozen_dev_assignment() -> None:
@@ -39,6 +39,36 @@ def test_the_development_split_is_exactly_the_frozen_dev_assignment() -> None:
         "und-4",
     }
     assert len(TRACEBENCH_DEV_IDS) == 19
+
+
+def test_confirmation_set_a_is_the_pre_registered_assignment() -> None:
+    """Twenty occurrences (tintenfolger.md §2.5), none of them a development
+    word. Pinned as a literal: a word of the sealed set B that slipped in here
+    would be opened by the next confirmation run, and it cannot be sealed again."""
+    assert isinstance(TRACEBENCH_CONFIRM_A_IDS, frozenset)
+    assert TRACEBENCH_CONFIRM_A_IDS == {
+        "Einen",
+        "Gaul",
+        "Gewehr",
+        "Kugel",
+        "Silber",
+        "Soldaten",
+        "Sporn",
+        "Säbel",
+        "Zorn",
+        "auch",
+        "auch-2",
+        "daß",
+        "ein",
+        "han",
+        "im",
+        "macht",
+        "regieren",
+        "scharfen",
+        "von",
+        "zu",
+    }
+    assert not TRACEBENCH_CONFIRM_A_IDS & TRACEBENCH_DEV_IDS
 
 
 def test_the_split_cannot_be_appended_to() -> None:

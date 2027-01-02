@@ -85,11 +85,11 @@ Die Ziffer nennt den Themenblock unten: **§1** Schrift & Paläografie ·
 - **P** — Paar-Aggregat §2 · Paar-Editor §5 · paariger Blindvergleich §4 · pair_loss §4 · Papier-Strecke §4 · Papier-Umkehr §4 · Passmarken §5 · Pfad-Form (`/write/word/{text}`) §2 · Pfeilhöhe (Sagitta) §3 · Plateau-Anker §4 · Platte (→ Drei Rollen) §2 · Plattenmaßstab (→ Eingabestufen) §5 · Platten-Wächter §5 · Platzierungsschranke §3 · Postkarte (Federprobe) §7 · Prerender-Pfad (Crawler) §2 · Prior-Landerichtung §2 · Priming §6 · Produktions-Init (`connector_init`) §4 · Provenance §2 · Provenienz-Stempel §4 · Prüfstein §4
 - **Q** — Quelle §2 · Query-String-Verlust (`no_query_string`) §2
 - **R** — R1–R5 §5 · R-gate (→ Eingabestufen) §5 · R-split (→ Eingabestufen) §5 · Radierer §5 · Rastersuchlauf §3 · Ratsche (Ratschen-Budget) §3 · Re-Baseline §4 · Rechteck-Reparatur §5 · Referenzsatz (nachgefahren) §4 · Referenzwörter (Eigenhand) §5 · Registrierung §2 · Regel-Fix vor Override §5 · Render-Kontext §2 · Report-Only-Woche §2 · Report-Spalte §4 · reproduced §5 · Reservierungs-Veto §4 (→ Lineal-Soll-Budget) · Residualprofil §4 · Rückfahrt statt Absetzen (→ Strang-Dekodierung) §3 · resolution §5 · Restart-Klasse (`CAP_RESTART_BASES`) §2 · Retrace §1 · Retrace-Guard §3 · Retrace-Segment §4 · Rettungsweg §5 · Rohzahlen-Chip §5 · Rollen-Spalte (geplant) §5 · Rollen-Token §5 · Route G §4 · Roving-Liste §5 · Rückgabe an Autor §5 · Rückhaltemenge §4 · Rückhaltemenge (Eigenhand) §5
-- **S** — Saat-Abstand §3 · Saat-Form §3 · Saat-Korrespondenz §3 · Saat-Rampe (→ Saat-Form) §3 · Saat-Registrierung, Streifen (→ Eingabestufen) §5 · Saat-Rest (→ Saat-Abstand) §3 · Saat-Überschuss (→ Saat-Abstand) §3 · Saat-Versatz (→ Saat-Abstand) §3 · Same-Hand-Disziplin §4 · Säulenabgang (`stem_depart`) §2 · Schienen-Auslauf §3 · Schlange (Folger) §3 · Schräglage §1 · Schreib-Karte §2 · Schreibtafel §7 · Schriftgrößen-Leiter §7 · Schriftkunde (Seite) §7 · Schleifenbereich §2 · Schleifen-Registrierung §2 · Schleifen-Schluss (→ Zwei-Züge-Modell) §4 · Schleifen-Sehne §4 · Strichart-Regel §5 · Strichtrennung (`stroke_separation`, → Zwei-Züge-Modell) §4 · Schnittband §5 · Schnittmarken §5 · Schwellzug §1 · Scope-Leiste §5 · Score §4 · Segment-Attribution §4 · Sehnen-Schwelle §3 · Sektion §2 · Selbstsprung (→ Strang-Dekodierung) §3 · Shaping §2 · Sichtbarkeitsschwelle §4 · Sieb-Disziplin (→ Siebung) §5 · Siebung §5 · Sigma-Lognormal §6 · Skelett §3 · Skip-Eintrag §5 · Slant-Spalte §4 · Slot §2 · Span-Herkunft §5 · Span-Zuordner §5 · Specimen §2 · Spike-Verhältnis §4 · Spitzfeder §1 · Spitzen-Lesung (→ Strang-Dekodierung) §3 · Spline-Basis-Median §2 · Sprung-Beweis §2 · Sprung-Gate (Laufform) §2 · `stage` (work_items) §5 · Stamm-Rückpass §2 · Stand (Laufform, → Laufform-Stand) §5 · Stand-Block §5 · Statistik-Cache §2 · Statistik-Seite §7 · Status-Vokabular §5 · Stehendes Setup §5 · Streifen (Eigenhand) §5 · Streifen-Editor §5 · Streifenkartei §5 · Streifenplan §5 · Stiftmarke §5 · Streifen-Befund §5 · Streifen-Pfad §5 · St-Ligatur §1 · Strang §3 · Strang-Dekodierung §3 · Strichenden im Duktus-Fit (→ gemessene Kopplungshöhe) §3 · Stub §3 · Stummel-Filter (→ Strang-Dekodierung) §3 · Stufe-3-Tor (→ Eingabestufen) §5 · Stufen-Doktrin §5 · Style §2 · Subjekt-Stepper §5 · Sütterlin §1
+- **S** — Saat-Abstand §3 · Saat-Form §3 · Saat-Korrespondenz §3 · Saat-Rampe (→ Saat-Form) §3 · Saat-Registrierung, Streifen (→ Eingabestufen) §5 · Saat-Rest (→ Saat-Abstand) §3 · Saat-Überschuss (→ Saat-Abstand) §3 · Saat-Versatz (→ Saat-Abstand) §3 · Same-Hand-Disziplin §4 · Säulenabgang (`stem_depart`) §2 · Schienen-Auslauf §3 · Schlange (Folger) §3 · Schräglage §1 · Schreib-Karte §2 · Schreibtafel §7 · Schriftgrößen-Leiter §7 · Schriftkunde (Seite) §7 · Schleifenbereich §2 · Schleifen-Registrierung §2 · Schleifen-Schluss (→ Zwei-Züge-Modell) §4 · Schleifen-Sehne §4 · Strichart-Regel §5 · Strichtrennung (`stroke_separation`, → Zwei-Züge-Modell) §4 · Schnittband §5 · Schnittmarken §5 · Schwellzug §1 · Scope-Leiste §5 · Score §4 · Segment-Attribution §4 · Sehnen-Schwelle §3 · Sektion §2 · Selbstsprung (→ Strang-Dekodierung) §3 · Shaping §2 · Sichtbarkeitsschwelle §4 · Sieb-Disziplin (→ Siebung) §5 · Siebung §5 · Sigma-Lognormal §6 · Skelett §3 · Skip-Eintrag §5 · Slant-Spalte §4 · Slot §2 · Span-Herkunft §5 · Span-Zuordner §5 · Specimen §2 · Spike-Verhältnis §4 · Spitzfeder §1 · Spitzen-Lesung (→ Strang-Dekodierung) §3 · Spitzenregel §3 · Spline-Basis-Median §2 · Sprung-Beweis §2 · Sprung-Gate (Laufform) §2 · `stage` (work_items) §5 · Stamm-Rückpass §2 · Stand (Laufform, → Laufform-Stand) §5 · Stand-Block §5 · Statistik-Cache §2 · Statistik-Seite §7 · Status-Vokabular §5 · Stehendes Setup §5 · Streifen (Eigenhand) §5 · Streifen-Editor §5 · Streifenkartei §5 · Streifenplan §5 · Stiftmarke §5 · Streifen-Befund §5 · Streifen-Pfad §5 · St-Ligatur §1 · Strang §3 · Strang-Dekodierung §3 · Strichenden im Duktus-Fit (→ gemessene Kopplungshöhe) §3 · Stub §3 · Stummel-Filter (→ Strang-Dekodierung) §3 · Stufe-3-Tor (→ Eingabestufen) §5 · Stufen-Doktrin §5 · Style §2 · Subjekt-Stepper §5 · Sütterlin §1
 - **T** — t-Brücke §3 · Tafel §2 · Tagesstreifen §7 · tail_adapt/head_adapt §3 · tail_stub_delta §3 · Template §2 · Tikhonov-Regularisierung §3 · Tintenabstand §4 · Tintenboden §7 · Tinten-Brücke (→ Strang-Dekodierung) §3 · Tinten-Evidenz-Maske §3 · Tintenfolger §3 · Tintenpfad (→ Strang-Dekodierung · Duell-Namen) §3 · Tintentreue §5 · Tintentreue-Kalibrierung §5 · Tintentreue-Verteilung (→ Tintentreue) §5 · Tinten-Klammer §3 · Tintenlücke §3 · Tinten-Soll §3 · Tinten-Zuweisung per Strecke §3 · Topologie-Reparatur §3 · Topologie-Verlust (Kringel) §4 · Topologie-Wächter §3 · tracebench §4 · Trainingsmenge (nachgefahrene Bahnen) §5 · Trainingssatz (Eigenhand) §5 · Trajektorien-Recovery §6 · Trefferfläche (`hitArea`) §5 · Triage-Pflicht §5 · Typo-Boden §5
 - **U** — Umbruch der Federprobe §7 · Unantastbare Lineatur §7 · Unstetigkeits-Preis §3 · Unstetigkeits-Sensor §4 · Unteransicht (Eigenhand) §5 · Unvollständige Wortprobe §5
 - **Ü** — Übergabekarte §5 · Übergang §2 · Übergangs-Generator §2 · Übergangsraum §5 · Überlappungsterm §3 · Übungsblatt §7 · understanding §5
-- **V** — Variante §2 · Varianten-Band (geplant) §5 · Verbinder-Mitschnitt §4 · Vergleichsstreifen (geplant) §5 · Vereinfachungs-Gate §5 · Verfahrensseite §4 · Vier Augen (geplant) §4 · Vereinigungsfenster §3 · Verlässlichkeitsschranke §4 · Verschmelzungs-Anzeiger §4 · Verworfen §5 · Vorkommensschranke §2 · Vorlage §2 · Vorregistrierung §4 · Vorschlag (Streifen-Befund) §5 · Vorschub-Kalibrierung §2 · Vorschrift §1
+- **V** — Variante §2 · Varianten-Band (geplant) §5 · Verbinder-Mitschnitt §4 · Vergleichsstreifen (geplant) §5 · Vereinfachungs-Gate §5 · Verfahrensseite §4 · verfehlte Ecke §4 · Vier Augen (geplant) §4 · Vereinigungsfenster §3 · Verlässlichkeitsschranke §4 · Verschmelzungs-Anzeiger §4 · Verworfen §5 · Vorkommensschranke §2 · Vorlage §2 · Vorregistrierung §4 · Vorschlag (Streifen-Befund) §5 · Vorschub-Kalibrierung §2 · Vorschrift §1
 - **W** — W1–W6 §5 · Wachstumsschleife (Eigenhand) (geplant) §5 · Wächter-Ausgang §4 · Wackler §4 · Warp §3 · Wellen-Basis §3 · Werkbank §5 · wordbench/glyphbench/pairlab/chainbench §4 · work_items §5 · Wort-Ausschnitt (Eigenhand) §5 · Wortkasten (Admin-Redesign) §5 · Wort-Editor §5 · Wortrunde (humanbench) §4 · Wort-Tintenlücke §2 · Wort-Trace §2 · Wortvorrat §5 · Wurzel-Digest (`root_digest`) §4
 - **X** — x-Höhe (`xh`) §1
 - **Z** — Zeichenbreiten-Mittel (`AVG_ADVANCE_UNITS`) §7 · Zeilen-Gate (Laufform) §2 · Zeilenmarke §7 · Zelle einsetzen §5 · Ziehung (→ Rückhaltemenge (Eigenhand)) §5 · zirkuläres Kriterium §4 · zonale Rückweisung (`zonal`) §3 · „Zug um Zug“ §7 · Zwei Stillen (Leerzustands-Regel) §5 · Zwei-Drittel-Gesetz §6 · Zwei-Züge-Modell §4 · Zögling (geplant) §4
@@ -1695,6 +1695,24 @@ Konfiguration reproduzierbar (`--legacy-p6`, die Prototyp-Zeile
 `--legacy-p5`) — §14 „Welle `sep11`", „Tintenpfad-Arme `sep11`" und
 „Tintenpfad-Adoption `sep12`"
 
+**Spitzenregel** *(tip rule, `python -m tools.pairlab.tip_rule`)* — die Stufe
+NACH dem Folger, die den Weg an Spitzen und Kreuzungen neu legt. Dort
+laufen zwei Striche ineinander, und die Mittelachse der Tinte, die der
+Tintenpfad fährt, ist nicht mehr der Weg der Feder: An der Spitze kehrt sie
+zu früh um, an der Kreuzung zieht sie beide Striche zueinander. Die Regel
+misstraut dem Weg nahe an Verzweigungen des Skeletts, wo die Tinte breiter
+als die Feder ist und an abgerundeten Ecken, und legt diese Stellen aus den
+sauberen Strichen daneben neu, glatt durch eine Kreuzung oder mit einer Ecke
+eine halbe Federbreite vor dem Tintenende. Gewählt wird die Linie, deren
+federbreiter Strich die Tinte am besten trifft. Reihenfolge und Absetzer
+bleiben die des Folgers, und keine neue Linie darf ein Stück Papier auf der
+anderen Seite passieren. Was sie nicht kann: eigene Fehler erkennen,
+ausgelassene Striche ergänzen, zugelaufene Schlaufen öffnen. Auf der Platte
+bestanden (2027-01-02), auf der eigenen Hand ungeprüft. *Technisch:*
+`TipRuleWeights`, `relay_word`, `passes_other_side`; liest eine
+Kandidaten-Datei und schreibt eine neue → messjournal.md §14 „Spitzenregel
+`jan02`"
+
 **Wellen-Basis** *(wave basis, `--wave-spacing`)* — die Physik-Bedingung
 des Autors („die Punkte können sich nur wie eine Welle zusammenhängend
 verschieben", 2026-09-11) als PARAMETERRAUM statt als Preis: im
@@ -2362,6 +2380,20 @@ vergleichbar. Fällt `D0` unter `2h`, verschwindet die Binnenfläche —
 genau der Effekt, den der Federwechsel auf 0,097 auslöst. →
 messjournal.md §14 „Ink-Clearance an die Feder `sep05`“ ·
 notes/kringel-binnenflaechen-2026-09-06.md
+
+**verfehlte Ecke** *(missed corner, `python -m tools.tracebench.corners`)* —
+eine Spitze oder ein Umkehrpunkt der Handspur, an dem eine Bahn weiter als
+eine halbe Federbreite vorbeigeht: Der federbreite Strich deckt die Stelle
+nicht mehr, an der die Feder gewendet hat. Weil eine Spitze zu erreichen nicht
+heißt, sie an die richtige Stelle zu setzen, stehen drei Zähler daneben: die
+**getroffene Ecke** (die Bahn hat dort selbst eine Ecke), die **Ecke neben der
+Handspur** (eine Ecke der Bahn weiter als eine halbe Feder von der Spur, also
+zu weit hinausgeschoben) und die **fremde Ecke** (die Hand hat im Umkreis von
+0,2 xh keine). `dtw_xh` bewegt sich an diesem Fehler mit, sagt aber nicht, wo er
+sitzt; die Ampel sieht ihn gar nicht. *Technisch:* Wende über 95° zwischen den
+Sehnen 0,15 xh davor und danach (`CORNER_MIN_TURN_DEG`, `CHORD_STEPS`), Zähler
+`missed` · `matched` · `off` · `foreign`, nur auf nachgefahrenen Wörtern; kein
+Teil des Lineals → messjournal.md §14 „Spitzenregel `jan02`"
 
 **Kringel-Landmarke** — die Erwartung „diese Schleife muss offen bleiben"
 als Eigenschaft JE BUCHSTABE und JE SCHLEIFE statt als eine Schwelle für

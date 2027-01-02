@@ -425,8 +425,20 @@ def test_select_ids_uses_the_frozen_split_and_words_override_it(tmp_path: Path) 
     reference = load_reference(_fixture_root(tmp_path))
     assert select_ids(reference, "dev", None) == ["die"]  # "die" is a frozen dev id
     assert select_ids(reference, "confirm", None) == []
+    assert select_ids(reference, "confirm-a", None) == []
     assert select_ids(reference, "dev", "nothing") == []
     assert select_ids(reference, "confirm", "die") == ["die"]  # --words overrides the split
+
+
+def test_confirm_a_keeps_the_sealed_set_off_the_page() -> None:
+    from types import SimpleNamespace
+
+    from tools.tracebench.sets import TRACEBENCH_CONFIRM_A_IDS
+
+    of_set_a = sorted(TRACEBENCH_CONFIRM_A_IDS)[0]
+    reference = SimpleNamespace(authored_ids=lambda: ["die", of_set_a, "in-neither-list"])
+    assert select_ids(reference, "confirm-a", None) == [of_set_a]
+    assert select_ids(reference, "confirm", None) == [of_set_a, "in-neither-list"]
 
 
 def test_cli_defaults_do_not_read_a_clock() -> None:

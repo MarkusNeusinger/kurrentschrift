@@ -67,4 +67,33 @@ TRACEBENCH_DEV_IDS = frozenset(
 )
 
 
-__all__ = ["TRACEBENCH_DEV_IDS"]
+# Confirmation set A of the same assignment (§2.5): open for a pre-registered
+# confirmation. Everything outside both lists is set B, which stays sealed —
+# and until this constant existed `--split confirm` opened the two together.
+TRACEBENCH_CONFIRM_A_IDS = frozenset(
+    {
+        "Einen",
+        "Gaul",
+        "Gewehr",
+        "Kugel",
+        "Silber",
+        "Soldaten",
+        "Sporn",
+        "Säbel",
+        "Zorn",
+        "auch",
+        "auch-2",
+        "daß",
+        "ein",
+        "han",
+        "im",
+        "macht",
+        "regieren",
+        "scharfen",
+        "von",
+        "zu",
+    }
+)
+
+
+__all__ = ["TRACEBENCH_CONFIRM_A_IDS", "TRACEBENCH_DEV_IDS"]

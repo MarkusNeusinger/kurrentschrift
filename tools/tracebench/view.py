@@ -58,7 +58,7 @@ from tools.tracebench.frames import BenchFrame, arc_length, classify_strokes, co
 from tools.tracebench.metric import dtw
 from tools.tracebench.reference import DEFAULT_FIXTURES_DIR, Reference, ReferenceEntry, load_reference
 from tools.tracebench.run import find_fixture_root
-from tools.tracebench.sets import TRACEBENCH_DEV_IDS
+from tools.tracebench.sets import TRACEBENCH_CONFIRM_A_IDS, TRACEBENCH_DEV_IDS
 from tools.tracebench.soll import SollRow, ductus_soll
 from tools.wordbench.roots import add_expect_root_argument, announce_roots, check_compared_roots
 
@@ -407,6 +407,8 @@ def select_ids(reference: Reference, split: str, words: str | None) -> list[str]
         return [i for i in authored if i in wanted or reference.entries[i].word in wanted]
     if split == "dev":
         return [i for i in authored if i in TRACEBENCH_DEV_IDS]
+    if split == "confirm-a":
+        return [i for i in authored if i in TRACEBENCH_CONFIRM_A_IDS]
     if split == "confirm":
         return [i for i in authored if i not in TRACEBENCH_DEV_IDS]
     return list(authored)
@@ -1171,7 +1173,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--set", dest="which", default="words", help="fixture set (words | pairs | a custom set name)")
     parser.add_argument("--fixtures", type=Path, default=DEFAULT_FIXTURES_DIR, help="fixture root")
     add_expect_root_argument(parser)
-    parser.add_argument("--split", default="dev", choices=("dev", "confirm", "all"))
+    parser.add_argument(
+        "--split",
+        default="dev",
+        choices=("dev", "confirm-a", "confirm", "all"),
+        help="confirm-a shows confirmation set A alone; confirm and all also show the sealed set B",
+    )
     parser.add_argument("--words", help="comma-separated id/word list — overrides --split")
     parser.add_argument(
         "--candidate",

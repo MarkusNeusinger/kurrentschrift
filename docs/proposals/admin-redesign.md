@@ -420,7 +420,7 @@ steht in §15.
 | Q9 | (b) fünf Sensoren — die drei heutigen + Exkursion gegen die eigene Tintenmaske + AIoU —, PFAD_FORMAT 2 im Lockstep; Regel „der schlechteste Sensor entscheidet"; (c) Struktur-Soll später | §6.3 |
 | Q10 | (b) Start mit den Platten-/dev-19-Werten (Etikett „vorläufig"), dann EINE vorregistrierte Kalibrierung je Hand (30 Kästen blind, humanbench-Muster), datiert eingefroren; nie ein Regler — **mit Autor-Leitsatz** (unten) | erklärtes Update von [`eigenhand-erfassung.md`](eigenhand-erfassung.md) §7.3 — vollzogen; §6.3 |
 | Q11 | (b) nur Belegzahlen, Tintentreue-Verteilung, Ausschnitt-Stapel (Bilder), Feder-Halbbreite; keine Stufe-1-Pipeline aus Bahnen | `core/eigenhand/statistik.py` entfällt (§6.1, §6.7, §13.1) |
-| Q12 | (b) vorerst kein „Pfad reicht"; nach etwa 50 Nachfahrungen und der Kalibrierung neu bewerten — dann womöglich als geprüfte Positiv-Beispiele der Folger-Trainingsmenge | §6.4 |
+| Q12 | (b) vorerst kein „Pfad reicht"; nach etwa 50 Nachfahrungen und der Kalibrierung neu bewerten — dann womöglich als geprüfte Positiv-Beispiele der Folger-Trainingsmenge. **Geändert 2027-01-02:** jedes Wort wird kuriert, und „stimmt so" zählt ab dem ersten (§4.8) | §6.4 |
 | Q13 | gestuft: Phase 2 (b) Schwere → Streifen; ab Phase 4 (a) Schwere → Bahn-Deckung → Gewicht → Streifen, (c) als Umschalter | §6.4 |
 | Q14 | (a) `WordTraceEditorDialog` im Vollbild auf dem Tablet, Werkzeuge oben; „Speichern & weiter" und das Absetzer-Soll IM Dialog (Umbau erlaubt per Q6 b, die Suiten ziehen mit). Geräteteilung: Tablet = lesen · nachfahren · ⚑, Rechner = Wizard · Terminal · Apply. Der Tablet-Test am Gerät ist eine Todoist-Aufgabe | §6.4 „Editor" |
 | Q15 | **(b) mit Korrektur:** `pfad --spans` setzt die Buchstabengrenzen automatisch; sie werden im Kasten und im Editor ANGEZEIGT und sind MANUELL KORRIGIERBAR — **mit Autor-Zusatz** (unten) | §6.4 „Buchstabengrenzen"; PFAD_FORMAT 2 trägt die Span-Herkunft je Kasten (§6.7) |
@@ -614,6 +614,33 @@ vorgelegt:
    einen gewöhnlichen Folgerlauf; die Grenzen müssen bloß mit ihm
    zurückkommen, und `tools.eigenhand.pfad` trägt sie von sich aus mit. Der
    Schutz beißt dort, wo ein Push sie still fallen ließe. Gebaut mit #639.
+
+### 4.8 Der Autor-Entscheid vom 2027-01-02 — jedes Wort wird kuriert
+
+Die Karte fragte: „Jedes Wort kurieren und die Spitzen von einer Regel
+richten lassen?" Der Autor wählte **„Ja, beides"**.
+
+1. **Kuriert wird jedes Wort**, auch gelbe und grüne. Der Autor sieht den Weg
+   jedes Worts durch und verbessert ihn oder bestätigt ihn mit „stimmt so". Die
+   Bestätigung zählt ab dem ersten Wort. Das ändert Q12 (b) vom 2026-09-18
+   („vorerst kein ‚Pfad reicht'") und den Satz „Gelb wird nicht nachgefahren"
+   in §6.4. Der Grund ist gemessen: Die Ampel gibt 19 von 19
+   Entwicklungswörtern der Platte grün, obwohl der Folger dort 79 von 205
+   Ecken abschneidet und 13 von 41 Kreuzungen verfehlt (Messjournal §14,
+   „Spitzenregel `jan02`"). Grün heißt also nicht „muss niemand ansehen".
+2. **Eine Regel darf den Weg nach dem Folger ändern**, an Spitzen und
+   Kreuzungen, sobald sie ihren Test bestanden hat. Auf der Platte hat sie ihn
+   am selben Tag bestanden (Messjournal §14, „Spitzenregel `jan02`,
+   Ergebnis"), auf der eigenen Hand steht er aus. Die Bahn vor der Regel und die
+   Stellen, die sie neu legt, werden mitgespeichert, damit man später sieht, wie
+   oft der Autor gerade dort korrigiert. Was die Regel am Entscheid vom
+   2026-09-24 ändert, sagt [`eigenhand-erfassung.md`](eigenhand-erfassung.md)
+   §7.5.
+
+Was bleibt: „stimmt so" ist die Aussage über EINE Bahn mit Datum, nie ein
+Fassungs-Status, und es wirft nichts weg (Befund-Regel 1). Die Ampel bleibt
+eine reine Ableitung und sortiert, sie entscheidet nicht mehr, was angesehen
+wird. Gebaut ist davon nichts.
 
 ## 5 Leitideen, auf die sich das Panel einigt
 
@@ -1151,8 +1178,10 @@ eine nachgefahrene Bahn ist Wahrheit (die Ernte liest sie in Phase 5 vor
 ohne auf Phase 5 zu warten (§4.5, Leitsatz 1). Beides setzt die Archiv-Regel
 voraus, die vor dem ersten nachgefahrenen Kasten gebaut wird (§6.7).
 
-**Qualifiziert:** jede ANGENOMMENE Fassung ∧ Kasten mit Ampel rot ∨ „Folger
-fand nichts". Der Befund-Vorschlag („neu schreiben") ist ein Chip neben dem
+**Qualifiziert** (geändert 2027-01-02, §4.8): jeder Kasten jeder
+ANGENOMMENEN Fassung, gleich welche Farbe die Ampel zeigt. Bis dahin galten
+nur rot und „Folger fand nichts"; die Ampel ordnet die Liste seither nur
+noch. Der Befund-Vorschlag („neu schreiben") ist ein Chip neben dem
 Kasten und höchstens ein Sortierschlüssel, nie ein Ausschluss —
 `eigenhand-erfassung.md` §7.3 Regel 1 wörtlich: „Nichts verwirft
 automatisch. Der Haken bleibt das Urteil"; aus den Trainingsdaten nimmt eine
@@ -1164,10 +1193,11 @@ Generiertes, sondern eine Ground-Truth-Lücke (Stufen-Doktrin: den
 Tafel-Duktus liefert der Mensch) → Absprung `/admin/buchstaben?g=<key>` →
 Einrichten, in eigener Arbeitsliste „Tafel fehlt" neben der Nachfahr-Liste;
 kein Korb-Eintrag (V9). „Maske geändert" → erst `pfad --apply`. Kasten ohne
-`rect_px` → „Bogen vor der Schnitt-Geometrie", nie machbar. Gelb wird nicht
-nachgefahren (Q12) — entschieden 2026-09-18: (b), vorerst kein „Pfad
-reicht"; nach etwa 50 Nachfahrungen und der Kalibrierung wird neu bewertet,
-dann womöglich als geprüfte Positiv-Beispiele der Folger-Trainingsmenge.
+`rect_px` → „Bogen vor der Schnitt-Geometrie", nie machbar. Gelb und Grün
+werden mitkuriert (§4.8, 2027-01-02): verbessern oder „stimmt so", und ein
+bestätigter Weg ist ab dem ersten Wort ein geprüftes Beispiel der
+Folger-Trainingsmenge. Bis dahin galt Q12 (b) vom 2026-09-18: Gelb wird nicht
+nachgefahren, „Pfad reicht" erst nach etwa 50 Nachfahrungen neu bewerten.
 
 **Reihenfolge:** Schwere (rot > Folger fand nichts) → **Bahn-Deckung** (Zahl
 der Items des Kastens, bei denen < 3 Kästen eine grüne oder nachgefahrene
@@ -2542,6 +2572,8 @@ Ohne Entscheid: (b).
 **Entscheid (Autor, 2026-09-18): (b).** Vorerst kein „Pfad reicht"; nach
 etwa 50 Nachfahrungen und der Kalibrierung wird neu bewertet — dann
 womöglich als geprüfte Positiv-Beispiele der Folger-Trainingsmenge.
+**Geändert (Autor, 2027-01-02): (a), ab dem ersten Wort und für jede Farbe**
+(§4.8).
 
 **Q13 — Reihenfolge der Nachfahr-Liste?** *(blockiert: Phase 4)*
 Kontext: Bahn-Deckung (Items, bei denen < 3 Kästen eine grüne oder
@@ -3083,8 +3115,11 @@ wer eine davon wieder aufmacht, braucht einen neuen Entscheid.
   neben H1; gezeigt werden bis Phase 5 Belegzahlen, Tintentreue-Verteilung,
   Ausschnitt-Stapel und Feder-Halbbreite. Auch „gar nichts bis Phase 5"
   (Q11 c) ist nicht gewählt.
-- **„Pfad reicht"** (Q12 a) — vorerst nicht: eine zweite Wahrheit neben der
-  Ampel; Neubewertung nach etwa 50 Nachfahrungen und der Kalibrierung.
+- ~~**„Pfad reicht"** (Q12 a) — vorerst nicht: eine zweite Wahrheit neben der
+  Ampel; Neubewertung nach etwa 50 Nachfahrungen und der Kalibrierung.~~
+  **Vom Autor am 2027-01-02 wieder aufgenommen** (§4.8): Die Ampel sieht
+  abgeschnittene Ecken und verfehlte Kreuzungen nicht, also braucht es das
+  zweite Urteil.
 - **Slot-Marker als Handarbeit im Editor · gar keine Grenzen** (Q15 a, c) —
   (a) der Editor kennt keine Duktus-Semantik: der Autor SETZT die Grenzen
   nicht, er korrigiert sie; (c) entwertete das Trainingsziel von Q4.
